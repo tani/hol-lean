@@ -15,6 +15,7 @@ whose toplevel phrases change the state or prove theorems.
 refer to it as upstream.  `hol_step e` stands for a phrase `e;;` without a value that
 is needed later.  Neither runs anything: `hol_load f` defines `f : HolM Unit`, which
 runs, in their order, all steps since the last `hol_load` or the beginning of the file.
+The single steps with their names are in the list `f.steps`.
 -/
 namespace HOL.Script
 open Lean Elab Command
@@ -57,7 +58,11 @@ elab_rules : command
   | `($[$doc:docComment]? hol_load $n:ident) => do
     let steps := stepsExt.getState (← getEnv)
     modifyEnv fun env => stepsExt.setState env #[]
-    let names := steps.map fun s => mkIdent (`_root_ ++ s)
-    elabCommand (← `($[$doc:docComment]? def $n : HolM Unit := List.forM [$names,*] id))
+    let pairs ← steps.mapM fun s => do
+      let label := s.getPrefix.replacePrefix (← getCurrNamespace) .anonymous
+      `(($(quote label.toString), $(mkIdent (`_root_ ++ s))))
+    let stepsName := mkIdentFrom n (n.getId ++ `steps)
+    elabCommand (← `(def $stepsName : List (String × HolM Unit) := [$pairs,*]))
+    elabCommand (← `($[$doc:docComment]? def $n : HolM Unit := List.forM $stepsName Prod.snd))
 
 end HOL.Script

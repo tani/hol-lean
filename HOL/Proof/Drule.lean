@@ -395,8 +395,8 @@ def match_bvs : Term → Term → List (String × String) → List (String × St
   | .comb l1 r1, .comb l2 r2, acc => match_bvs l1 l2 (match_bvs r1 r2 acc)
   | _, _, acc => acc
 
-/-- Common part of `PART_MATCH` and `GEN_PART_MATCH`. -/
-private def partMatch (gen : Bool) (partfn : Term → HolM Term) (th : HolM Thm) : Conv := do
+/-- The part of `PART_MATCH` and `GEN_PART_MATCH` that does not depend on the term. -/
+def prepMatch (gen : Bool) (partfn : Term → HolM Term) (th : HolM Thm) : HolM PreMatch := do
   let th ← th
   let sth ← SPEC_ALL th
   let bod := concl sth
@@ -404,27 +404,35 @@ private def partMatch (gen : Bool) (partfn : Term → HolM Term) (th : HolM Thm)
   let lconsts := if (hyp th).isEmpty then []
     else intersect (frees (concl th)) (freesl (hyp th))
   let fvs := if gen then subtract (subtract (frees bod) (frees pbod)) lconsts else []
-  return fun tm => do
-    let bvms := match_bvs tm pbod []
-    let (abod, ath) ←
-      if bvms.isEmpty then pure (bod, sth) else do
-        let abod ← deep_alpha bvms bod
-        pure (abod, ← EQ_MP (ALPHA bod abod) sth)
-    let insts ← term_match lconsts (← partfn abod) tm
-    let fth : Thm ←
-      if gen then do
-        let eth ← INSTANTIATE insts (GENL fvs ath)
-        itlistM (fun _ th => return (← SPEC_VAR th).2) fvs eth
-      else INSTANTIATE insts ath
-    if hyp fth != hyp ath then failwith "PART_MATCH: instantiated hyps" else
-    let tm' ← partfn (concl fth)
-    if tm' == tm then return fth else
-    withFailure "PART_MATCH: Sanity check failure" do SUBS [ALPHA tm' tm] fth
+  return { gen, sth, pbod, lconsts, fvs }
+
+/-- `PART_MATCH` or `GEN_PART_MATCH` for a prepared theorem; `partfn` is the function that it
+was prepared with. -/
+def runMatch (partfn : Term → HolM Term) (m : PreMatch) : TermConv := fun tm => do
+  let sth ← m.sth.lift (← get).theory
+  let bod := concl sth
+  let bvms := match_bvs tm m.pbod []
+  let (abod, ath) ←
+    if bvms.isEmpty then pure (bod, sth) else do
+      let abod ← deep_alpha bvms bod
+      pure (abod, ← EQ_MP (ALPHA bod abod) sth)
+  let insts ← term_match m.lconsts (← partfn abod) tm
+  let fth : Thm ←
+    if m.gen then do
+      let eth ← INSTANTIATE insts (GENL m.fvs ath)
+      itlistM (fun _ th => return (← SPEC_VAR th).2) m.fvs eth
+    else INSTANTIATE insts ath
+  if hyp fth != hyp ath then failwith "PART_MATCH: instantiated hyps" else
+  let tm' ← partfn (concl fth)
+  if tm' == tm then return fth else
+  withFailure "PART_MATCH: Sanity check failure" do SUBS [ALPHA tm' tm] fth
 
 /-- Instantiate a theorem by matching part of it to a term. -/
-def PART_MATCH : (Term → HolM Term) → HolM Thm → Conv := partMatch false
+def PART_MATCH (partfn : Term → HolM Term) (th : HolM Thm) : Conv := do
+  return runMatch partfn (← prepMatch false partfn th)
 /-- `PART_MATCH`, but free variables are renamed to avoid clashes. -/
-def GEN_PART_MATCH : (Term → HolM Term) → HolM Thm → Conv := partMatch true
+def GEN_PART_MATCH (partfn : Term → HolM Term) (th : HolM Thm) : Conv := do
+  return runMatch partfn (← prepMatch true partfn th)
 
 /-- `MATCH_MP`, returning a function for the use with many theorems. -/
 def MATCH_MP' (ith : HolM Thm) : HolM (HolM Thm → HolM Thm) := do

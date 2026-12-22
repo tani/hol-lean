@@ -28,6 +28,7 @@ import HOL.Tests.ExportRules
 import HOL.Tests.Export
 import HOL.Tests.Export2
 import HOL.Tests.ExportReflect
+import HOL.Proof.ConvNet
 import HOL.Proof.Monad
 import HOL.Syntax.Basics
 import HOL.Syntax.Nets
@@ -42,6 +43,13 @@ import HOL.Proof.Equal
 import HOL.Proof.Bool
 import HOL.Proof.Drule
 import HOL.Proof.Tactics
+import HOL.Proof.Itab
+import HOL.Proof.Simp
+import HOL.Proof.Theorems
+import HOL.Proof.IndDefs
+import HOL.Proof.Class
+import HOL.Proof.Trivia
 import HOL.Tests.Syntax
 import HOL.Tests.Tactics
+import HOL.Tests.Simp
 import HOL.Audit

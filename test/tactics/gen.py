@@ -8,11 +8,12 @@ def read(f):
             yield line
 
 def split(line):
-    """Split at '|', but not in quotations beginning after the kind."""
-    out, cur, quote = [], "", False
+    """Split at '|', but not in quotations beginning after the kind, and not in strings."""
+    out, cur, quote, string = [], "", False, False
     for c in line:
         if c == "`": quote = not quote
-        if c == "|" and not quote:
+        if c == '"' and not quote: string = not string
+        if c == "|" and not quote and not string:
             out.append(cur); cur = ""
         else: cur += c
     return out + [cur]
@@ -21,10 +22,13 @@ def lean(e):
     parts = e.split("`")
     for i, p in enumerate(parts):
         if i % 2 == 0:
+            strings = re.findall(r'"[^"]*"', p) # these are not changed
+            p = re.sub(r'"[^"]*"', '""', p)
             p = re.sub(r"\bfun tm ->", "return fun tm =>", p) # a conversion
             p = re.sub(r"\bfun (\w+) ->", r"fun \1 =>", p)
-            p = p.replace(";", ",").replace(" o ", " ∘ ").replace("b()", "b")
-            parts[i] = re.sub(r"(\w)\(", r"\1 (", p)
+            p = p.replace(";", ",").replace(" o ", " ∘ ").replace("()", "")
+            p = re.sub(r"([\w'])([(\[])", r"\1 \2", p)
+            parts[i] = re.sub('""', lambda _: strings.pop(0), p)
         else:
             parts[i] = "hol!`" + p + "`"
     return "".join(parts)
@@ -35,6 +39,7 @@ for n, line in enumerate(read(sys.argv[1])):
     kind, *a = split(line)
     if kind == "thm":
         ml, ln = f"sthm ({a[0]})", f"sthm ({lean(a[0])})"
+    elif kind == "str": ml, ln = a[0], lean(a[0])
     elif kind == "conv":
         ml = f"sthm (({a[0]}) {q(a[1])})"
         ln = f"sconv ({lean(a[0])}) {lean(q(a[1]))}"

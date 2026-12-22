@@ -2,7 +2,7 @@ let out = open_out (Sys.getenv "ORC_OUT");;
 let case n f =
   let r = try "ok: " ^ f() with Failure m -> "error: " ^ m
     | Match_failure _ -> "match failure" | Noparse -> "error: Noparse" in
-  Printf.fprintf out "%d\t%s\n" n (String.escaped r);;
+  Printf.fprintf out "%d\t%s\n%!" n (String.escaped r);;
 let sthm = string_of_thm;;
 let sinst (a,b,c) =
   let l f x = "[" ^ String.concat "; " (map f x) ^ "]" in

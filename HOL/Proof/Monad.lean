@@ -1,4 +1,4 @@
-import HOL.Kernel.Thm
+import HOL.Proof.ConvNet
 import Std.Data.TreeMap
 /-
 The state of a HOL Light session and the monad in which everything runs.
@@ -70,8 +70,27 @@ structure HolState where
   rectype_thms : List Thm := []
   /-- `basic_rewrites()` of `simp.ml` -/
   the_rewrites : List Thm := []
+  /-- `basic_convs()` of `simp.ml`: names and patterns; see `BasicConvs` -/
+  the_basic_convs : List (String × Term) := []
+  /-- `basic_net()` of `simp.ml`, made from the previous two -/
+  the_basic_net : Net PGconv := empty_net
   /-- `basic_congs()` of `simp.ml` -/
   the_congs : List Thm := []
+  /-- the net of `basic_ss []`: the basic net with the basic congruences -/
+  the_cong_net : Net PGconv := empty_net
+  /-- the net of basic rewrites that `TAUT` was defined with (`class.ml`) -/
+  the_taut_net : Net PGconv := empty_net
+  /-- the number of the next metavariable of a proof search (`itab.ml`) -/
+  next_metavar : Nat := 0
+  /-- `monotonicity_theorems` of `ind_defs.ml` -/
+  monotonicity_theorems : List Thm := []
+  the_inductive_definitions : List (Thm × Thm × Thm) := []
+  the_coinductive_definitions : List (Thm × Thm × Thm) := []
+  /-- `the_type_definitions` of `class.ml`: names of the type and its bijections, the
+  existence theorem and the resulting theorem -/
+  the_type_definitions : List ((String × String × String) × Thm × Thm) := []
+  /-- whether `remark` prints; upstream it does by default -/
+  verbose : Bool := false
   /-- warnings and remarks that upstream prints, newest first -/
   messages : List String := []
   deriving Inhabited
@@ -123,13 +142,20 @@ instance : MonadLift (Except String) HolM := ⟨ofExcept⟩
 
 /-- Print a message (upstream: on standard output), here into the state. -/
 def report (s : String) : HolM Unit := modify fun st => { st with messages := s :: st.messages }
+/-- `remark` -/
+def remark (s : String) : HolM Unit := do if (← get).verbose then report s
 /-- `warn` -/
 def warn (cond : Bool) (s : String) : HolM Unit := if cond then report ("Warning: " ++ s) else pure ()
 
-/-! ### `lib.ml`: lists -/
+/-! ### `lib.ml`: combinators and lists -/
 
 section Lib
 variable {α β γ δ : Type}
+
+@[inline] def I (x : α) : α := x
+@[inline] def K (x : α) (_ : β) : α := x
+@[inline] def C (f : α → β → γ) (x : β) (y : α) : γ := f y x
+@[inline] def W (f : α → α → β) (x : α) : β := f x x
 
 /-- `check` -/
 def check (p : α → Bool) (x : α) : HolM α := if p x then pure x else failwith "check"
@@ -256,6 +282,13 @@ partial def sort (cmp : α → α → Bool) : List α → List α
   | piv :: rest =>
     let (r, l) := rest.partition (cmp piv)
     sort cmp l ++ piv :: sort cmp r
+/-- `setify` with an explicit comparison: sort and remove duplicates. -/
+def setify (cmp : α → α → Ordering) (l : List α) : List α :=
+  uniq (sort (fun x y => cmp x y != .gt) l)
+where
+  uniq : List α → List α
+    | x :: y :: l => if cmp x y == .eq then uniq (y :: l) else x :: uniq (y :: l)
+    | l => l
 
 variable [BEq α]
 

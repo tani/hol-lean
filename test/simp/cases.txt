@@ -1,0 +1,220 @@
+# Cases in the format of test/tactics/cases.txt; also
+#   str|e          an expression whose value is a string
+# --- itab.ml
+thm|ITAUT `p /\ q ==> q /\ p`
+thm|ITAUT `~(p <=> ~p)`
+thm|ITAUT `(!x:A. P x ==> Q x) /\ (?x. P x) ==> ?x. Q x`
+thm|ITAUT `~ ~(p \/ ~p)`
+thm|ITAUT `(p ==> q) ==> (~q ==> ~p)`
+prove|!x:A. ?y. y = x|GEN_TAC THEN X_META_EXISTS_TAC `z:A` THEN CONV_TAC SYM_CONV THEN UNIFY_REFL_TAC
+prove|?f:A->A. !x. f x = x|X_META_EXISTS_TAC `f:A->A` THEN GEN_TAC THEN CONV_TAC SYM_CONV THEN UNIFY_REFL_TAC
+prove|?x:A. x = a /\ b|X_META_EXISTS_TAC `x:A` THEN CONJ_TAC THEN CONV_TAC SYM_CONV THEN UNIFY_REFL_TAC
+prove|p /\ (p ==> q) ==> q|ITAUT_TAC
+# --- simp.ml: rewriting
+conv|REWR_CONV (ASSUME `!x:A. f x = x:A`)|f (g y) : A
+conv|REWR_CONV (ASSUME `!x:A. f x = x:A`)|(f:A->A) (g (y:A))
+conv|IMP_REWR_CONV (ASSUME `!x:A. P x ==> f x = x:A`)|(f:A->A) (g (y:A))
+conv|REWR_CONV (ASSUME `!x:A. f x = x:A`)|g (f y) : A
+conv|IMP_REWR_CONV (ASSUME `!x:A. P x ==> f x = x:A`)|f (g y) : A
+conv|ORDERED_REWR_CONV term_order CONJ_SYM|P (z:A) /\ q
+conv|ORDERED_REWR_CONV term_order CONJ_SYM|q /\ P (z:A)
+conv|ORDERED_REWR_CONV term_order CONJ_SYM|q /\ p
+conv|ORDERED_REWR_CONV term_order CONJ_SYM|p /\ q
+conv|ORDERED_IMP_REWR_CONV term_order (ASSUME `!p q. r ==> (p /\ q <=> q /\ p)`)|p /\ q
+conv|ORDERED_IMP_REWR_CONV term_order (ASSUME `!p q. r ==> (p /\ q <=> q /\ p)`)|q /\ p
+str|mkr true `!x y:A. P x /\ Q y ==> f x = g y /\ ~(R x) /\ (S y ==> ~(x = y))`
+str|mkr false `!x y:A. f x = g y /\ ~(R x) /\ (S y ==> ~(x = y)) /\ ~(x = y) /\ (a <=> b)`
+str|mkr true `!x y z:A. P x y ==> Q y z ==> R x z`
+str|mkr true `T`
+str|mkr false `~ ~p`
+conv|REWRITE_CONV []|p /\ T ==> (q \/ F)
+conv|REWRITE_CONV []|!x:A. (\y. P y x) x /\ T
+conv|REWRITE_CONV []|if p then (x = x) else ~ ~F
+conv|REWRITE_CONV []|p:bool
+conv|REWRITE_CONV [ETA_AX]|(\x:A. f x : B) = g
+conv|REWRITE_CONV [ETA_AX]|(\x:A. f x x : B) = g
+conv|REWRITE_CONV [GSYM ETA_AX]|(f:A->B) = g
+conv|PURE_REWRITE_CONV [ASSUME `x:A = y`]|f (x:A) (y:A) /\ T
+conv|PURE_REWRITE_CONV [ASSUME `x:A = f x`]|P (x:A) : bool
+conv|PURE_ONCE_REWRITE_CONV [ASSUME `x:A = f x`]|P (x:A) : bool
+conv|REWRITE_CONV [ASSUME `~(x:A = y)`]|(x:A = y) \/ (y = x) \/ p
+conv|ONCE_REWRITE_CONV [EQ_SYM_EQ]|(x:A = y) /\ (u:B = v)
+conv|REWRITE_CONV [EQ_SYM_EQ]|(x:A = y) /\ (y:A = x)
+conv|REWRITE_CONV [CONJ_ACI]|q /\ p /\ (r /\ q) /\ s
+conv|PURE_REWRITE_CONV [DISJ_ACI]|q \/ p \/ (r \/ q) \/ s \/ p
+conv|AC CONJ_ACI|p /\ q /\ r <=> (r /\ p) /\ q
+conv|AC CONJ_ACI|p /\ q /\ r <=> (r /\ p) /\ p
+conv|REWRITE_CONV [FUN_EQ_THM]|f = \x:A. g x x : B
+conv|REWRITE_CONV [FUN_EQ_THM; o_THM; I_THM]|(f:A->B) o I = f
+conv|GEN_REWRITE_CONV I [CONJ_SYM]|(p /\ q) /\ r
+conv|GEN_REWRITE_CONV RAND_CONV [CONJ_SYM]|(p /\ q) /\ (r /\ s)
+conv|GEN_REWRITE_CONV (LAND_CONV o ONCE_DEPTH_CONV) [CONJ_SYM]|~(p /\ q) /\ (r /\ s)
+conv|GEN_REWRITE_CONV DEPTH_CONV [CONJ_SYM; NOT_FORALL_THM]|~(!x:A. P x)
+conv|GEN_REWRITE_CONV TOP_SWEEP_CONV [NOT_FORALL_THM; NOT_EXISTS_THM]|~(!x:A. ?y:A. P x y)
+conv|REWRITE_CONV [NOT_FORALL_THM; NOT_EXISTS_THM; DE_MORGAN_THM]|~(!x:A. ?y:A. P x y /\ (Q x \/ ~R y))
+conv|REWRITE_CONV [NOT_IMP; SKOLEM_THM]|!x:A. ?y:B. ~(P x ==> Q x y)
+conv|REWRITE_CONV [ASSUME `!x:A. f x = g x : A`]|!y:A. f (f y) = x
+conv|REWRITE_CONV [ASSUME `f (x:A) = y:A`]|!x:A. f x = f (f x) : A
+conv|PURE_REWRITE_CONV [ASSUME `x:A = y`]|!y:A. P x y
+conv|PURE_REWRITE_CONV [ASSUME `x:A = y`]|!y:A. P (x:A) y
+goal|!(x:A) y. P x /\ (?z:A. Q z y) ==> R (y:A)|e (INTRO_TAC "!x y; hp @w. hq")
+conv|SIMP_CONV [ASSUME `!x:A. P x ==> f x = x:A`]|!y:A. P y ==> Q (f y : A)
+thm|REWRITE_RULE [] (ASSUME `p /\ T ==> F`)
+thm|PURE_REWRITE_RULE [NOT_FORALL_THM] (ASSUME `~(!x:A. P x)`)
+thm|ASM_REWRITE_RULE [] (ADD_ASSUM `x:A = y` (ASSUME `P (x:A) : bool`))
+thm|PURE_ASM_REWRITE_RULE [] (ADD_ASSUM `x:A = y` (ASSUME `P (x:A) : bool`))
+thm|ONCE_REWRITE_RULE [EQ_SYM_EQ] (ASSUME `x:A = y`)
+thm|PURE_ONCE_REWRITE_RULE [EQ_SYM_EQ] (ASSUME `x:A = y`)
+thm|ONCE_ASM_REWRITE_RULE [] (ADD_ASSUM `x:A = f x` (ASSUME `P (x:A) : bool`))
+thm|PURE_ONCE_ASM_REWRITE_RULE [] (ADD_ASSUM `x:A = f x` (ASSUME `P (x:A) : bool`))
+thm|GEN_REWRITE_RULE I [CONTRAPOS_THM] (ASSUME `~p ==> ~q`)
+goal|!x y:A. x = y ==> P x ==> P y|e (REPEAT STRIP_TAC)|e (ASM_REWRITE_TAC [])
+goal|!x y:A. x = y ==> P x ==> P y|e (REPEAT STRIP_TAC)|e (PURE_ASM_REWRITE_TAC [])
+goal|!x y:A. y = x ==> P x ==> P y|e (REPEAT STRIP_TAC)|e (ONCE_ASM_REWRITE_TAC [])
+goal|!x y:A. y = x ==> P x ==> P y /\ T|e (REPEAT STRIP_TAC)|e (PURE_ONCE_ASM_REWRITE_TAC [])
+goal|p /\ q ==> r|e (PURE_ONCE_REWRITE_TAC [CONJ_SYM])
+goal|(p /\ q) ==> r /\ T|e (ONCE_REWRITE_TAC [CONJ_SYM])
+goal|p /\ q ==> r|e (GEN_REWRITE_TAC LAND_CONV [CONJ_SYM])
+# --- simp.ml: simplification
+conv|SIMP_CONV []|p ==> p /\ q
+conv|SIMP_CONV []|x = y ==> f x = (f:A->B) y
+conv|SIMP_CONV []|x = y /\ P y ==> P (x:A) /\ Q
+conv|SIMP_CONV []|(if x = y then P x else Q x) /\ (x:A = z)
+conv|SIMP_CONV []|if p then (if p then q else r) else (if p then s else t)
+conv|SIMP_CONV [ASSUME `!x:A. P x ==> f x = x:A`]|P z ==> f (f z) = (w:A)
+conv|SIMP_CONV [ASSUME `!x:A. P x ==> f x = x:A`; ASSUME `P (z:A):bool`]|f (f z) = (w:A)
+conv|SIMP_CONV [ASSUME `!x y:A. R x y ==> f x = y:A`; ASSUME `R (a:A) (b:A):bool`]|P (f (a:A) : A) : bool
+conv|SIMP_CONV [ASSUME `!x y z:A. R x y /\ R y z ==> S x z`; ASSUME `R (a:A) (b:A):bool`; ASSUME `R (b:A) (c:A):bool`]|S (a:A) (c:A) : bool
+conv|SIMP_CONV [ASSUME `!x:A. (?y. R x y) ==> P x`; ASSUME `R (a:A) (b:A):bool`]|P (a:A) : bool
+conv|PURE_SIMP_CONV [ASSUME `!x:A. (?y. R x y) ==> P x`; ASSUME `!x:A. R (a:A) x`]|P (a:A) \/ F
+conv|ONCE_SIMP_CONV [ASSUME `!x:A. f x = f (g x) : A`]|f (f z) = (w:A)
+conv|ONCE_SIMP_CONV [ASSUME `!x:A. P x ==> f x = f (g x) : A`]|P z ==> f z = (w:A)
+conv|SIMP_CONV [ASSUME `x:A = y`]|!x:A. P x ==> P x /\ Q x
+conv|SIMP_CONV [ASSUME `f (x:A) = y:A`]|!x:A. f x = f x /\ P (f x : A)
+conv|SIMP_CONV [ASSUME `!z:A. R x z ==> g z = x:A`]|!x:A. R x y ==> R y (g x)
+conv|SIMP_CONV [ASSUME `!z:A. R x z ==> g z = x:A`]|\y:A. (if R (x:A) y then g y else y) : A
+conv|SIMP_CONV [CONJ_ACI]|q /\ p /\ q
+conv|simp1 [ASSUME `!x:A. P x ==> f x = x:A`]|P z ==> f (f z) = (w:A)
+conv|simp2 [ASSUME `!x:A. P x ==> f x = x:A`]|P z ==> f (f z) = (w:A)
+conv|simp3 [ASSUME `!x:A. P x ==> f x = x:A`]|P z ==> f (f z) = (w:A)
+conv|simpconv `(\x:A. t) y : B` BETA_CONV []|(\x:A. f x x) y = (z:B)
+conv|simpconv `(\x:A. t) y : B` BETA_CONV [ASSUME `x:A = y`]|(\x:A. f x x) y = (z:B)
+conv|simpcong [TAUT `(p <=> p') ==> (p' ==> (q <=> q')) ==> (p /\ q <=> p' /\ q')`] []|x = y /\ P (x:A)
+conv|simpcong [MONO_AND] []|x = y /\ P (x:A)
+conv|SIMP_CONV [ASSUME `!s:A->B. (!x. P x ==> s x = c) ==> sum s = c`]|(!x:A. P x ==> t x = d) ==> sum t = (e:B)
+conv|SIMP_CONV [LEFT_IMP_EXISTS_THM; UNWIND_THM1; UNWIND_THM2; FORALL_UNWIND_THM2]|(?x. x = a /\ P x) ==> (?y. b = y /\ Q (y:A))
+thm|SIMP_RULE [] (ASSUME `x = y ==> f x = (f:A->B) y /\ q`)
+thm|PURE_SIMP_RULE [NOT_IMP] (ASSUME `~(p ==> q)`)
+thm|ONCE_SIMP_RULE [CONJ_SYM] (ASSUME `p /\ (q /\ r)`)
+goal|!x y:A. x = y ==> P x ==> P y|e (SIMP_TAC [])
+goal|!x y:A. P x ==> (P x ==> Q y) ==> R|e (SIMP_TAC [])
+goal|!x y:A. (!z. P z ==> f z = g z) /\ P x ==> f x = (y:A)|e (REPEAT STRIP_TAC)|e (ASM_SIMP_TAC [])
+goal|!x y:A. (!z. P z ==> f z = g z) /\ P x ==> f x = (y:A)|e (REPEAT STRIP_TAC)|e (ONCE_ASM_SIMP_TAC [])
+goal|!x y:A. (!z. P z ==> f z = g z) /\ P x ==> f x = (y:A)|e (REPEAT STRIP_TAC)|e (PURE_ASM_SIMP_TAC [])
+goal|f (a:A) = f a : A|e (ABBREV_TAC `b:A = f (a:A)`)
+goal|f (a:A) = f b : A|e (ABBREV_TAC `h (x:A) = f x : A`)
+goal|f (a:A) = f b : A|e (ABBREV_TAC `b:A = f (a:A)`)
+goal|f (a:A) = f a : A|e (ABBREV_TAC `b:A = f (a:A)`)|e (EXPAND_TAC "b")
+goal|f (a:A) = f a : A|e (EXPAND_TAC "b")
+# --- theorems.ml
+goal|p /\ q \/ r ==> s|e (INTRO_TAC "hp hq | hr")
+goal|p /\ q \/ r ==> s|e (INTRO_TAC "(hp hq | hr)")
+goal|(?x:A. P x) \/ r /\ q ==> s|e (INTRO_TAC "((@y. hp) | hr +)")
+goal|!x y. P x /\ (?z:A. Q z y) ==> R (y:A)|e (INTRO_TAC "!x y; hp @w. hq")
+goal|!x y. P x /\ (?z:A. Q z y) ==> R (y:A)|e (INTRO_TAC "![u/y]; hp")
+goal|!x y. P x /\ (?z:A. Q z y) ==> R (y:A)|e (INTRO_TAC "!*; + _")
+goal|!x y. P x /\ (?z:A. Q z y) ==> R (y:A)|e (INTRO_TAC "! *; (+ _)")
+goal|!x y. P x /\ (?z:A. Q z y) ==> R (y:A)|e (FIX_TAC "y")
+goal|!x y. P x /\ (?z:A. Q z y) ==> R (y:A)|e (FIX_TAC "[a/y] [b]")
+goal|!x y. P x /\ (?z:A. Q z y) ==> R (y:A)|e (FIX_TAC "w")
+goal|!x y. P x /\ (?z:A. Q z y) ==> R (y:A)|e (FIX_TAC "x *")
+goal|!x y. P x /\ (?z:A. Q z y) ==> R (y:A)|e (FIX_TAC "x ;")
+goal|(p ==> q) /\ (r ==> s /\ t)|e (INTRO_TAC "{hp & hr}")
+goal|p \/ q \/ r|e (INTRO_TAC "#2")
+goal|p \/ (q ==> r)|e (INTRO_TAC "#2; hq")
+goal|p \/ q \/ (r ==> s)|e (INTRO_TAC "#3 hr")
+goal|p \/ !x:A. q ==> r|e (INTRO_TAC "#2 !x; hq")
+goal|(p ==> q) /\ (!x:A. r ==> s /\ t)|e (INTRO_TAC "{hp & !x; hr}")
+goal|p \/ (q ==> r)|e (INTRO_TAC "#2 hq")
+goal|p ==> q|e (INTRO_TAC "(hp")
+goal|p ==> q|e (INTRO_TAC "hp hq")
+goal|p /\ q ==> q|e (INTRO_TAC "h")|e (HYP_TAC "h: hp hq" I)
+goal|p /\ q ==> q|e (INTRO_TAC "h")|e (HYP_TAC "h -> hp hq" I)
+goal|p /\ q ==> q|e (INTRO_TAC "h")|e (HYP_TAC "h" (REWRITE_RULE [CONJ_SYM]))
+goal|p /\ q ==> q|e (INTRO_TAC "h")|e (HYP_TAC "h:" I)
+goal|p /\ q ==> q|e (CLAIM_TAC "a (b | c)" `p /\ (q \/ r)`)
+goal|p /\ q ==> q|e (CLAIM_TAC "(a (b | c))" `p /\ (q \/ r)`)
+goal|p ==> q|e (DISCH_THEN (DESTRUCT_TAC "| a"))
+# --- ind_defs.ml
+thm|EXISTS_EQUATION `x:A = a` (ASSUME `P (x:A) : bool`)
+thm|EXISTS_EQUATION `x:A = a` (ADD_ASSUM `x:A = a` (ASSUME `Q ==> !x:A. P x`))
+str|decls()
+str|s3 (new_inductive_definition `(EVN x0) /\ (!n:A. EVN n ==> EVN (SS (SS n)))`)
+str|s3 (new_inductive_definition `(EVNX X0) /\ (!n:A. EVNX n ==> EVNX (SS (SS n)))`)
+str|s3 (new_inductive_definition `(!n:A. EVN n ==> EVN (SS (SS n))) /\ EVN x0`)
+str|s3 (new_inductive_definition `(!n:A. EVNX n ==> EVNX (SS (SS n))) /\ EVNX X0`)
+str|s3 (new_inductive_definition `(!n:A. EVNY n ==> EVNY (SS (SS n))) /\ EVNY X0`)
+str|s3 (new_inductive_definition `(!x:A. RTC1 R x x) /\ (!x y z. R x y /\ RTC1 R y z ==> RTC1 R x z)`)
+str|s3 (new_inductive_definition `(!x:A y. R x y ==> TC1 R x y) /\ (!x y z. TC1 R x y /\ TC1 R y z ==> TC1 R x z)`)
+str|s3 (new_inductive_definition `(!x:A. P1 x ==> EV x) /\ (!x. EV x ==> OD (f x)) /\ (!x. OD x ==> EV (f x))`)
+str|s3 (new_inductive_definition `(!x:A. PP x ==> EVX x) /\ (!x. EVX x ==> ODX (FF x)) /\ (!x. ODX x ==> EVX (FF x))`)
+str|s3 (new_inductive_definition `(!x:A. OD2 x ==> EV2 (f x)) /\ (!x. P1 x ==> OD2 x) /\ (!x:A. EV2 x ==> OD2 (f x)) /\ EV2 a`)
+str|s3 (new_inductive_definition `(!x:A. OD2X x ==> EV2X (FF x)) /\ (!x. PP x ==> OD2X x) /\ (!x:A. EV2X x ==> OD2X (FF x)) /\ EV2X X0`)
+str|s3 (new_inductive_definition `!x:A. (!y. R y x ==> WFP R y) ==> WFP R x`)
+str|s3 (new_inductive_definition `!x:A. (?y. R y x /\ (EXP y \/ ~(y = x))) ==> EXP x`)
+str|s3 (new_inductive_definition `!x:A. (?y. RR y x /\ (EXPX y \/ ~(y = x))) ==> EXPX x`)
+str|s3 (new_inductive_definition `!x:A. (if P x then CND x else CND (f x)) ==> CND x`)
+str|s3 (new_inductive_definition `!x:A. (if PP x then CNDX x else CNDX (FF x)) ==> CNDX x`)
+str|s3 (new_inductive_definition `!x:A. ~(BAD x) ==> BAD x`)
+str|s3 (new_inductive_definition `(!x:A. INC1 R x x) /\ (!x y. S x y ==> INC1 S x y)`)
+str|s3 (new_inductive_definition `(!a:A l. SAME a (g a l)) /\ (!a. SAME (h a) (a:B))`)
+str|s3 (new_inductive_definition `(!a:A. SAMEX a (GG a)) /\ (!a. SAMEX (FF a) a)`)
+str|s3 (new_coinductive_definition `!x:A. (?y. R x y /\ INFP R y) ==> INFP R x`)
+str|s3 (new_coinductive_definition `(!x:A. Z1 x ==> CO1 x) /\ (!x. CO2 (f x) ==> CO1 x) /\ (!x. CO1 (g x) ==> CO2 x)`)
+str|s3 (new_coinductive_definition `(!x:A. PP x ==> CO1X x) /\ (!x. CO2X (FF x) ==> CO1X x) /\ (!x. CO1X (GG x) ==> CO2X x)`)
+thm|prove_inductive_relations_exist `(!x:A. P1 x ==> EV x) /\ (!x. EV x ==> OD (f x)) /\ (!x. OD x ==> EV (f x))`
+thm|prove_inductive_relations_exist `(!x:A. PP x ==> EVXE x) /\ (!x. EVXE x ==> ODXE (FF x)) /\ (!x. ODXE x ==> EVXE (FF x))`
+thm|prove_inductive_relations_exist `(!x:A. RTC1E R x x) /\ (!x y z. R x y /\ RTC1E R y z ==> RTC1E R x z)`
+thm|prove_inductive_relations_exist `(!x:A. FOO3 x x) /\ (!x y z. R x y /\ FOO3 y z ==> FOO3 x z)`
+thm|prove_coinductive_relations_exist `!x:A. (?y. R x y /\ INFQ R y) ==> INFQ R x`
+thm|strong_ind `(!x:A. RTC2 R x x) /\ (!x y z. R x y /\ RTC2 R y z ==> RTC2 R x z)`
+thm|strong_ind `(!x:A. P1 x ==> EV5 x) /\ (!x. EV5 x ==> OD5 (f x)) /\ (!x. OD5 x ==> EV5 (f x))`
+thm|strong_ind `(!x:A. PP x ==> EV5X x) /\ (!x. EV5X x ==> OD5X (FF x)) /\ (!x. OD5X x ==> EV5X (FF x))`
+thm|strong_coind `!x:A. (?y. R x y /\ INFR R y) ==> INFR R x`
+thm|strong_coind `(!x:A. Z1 x ==> CO5 x) /\ (!x. CO6 (f x) ==> CO5 x) /\ (!x. CO5 (g x) ==> CO6 x)`
+thm|strong_coind `(!x:A. PP x ==> CO5X x) /\ (!x. CO6X (FF x) ==> CO5X x) /\ (!x. CO5X (GG x) ==> CO6X x)`
+goal|(!x:A. P x ==> Q x) ==> (?x. P x /\ r) ==> (?x. Q x /\ r)|e DISCH_TAC|e MONO_TAC
+goal|(!x:A. P x ==> Q x) ==> (!x. ~Q x ==> r) ==> (!x. ~P x ==> r)|e DISCH_TAC|e MONO_TAC
+# --- class.ml
+conv|ETA_CONV|\x:A. f x : B
+conv|ETA_CONV|\x:A. f x x : B
+thm|SELECT_RULE (ASSUME `?x:A. P x /\ Q x`)
+thm|SELECT_RULE (ASSUME `(?) (P:A->bool)`)
+conv|SELECT_CONV|P (@x:A. P x) : bool
+conv|SELECT_CONV|P (@x:A. Q x) : bool
+conv|SELECT_CONV|(f:A->B) (@x:A. f x = y) = y
+conv|SELECT_CONV|(@x:A. f x = y) = z /\ f (@x:A. f x = y) = y : bool
+thm|CCONTR `p:bool` (MP (ASSUME `~p ==> F`) (ASSUME `~p`))
+conv|CONTRAPOS_CONV|p /\ q ==> r
+conv|CONTRAPOS_CONV|p /\ q
+goal|p \/ q|e (REFUTE_THEN ASSUME_TAC)
+goal|~p|e (REFUTE_THEN ASSUME_TAC)
+goal|F|e (REFUTE_THEN ASSUME_TAC)
+goal|p ==> q|e (ASM_CASES_TAC `r:bool`)
+goal|p ==> q|e (BOOL_CASES_TAC `p:bool`)
+goal|P (if p then x:A else y) : bool|e COND_CASES_TAC
+goal|P (if ~p then x:A else y) : bool|e COND_CASES_TAC
+goal|P (if ~p then (if q then x:A else w) else y) : bool|e (REPEAT COND_CASES_TAC)
+goal|!x. P (if x = y then x:A else y) : bool|e GEN_TAC|e COND_CASES_TAC
+goal|!x. P (if x = y then x:A else y) : bool|e COND_CASES_TAC
+thm|TAUT `p \/ ~p`
+thm|TAUT `((p ==> q) ==> p) ==> p`
+thm|TAUT `p ==> q`
+thm|TAUT `(if p then q else r) <=> (p ==> q) /\ (~p ==> r)`
+thm|TAUT `!x:A. P x \/ ~P x`
+thm|new_type_definition "foo1" ("mk_foo1","dest_foo1") (prove(`?x:bool. x`,EXISTS_TAC `T` THEN REWRITE_TAC []))
+thm|new_type_definition "foo1" ("mk_foo1","dest_foo1") (prove(`?x:bool. x`,EXISTS_TAC `T` THEN REWRITE_TAC []))
+thm|new_type_definition "foo1" ("mk_foo1","dest_foo1") (prove(`?x:bool. x = x`,EXISTS_TAC `T` THEN REWRITE_TAC []))
+thm|new_type_definition "foo2" ("mk_foo2","dest_foo2") (prove(`?p:A->bool. ?x. p x`,EXISTS_TAC `\x:A. T` THEN REWRITE_TAC []))
+str|show_congs()
+str|show_rewrites()

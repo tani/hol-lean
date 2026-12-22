@@ -9,7 +9,7 @@
 * `cases.txt`: one case per line, `KIND|ARGUMENT|...`, in the syntax of ML. The kinds are
   `thm`, `conv` (conversion and term), `prove` (goal and tactic), `goal` (goal and tactic; the
   resulting goals are printed), `inst` (`term_match`), `instl` (the same with local constants),
-  `unify` and `tyunify`.
+  `unify`, `tyunify` and `str` (an expression whose value is a string).
 * `gen.py` writes them as OCaml and as Lean code. The translation to Lean is textual:
   quotations, `fun x ->`, lists and a few operators.
 * `prelude.ml`, `Prelude.lean`: functions that print the results.

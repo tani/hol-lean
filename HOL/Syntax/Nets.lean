@@ -6,7 +6,7 @@ patterns to values, giving a superset of the patterns that match a term.
 
 Matching is performed from the left of a combination, and even in iterated
 combinations the head comes first.  A pattern whose head is a variable that can be
-instantiated counts as a variable.
+instantiated counts as a variable.  The type `Net` is defined in `HOL/Proof/ConvNet.lean`.
 -/
 namespace HOL
 
@@ -19,20 +19,7 @@ inductive TermLabel where
   | cnet (s : String) (n : Nat)
   | lnet (n : Nat)
 
-/-- Ordering of keys of nets. -/
-def netCmp (a b : String × Nat) : Ordering := (compare a.1 b.1).then (compare a.2 b.2)
-
-inductive Net (α : Type) where
-  | node (vnet : Option (Net α))
-      (cnets : Std.TreeMap.Raw (String × Nat) (Net α) netCmp)
-      (lcnets : Std.TreeMap.Raw (String × Nat) (Net α) netCmp)
-      (lnets : Std.TreeMap.Raw Nat (Net α) compare)
-      (tips : List α)
-
 variable {α : Type}
-
-def empty_net : Net α := .node none {} {} {} []
-instance : Inhabited (Net α) := ⟨empty_net⟩
 
 /-- `enter cmp lconsts (tm,elem) net`: insert an element.
 

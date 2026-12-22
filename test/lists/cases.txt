@@ -1,0 +1,248 @@
+# Cases in the format of test/tactics/cases.txt; also
+#   thm|by_conv (c) `tm`     a conversion, where the term has strings
+#   str|tm t                 a term, printed, and its structure with all types
+#   str|smt ths `tm`         SMT with the numbers of variables, clauses etc. of its search
+#   str|long f n             a rule applied to the list [1; ...; n]
+# --- parser and printer
+str|tm `[]`
+str|tm `[1]`
+str|tm `[1; 2; 3]`
+str|tm `[1; 2; 3;]`
+str|tm `[1, 2]`
+str|tm `[x; T]`
+str|tm `[1; T]`
+str|tm `[[1]; []; [2; 3]]`
+str|tm `[\x. x + 1; SUC]`
+str|tm `[if p then 1 else 2; let x = 1 in x]`
+str|tm `CONS 1 []`
+str|tm `CONS 1`
+str|tm `CONS 1 l`
+str|tm `CONS 1 (CONS 2 l)`
+str|tm `f [1] [2]`
+str|tm `[] = l`
+str|tm `[f; g] = [g; f:A->B]`
+str|tm `NIL:(char)list`
+str|tm `[]:string`
+str|tm `[1`
+str|tm `[;]`
+str|tm `"abc"`
+str|tm `""`
+str|tm `"a\"b\\c\n\t\r\b\'\ "`
+str|tm `"\000\001\127\128\255\x41\xFF"`
+str|tm `"\q"`
+str|tm `"\xG1"`
+str|tm `"\12"`
+str|tm `"abc`
+str|tm `"(* *) // x"`
+str|tm `"a" = "b"`
+str|tm `f "a" "b"`
+str|tm `CONS (ASCII F T T F F F F T) []`
+str|tm `CONS (ASCII F T T F F F F T) s`
+str|tm `CONS c "abc"`
+str|tm `[c:char]`
+str|tm `[ASCII T T T T T T T p]`
+str|tm `ASCII F T T F F F F T`
+str|tm `["ab"; ""; "c"]`
+str|tm `[("ab",1); ("",2)]`
+str|tm `"abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz" = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz"`
+str|tm `[aaaaaaaaaaaaaaaaaaaa; bbbbbbbbbbbbbbbbbbbbbbbbb; cccccccccccccccccccccccc; dddddddddddddddddddddddd; eeeeeeeee]`
+str|tm `\"x". x`
+str|tm `!s:string. s = ""`
+str|tm `MEM "a" ["b"; s]`
+str|ty `:string`
+str|ty `:(string)list`
+str|ty `:string->char`
+str|quoted "[1; 2"
+str|quoted "[1; 2] 3"
+# --- syntax functions
+str|tm (mk_cons `1` `[2]`)
+str|tm (mk_cons `1` `x:num`)
+str|tm (mk_cons `T` `[1]`)
+str|tm (mkl [`1`; `x:num`] `:num`)
+str|tm (mkl [] `:A->B`)
+str|tm (mkl [`1`; `T`] `:num`)
+str|tm (mkl [`1`] `:bool`)
+str|tm (mkfl [`p:bool`; `T`])
+str|tm (mkfl [])
+str|tm (mkfl [`1`; `T`])
+str|chr 0
+str|chr 65
+str|chr 200
+str|chr 255
+str|code `ASCII F T T F F F F T`
+str|code `ASCII T T T T T T T T`
+str|code `ASCII T T T T T T T x`
+str|code `ASCII T T`
+str|code `c:char`
+str|code `ASCII`
+str|str "hello"
+str|str ""
+str|str "a b ; | // {}"
+str|dstr `"hello"`
+str|dstr `""`
+str|dstr `"a\"b\\c\n\t\r\b\200\'"`
+str|dstr `[1]`
+str|dstr `[]:(num)list`
+str|dstr `[]:(A)list`
+str|dstr `CONS (ASCII F T T F F F F T) []`
+str|dstr `[c:char]`
+str|dstr `CONS c "ab"`
+str|dstr `s:string`
+str|trip "hello world"
+str|trip "~!@#"
+# --- LIST_INDUCT_TAC
+goal|!l:(A)list. P l|e LIST_INDUCT_TAC
+goal|!l m:(A)list. P l m|e LIST_INDUCT_TAC|e GEN_TAC
+goal|!l:(A)list. h = l ==> !t:B. P t l|e LIST_INDUCT_TAC
+goal|!n:num. P n|e LIST_INDUCT_TAC
+goal|P (l:(A)list)|e LIST_INDUCT_TAC
+prove|!l:(A)list. LENGTH(MAP (\x. x,x) l) = LENGTH l|LIST_INDUCT_TAC THEN ASM_REWRITE_TAC[MAP; LENGTH]
+prove|!l:(num)list. ALL (\n. 0 <= n) l|LIST_INDUCT_TAC THEN ASM_REWRITE_TAC[ALL; LE_0]
+prove|!l m:(A)list. LENGTH(APPEND l m) = LENGTH(APPEND m l)|REWRITE_TAC[LENGTH_APPEND] THEN MESON_TAC[ADD_SYM]
+prove|!s. LENGTH s = 0 <=> s = ""|REWRITE_TAC[LENGTH_EQ_NIL]
+# --- LIST_CONV
+thm|by_conv (LIST_CONV NUM_ADD_CONV) `[1 + 2; 3 + 4]`
+thm|by_conv (LIST_CONV NUM_ADD_CONV) `[]:(num)list`
+thm|by_conv (LIST_CONV NUM_ADD_CONV) `[1 + 2; 3]`
+thm|by_conv (LIST_CONV NUM_ADD_CONV) `CONS (1 + 2) l`
+thm|by_conv (LIST_CONV NUM_ADD_CONV) `l:(num)list`
+thm|by_conv (LIST_CONV NUM_ADD_CONV) `APPEND l m`
+thm|by_conv (LIST_CONV NUM_ADD_CONV) `x + 1`
+thm|by_conv (LIST_CONV NUM_ADD_CONV) `T`
+thm|by_conv (LIST_CONV (LIST_CONV NUM_ADD_CONV)) `[[1 + 2; 3 + 4]; []; [1 + 1]]`
+thm|by_conv (LIST_CONV BETA_CONV) `[(\x. x) 1; (\y. y + 1) 2]`
+# --- LENGTH_CONV
+thm|by_conv LENGTH_CONV `LENGTH [1; 2; 3]`
+thm|by_conv LENGTH_CONV `LENGTH ([]:(A)list)`
+thm|by_conv LENGTH_CONV `LENGTH [h; t; n:(A)list]`
+thm|by_conv LENGTH_CONV `LENGTH "hello"`
+thm|by_conv LENGTH_CONV `LENGTH (l:(A)list)`
+thm|by_conv LENGTH_CONV `LENGTH (CONS 1 l)`
+thm|by_conv LENGTH_CONV `LENGTH (APPEND [1] [2])`
+thm|by_conv LENGTH_CONV `[1; 2]`
+thm|by_conv LENGTH_CONV `LENGTH:(A)list->num`
+thm|by_conv LENGTH_CONV `f [1; 2]`
+str|long LEN 200
+# --- EL_CONV
+thm|by_conv EL_CONV `EL 0 [1; 2; 3]`
+thm|by_conv EL_CONV `EL 2 [1; 2; 3]`
+thm|by_conv EL_CONV `EL 3 [1; 2; 3]`
+thm|by_conv EL_CONV `EL 0 ([]:(A)list)`
+thm|by_conv EL_CONV `EL n [1; 2; 3]`
+thm|by_conv EL_CONV `EL 1 (CONS 1 l)`
+thm|by_conv EL_CONV `EL 1 "abc"`
+thm|by_conv EL_CONV `EL 1 [h; t; m; n:num]`
+thm|by_conv EL_CONV `EL (1 + 1) [1; 2; 3]`
+thm|by_conv EL_CONV `EL 0`
+thm|by_conv EL_CONV `HD [1]`
+thm|by_conv EL_CONV `EL (SUC 0) [1; 2; 3]`
+str|long (ELN 150) 200
+str|long (ELN 200) 200
+# --- REVERSE_CONV
+thm|by_conv REVERSE_CONV `REVERSE [1; 2; 3]`
+thm|by_conv REVERSE_CONV `REVERSE ([]:(A)list)`
+thm|by_conv REVERSE_CONV `REVERSE "hello"`
+thm|by_conv REVERSE_CONV `REVERSE [h; l; t:(A)list]`
+thm|by_conv REVERSE_CONV `REVERSE (l:(A)list)`
+thm|by_conv REVERSE_CONV `REVERSE (CONS 1 l)`
+thm|by_conv REVERSE_CONV `REVERSE (APPEND [1] [2])`
+thm|by_conv REVERSE_CONV `[1; 2]`
+thm|by_conv REVERSE_CONV `REVERSE:(A)list->(A)list`
+str|long REV 200
+# --- LIST_OF_SEQ_CONV
+thm|by_conv LIST_OF_SEQ_CONV `list_of_seq f 3`
+thm|by_conv LIST_OF_SEQ_CONV `list_of_seq SUC 5`
+thm|by_conv LIST_OF_SEQ_CONV `list_of_seq (\n. n + 1) 5`
+thm|by_conv LIST_OF_SEQ_CONV `list_of_seq (\n. [n; m]) 2`
+thm|by_conv LIST_OF_SEQ_CONV `list_of_seq (\x. T) 3`
+thm|by_conv LIST_OF_SEQ_CONV `list_of_seq (\n. f n:A) 0`
+thm|by_conv LIST_OF_SEQ_CONV `list_of_seq (f:num->A) n`
+thm|by_conv LIST_OF_SEQ_CONV `list_of_seq (f:num->A) (SUC 1)`
+thm|by_conv LIST_OF_SEQ_CONV `list_of_seq (f:num->A)`
+thm|by_conv LIST_OF_SEQ_CONV `LENGTH (list_of_seq SUC 5)`
+thm|by_conv LIST_OF_SEQ_CONV `list_of_seq (\n k. n + k) 3`
+thm|by_conv LIST_OF_SEQ_CONV `list_of_seq (\n. (\n. n) n) 3`
+thm|SEQ `\n. n * n` 100
+thm|SEQ `f:num->num` 100
+# --- CHAR_EQ_CONV
+thm|by_conv CHAR_EQ_CONV `ASCII F T T F F F F T = ASCII F T T F F F F T`
+thm|by_conv CHAR_EQ_CONV `ASCII F T T F F F F T = ASCII F T T F F F T T`
+thm|by_conv CHAR_EQ_CONV `ASCII T T T F F F F T = ASCII F T T F F F T T`
+thm|by_conv CHAR_EQ_CONV `ASCII T T T F F F T T = ASCII T T T F F F T F`
+thm|by_conv CHAR_EQ_CONV `ASCII a b T F F F T T = ASCII a b F c d e f g`
+thm|by_conv CHAR_EQ_CONV `ASCII p T T F F F T T = ASCII T T T F F F T F`
+thm|by_conv CHAR_EQ_CONV `ASCII T T T F F F T T = ASCII p T T F F F T F`
+thm|by_conv CHAR_EQ_CONV `ASCII a1 a0 F b7 b6 b5 b4 b3 = ASCII a1 a0 T c7 c6 c5 b1 b2`
+thm|by_conv CHAR_EQ_CONV `c:char = d`
+thm|by_conv CHAR_EQ_CONV `c:char = c`
+thm|by_conv CHAR_EQ_CONV `c = ASCII T T T F F F T T`
+thm|by_conv CHAR_EQ_CONV `ASCII T T T F F F T T = c`
+thm|by_conv CHAR_EQ_CONV `f T = ASCII T T T F F F T T`
+thm|by_conv CHAR_EQ_CONV `f F = ASCII T T T F F F T T`
+thm|by_conv CHAR_EQ_CONV `1 = 2`
+thm|by_conv CHAR_EQ_CONV `f T <=> f F`
+thm|by_conv CHAR_EQ_CONV `1 = 1`
+thm|by_conv CHAR_EQ_CONV `"a" = "b"`
+thm|by_conv CHAR_EQ_CONV `ASCII T T T F F F T T`
+# --- STRING_EQ_CONV
+thm|by_conv STRING_EQ_CONV `"abc" = "abc"`
+thm|by_conv STRING_EQ_CONV `"abc" = "abd"`
+thm|by_conv STRING_EQ_CONV `"abc" = "xbc"`
+thm|by_conv STRING_EQ_CONV `"abc" = "ab"`
+thm|by_conv STRING_EQ_CONV `"" = "abc"`
+thm|by_conv STRING_EQ_CONV `"abc" = ""`
+thm|by_conv STRING_EQ_CONV `"" = ""`
+thm|by_conv STRING_EQ_CONV `"a" = CONS c s`
+thm|by_conv STRING_EQ_CONV `CONS c s = "a"`
+thm|by_conv STRING_EQ_CONV `CONS c "a" = CONS c "b"`
+thm|by_conv STRING_EQ_CONV `CONS c s = CONS c t`
+thm|by_conv STRING_EQ_CONV `CONS c s = CONS c s`
+thm|by_conv STRING_EQ_CONV `CONS c s = ""`
+thm|by_conv STRING_EQ_CONV `s = "a"`
+thm|by_conv STRING_EQ_CONV `"a" = s`
+thm|by_conv STRING_EQ_CONV `s = ""`
+thm|by_conv STRING_EQ_CONV `s:string = t`
+thm|by_conv STRING_EQ_CONV `s:string = s`
+thm|by_conv STRING_EQ_CONV `CONS (ASCII p F F F F F F F) s = CONS (ASCII T F F F F F F F) s`
+thm|by_conv STRING_EQ_CONV `[1] = [2]`
+thm|by_conv STRING_EQ_CONV `[1] = []`
+thm|by_conv STRING_EQ_CONV `1 = 2`
+thm|by_conv STRING_EQ_CONV `T <=> F`
+thm|by_conv STRING_EQ_CONV `T`
+str|streq "a long string, the same up to the end" "a long string, the same up to the End"
+thm|by_conv (REWRITE_CONV[CONS_11]) `"abc" = "abd"`
+thm|by_conv (REWRITE_CONV[]) `"abc" = "abd" \/ "" = "a"`
+thm|by_conv (ONCE_DEPTH_CONV STRING_EQ_CONV) `if "abc" = "abd" then 1 else 2`
+# --- strings under other tools
+thm|by_conv (REWRITE_CONV[MEM; injectivity "char"]) `MEM "b" ["a"; "b"]`
+thm|by_conv (REWRITE_CONV[]) `match "ab" with "" -> 0 | CONS c s -> LENGTH s`
+thm|by_conv (REWRITE_CONV[]) `match "ab" with "aa" -> 0 | "ab" -> 1`
+str|stmt(injectivity "char")
+str|stmt(cases "char")
+str|stmt(distinctness "list")
+str|stmt(raw "string2 = Str string | Two string2 string")
+# --- inductive definitions with the new monotonicity theorems
+str|mono()
+str|s3(new_inductive_definition `(!l. ALL HT l ==> HT (Fn1 l))`)
+str|s3(new_inductive_definition `(!l. ALL HT l ==> HT (fn1 (l:(A)list)))`)
+str|s3(new_inductive_definition `(!l m. ALL2 EQV l m ==> EQV (fn1 (l:(A)list):A) (fn1 m)) /\ (!x. EQV x x)`)
+prove|(!x:A. P x ==> Q x) ==> ALL P l ==> ALL Q l|MONO_TAC
+prove|(!x:A y:B. P x y ==> Q x y) ==> ALL2 P l m ==> ALL2 Q l m|MONO_TAC
+prove|(!x:A. P x ==> Q x) ==> (?l. ALL P l) ==> (?l. ALL Q l)|MONO_TAC
+# --- SMT with the new lemmas
+str|lemmas()
+str|smt [] `!l:(A)list. NULL l <=> l = []`
+str|smt [] `!l:(A)list. l = [] \/ l = CONS (HD l) (TL l)`
+str|smt [] `~(l = []) ==> ?h:A t. l = CONS h t`
+str|smt [] `HD l = HD m /\ TL l = TL m /\ ~NULL l /\ ~NULL m ==> l = m:(A)list`
+str|smt [] `HD (CONS (a:A) l) = a`
+str|smt [HD] `HD (CONS (a:A) l) = a`
+str|smt [HD; TL] `HD (TL (CONS (a:A) (CONS b l))) = b`
+str|smt [] `NULL [x:A]`
+str|smt [] `"a" = "b" ==> F`
+str|smt [LENGTH] `LENGTH l = 0 /\ l = CONS (x:A) t ==> F`
+str|smt [MEM] `MEM x [a;b:A] ==> x = a \/ x = b`
+str|smt [APPEND_LCANCEL; REVERSE_APPEND; REVERSE_REVERSE] `!l1 l2 l3:A list. APPEND l1 l3 = APPEND l2 l3 <=> l1 = l2`
+# --- everything there is
+str|all_types()
+str|all_constants()

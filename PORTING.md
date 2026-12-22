@@ -39,6 +39,7 @@
 | `normalizer.ml` | `HOL/Proof/Normalizer.lean` | complete |
 | `grobner.ml` | `HOL/Proof/Grobner.lean` | complete, the same search |
 | `ind_types.ml` | `HOL/Proof/Recspace.lean` (the theorems up to `FNIL`), `HOL/Proof/DefineTypeRaw.lean` (the first `define_type_raw`, the parser), `HOL/Proof/Ind_types.lean` (from the type `sum`) | complete, see below |
+| `lists.ml` | `HOL/Proof/Lists.lean`; the syntax of lists and strings is in the parser and the printer | complete, see below |
 
 ## Conventions
 
@@ -56,7 +57,8 @@
   `loadCanon`, `loadMeson`, `loadMetis`, `loadThecops`, `loadQuot`, `loadImpconv`, `loadSat`, `loadSmt`, `loadPair`,
   `loadCompute`, `loadNums` and `loadArithMl`), `loadGrobner` everything up to `grobner.ml` (`loadArith`, `loadWf`,
   `loadCalcNum`, `loadNormalizer` and `loadGrobnerMl`), and `loadIndTypes` everything up to
-  `ind_types.ml` (`loadGrobner`, `loadRecspace`, `loadDefineTypeRaw` and `loadIndTypesMl`). The single steps with their names are in
+  `ind_types.ml` (`loadGrobner`, `loadRecspace`, `loadDefineTypeRaw` and `loadIndTypesMl`), `loadLists`
+  everything up to `lists.ml` (`loadIndTypes` and `loadListsMl`). The single steps with their names are in
   the list `f.steps`.
 * Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the
   state as `"RULE.pth"`.
@@ -148,7 +150,9 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   and a `let` binding that is not an equation (`Match_failure` upstream) is a failure
   with a message. The combinators `atleast`, `elistof`, `finished`, `leftbin` and `rightbin`
   and the function `parse_pretype` do not exist under these names, and the comment token
-  `comment_token` (`//`) is fixed.
+  `comment_token` (`//`) is fixed. A character `"\256"` in a string, which raises
+  `Invalid_argument` upstream, is a failure. Lists, characters and strings are read and printed as
+  upstream; a string stands for the bytes of its UTF-8 encoding.
 * `equal.ml`: no `CACHE_CONV`, which needs a mutable cache in a closure.
   `PRINT_TERM_CONV` writes to `HolState.messages`.
 * `drule.ml`: `mk_thm` adds an axiom, as upstream; `Decls.standard` is false afterwards.
@@ -280,6 +284,12 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   theorems they have proved are kept in `distinct_rows`. In the same way `distinctness_store`
   has the recursion theorem until `distinctness` is asked for the theorem.
   `constructors_distinct_convs` returns functions that do not keep the theorems they prove.
+* `lists.ml`: a character of OCaml is a byte, here a `Char` below 256: `mk_char` fails for others, and
+  `mk_string` takes the bytes of the UTF-8 encoding. The lemmas of `LENGTH_CONV`, `EL_CONV`, `REVERSE_CONV`,
+  `LIST_OF_SEQ_CONV`, `CHAR_EQ_CONV` and `STRING_EQ_CONV` are tables with these names, and that of
+  `LIST_INDUCT_TAC` is the theorem `LIST_INDUCT_TAC.list_INDUCT`. `monotonicity_theorems` is extended with
+  `add_monotonicity_theorem`. A quirk of upstream is kept: for terms `ASCII ...` with arguments that
+  are not `T` or `F`, `CHAR_EQ_CONV` can return a theorem about other terms.
 * Theorems local to a phrase (`let COND_CONG = ... in extend_basic_congs`) are stored
   as `"basic_congs.COND_CONG"` etc.
 
@@ -313,6 +323,10 @@ distinctness, injectivity and case analysis, all with their types, and the names
 and constants that exist afterwards; also rewriting of equations and `match`, `UNWIND_CONV`,
 `FORALL_UNWIND_CONV`, the theory solver of `SMT` and failures.
 
+`test/lists` compares the statements of all theorems of `lists.ml`, reading and printing of lists,
+characters and strings, the functions for their syntax, all conversions, rewriting with the
+definitions, and `SMT` with the new lemmas, on hand written and on random cases.
+
 `test/metis` compares `METIS` and `METIS_TAC` on Pelletier's problems, on others with equations,
 theorems and assumptions, and on random ones; after each case also the counters of clauses
 and variables, and for a part of them the whole refutation, which are the same; and the functions
@@ -326,7 +340,8 @@ that take upstream more than half a second are left out.
 
 `loadArith` (646 theorems) takes about 17 s in the interpreter and 1.2 s compiled, of which
 `arith.ml` 13 s and 0.9 s. Hence `precompileModules = true` is set in `lakefile.toml`. The files after
-it take, compiled: `wf.ml` 0.7 s, `calc_num.ml` 0.5 s, `normalizer.ml` 0.1 s, `grobner.ml` 0.1 s, `ind_types.ml` 0.15 s.
+it take, compiled: `wf.ml` 0.7 s, `calc_num.ml` 0.5 s, `normalizer.ml` 0.1 s, `grobner.ml` 0.1 s, `ind_types.ml` 0.15 s,
+`lists.ml` 0.8 s (upstream 1.3 s).
 
 `define_type` takes a few milliseconds for a small type and about 0.3 s for mutually recursive ones with
 nested types. The largest in upstream's sources, `Source_text` of `Examples/rectypes.ml`, takes 25 s;
@@ -336,11 +351,14 @@ upstream, in OCaml's bytecode, takes 23 s. For a type with many constructors tha
 A product of two numbers of 1000 digits takes `NUM_MULT_CONV` 0.9 s, one of 170 digits 0.07 s;
 upstream, in OCaml's bytecode, takes 1.3 s and 0.1 s.
 
-`HOL/Library/Core.lean` runs `loadIndTypes` once, in the build. Its `.olean` file has 13 MB, with all proof
+The conversions for lists take time linear in the length: for 2000 elements between 0.02 s
+(`REVERSE_CONV`) and 0.06 s (`EL_CONV`, `LIST_OF_SEQ_CONV`), as upstream.
+
+`HOL/Library/Core.lean` runs `loadLists` once, in the build. Its `.olean` file has 15 MB, with all proof
 objects. A file that imports it gets the state in about 2.5 ms, also in the interpreter.
 A module that adds a few theorems or definitions stores about 0.05 to 0.5 MB.
 
-`HOL/Library/Export.lean` translates all theorems to Lean in 30 s (63 MB, mostly proofs).
+`HOL/Library/Export.lean` translates all theorems to Lean in 45 s (84 MB, mostly proofs).
 
 A build of everything from scratch took 2 min 25 s on 4 cores, including tests, when the port
 ended with `arith.ml`. Files checked

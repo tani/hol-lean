@@ -74,6 +74,7 @@ import HOL.Proof.Grobner
 import HOL.Proof.Recspace
 import HOL.Proof.DefineTypeRaw
 import HOL.Proof.Ind_types
+import HOL.Proof.Lists
 import HOL.Frontend.State
 import HOL.Frontend.Syntax
 import HOL.Frontend.Commands

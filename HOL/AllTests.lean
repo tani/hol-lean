@@ -14,6 +14,7 @@ import HOL.Tests.Impconv
 import HOL.Tests.Smt
 import HOL.Tests.Calc
 import HOL.Tests.IndTypes
+import HOL.Tests.Lists
 import HOL.Audit
 /-
 All tests, except for those that extend the state of HOL Light in ways that exclude each other:

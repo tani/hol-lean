@@ -15,4 +15,17 @@ import HOL.Kernel.Thm
 import HOL.Kernel.CTerm
 import HOL.Kernel.Tests
 import HOL.Tests.Nonvacuous
+import HOL.Export.Prf
+import HOL.Export.Lemmas
+import HOL.Export.Ext
+import HOL.Export.Builtin
+import HOL.Export.Num
+import HOL.Export.Clean
+import HOL.Export.Translate
+import HOL.Export.Export
+import HOL.Export.Reflect
+import HOL.Tests.ExportRules
+import HOL.Tests.Export
+import HOL.Tests.Export2
+import HOL.Tests.ExportReflect
 import HOL.Audit

@@ -1,0 +1,704 @@
+import HOL.Export.Prf
+import HOL.Export.Clean
+/-
+Translation of HOL proofs to Lean proofs, to be checked by Lean's kernel.
+
+Type variables become variables `A : Type` with an instance `Nonempty A`, `bool`
+becomes `Prop`, `fun` the function type and `=` equality; other types and
+constants are looked up among the registered counterparts (`HOL/Export/Ext.lean`)
+or defined automatically.
+
+The translation is untyped symbol pushing on Lean expressions with free
+variables: a step computes its conclusion from the conclusions of its premises,
+so that no intermediate statement is ever translated twice, and expressions keep
+the sharing of the proof.  Hypotheses are free variables too, one for each
+proposition; which hypotheses a proof has is recorded by its free variables only.
+
+To avoid repeated copying (binders and instantiations copy the proof below them)
+and deep terms, larger proofs that are shared, instantiated or very long are cut
+off and become auxiliary Lean theorems; see `cut`.
+-/
+namespace HOL.Export
+open Lean Meta
+open _root_.Std (HashMap HashSet)
+
+/-! ### Free variables -/
+
+inductive VarKind where | tyvar | tyinst | term | hyp
+  deriving BEq, Inhabited
+
+/-- What a free variable stands for. -/
+structure VarInfo where
+  kind : VarKind
+  /-- name in HOL -/
+  name : String
+  type : Expr
+  /-- for a term variable, a proof that its type is nonempty; for a type variable
+  and its instance, the other one of the two -/
+  other : Expr
+  deriving Inhabited
+
+/-- A translated theorem. -/
+structure Res where
+  concl : Expr
+  proof : Expr
+  /-- number of steps, up to auxiliary theorems -/
+  size : Nat := 1
+  depth : Nat := 1
+  deriving Inhabited
+
+/-- Parameters of the translation. -/
+structure Context where
+  /-- the declaration introducing a constant, and its generic type -/
+  consts : HashMap String (Decl × Ty)
+  /-- the declaration introducing a type constructor -/
+  types : HashMap String Decl
+  stored : String → Option Thm
+  /-- the theorem `⊢ P x` from which a type was defined -/
+  tyWitness : String → Option Thm
+
+structure State where
+  vars : HashMap FVarId VarInfo := {}
+  tyvars : HashMap String (Expr × Expr) := {}
+  termvars : HashMap (String × Expr) Expr := {}
+  hyps : HashMap Expr Expr := {}
+  types : HashMap Ty (Expr × Expr) := {}
+  constsAt : HashMap (String × Ty) Expr := {}
+  /-- automatic definitions compared with the HOL definition in this run -/
+  checked : HashSet String := {}
+  /-- proofs of definitions and axioms brought to the expected form -/
+  certified : HashMap String Expr := {}
+  storedDone : HashMap String Res := {}
+  /-- prefix for the names of auxiliary theorems -/
+  auxPrefix : Name := `HOL.Theorem
+  auxIdx : Nat := 0
+
+abbrev TransM := ReaderT Context (StateRefT State MetaM)
+
+/-- Shared, instantiated and discharged proofs of more steps become theorems. -/
+def cutSize : Nat := 24
+/-- Any proof of more steps becomes a theorem. -/
+def cutMax : Nat := 400
+/-- Any proof of larger depth becomes a theorem. -/
+def cutDepth : Nat := 100
+
+def newVar (i : VarInfo) : TransM Expr :=
+  modifyGet fun s =>
+    let id : FVarId := ⟨.num `HOL.v s.vars.size⟩
+    (.fvar id, { s with vars := s.vars.insert id i })
+
+def tyVar (a : String) : TransM (Expr × Expr) := do
+  if let some r := (← get).tyvars[a]? then return r
+  let t ← newVar { kind := .tyvar, name := a, type := .sort 1, other := default }
+  let i ← newVar { kind := .tyinst, name := a, type := .app (.const ``Nonempty [1]) t, other := t }
+  modify fun s => { s with
+    vars := s.vars.modify t.fvarId! ({ · with other := i })
+    tyvars := s.tyvars.insert a (t, i) }
+  return (t, i)
+
+def termVar (x : String) (type inst : Expr) : TransM Expr := do
+  if let some v := (← get).termvars[(x, type)]? then return v
+  let v ← newVar { kind := .term, name := x, type, other := inst }
+  modify fun s => { s with termvars := s.termvars.insert (x, type) v }
+  return v
+
+def hypVar (c : Expr) : TransM Expr := do
+  if let some v := (← get).hyps[c]? then return v
+  let v ← newVar { kind := .hyp, name := "h", type := c, other := default }
+  modify fun s => { s with hyps := s.hyps.insert c v }
+  return v
+
+def varInfo (id : FVarId) : TransM VarInfo := do
+  match (← get).vars[id]? with
+  | some i => return i
+  | none => throwError "hol export: unknown variable"
+
+/-- Variables, in the order in which they are abstracted. -/
+structure Vars where
+  types : Array FVarId := #[]
+  terms : Array FVarId := #[]
+  hyps : Array FVarId := #[]
+  seen : HashSet FVarId := {}
+
+/-- The variables of an expression, including those of their types. -/
+partial def collect (vs : Vars) (e : Expr) : TransM Vars := do
+  if !e.hasFVar then return vs
+  let mut vs := vs
+  for id in (collectFVars {} e).fvarIds do
+    if vs.seen.contains id then continue
+    let i ← varInfo id
+    match i.kind with
+    | .tyvar | .tyinst =>
+      let t := if i.kind == .tyvar then id else i.other.fvarId!
+      let inst := if i.kind == .tyvar then i.other.fvarId! else id
+      vs := { vs with types := vs.types.push t, seen := (vs.seen.insert t).insert inst }
+    | .term =>
+      vs := { vs with seen := vs.seen.insert id }
+      vs ← collect vs i.type
+      vs := { vs with terms := vs.terms.push id }
+    | .hyp =>
+      vs := { vs with seen := vs.seen.insert id }
+      vs ← collect vs i.type
+      vs := { vs with hyps := vs.hyps.push id }
+  return vs
+
+/-- All variables in their final order: types by name, each followed by its
+instance, then terms by name, then hypotheses. -/
+def Vars.sorted (vs : Vars) : TransM (Array Expr) := do
+  let byName (a : Array FVarId) : TransM (Array FVarId) := do
+    let a ← a.mapIdxM fun k id => return ((← varInfo id).name, k, id)
+    return (a.qsort fun x y => x.1 < y.1 || (x.1 == y.1 && x.2.1 < y.2.1)).map (·.2.2)
+  let mut out := #[]
+  for t in ← byName vs.types do out := (out.push (.fvar t)).push (← varInfo t).other
+  return out ++ (← byName vs.terms).map .fvar ++ vs.hyps.map .fvar
+
+/-- An inaccessible name for instances, so that they are shown as `[Nonempty A]`. -/
+def instName : Name := addMacroScope `HOL.Export `inst 1
+
+/-- Abstract variables, as `∀` or `fun`. -/
+def abstractVars (all : Bool) (xs : Array Expr) (e : Expr) : TransM Expr := do
+  let mut e := e.abstract xs
+  for k in [0:xs.size] do
+    let k := xs.size - 1 - k
+    let i ← varInfo xs[k]!.fvarId!
+    let t := i.type.abstractRange k xs
+    let bi := match i.kind with
+      | .tyinst => BinderInfo.instImplicit
+      | .tyvar => .implicit
+      | _ => .default
+    let n := if i.kind == .tyinst then instName else Name.mkSimple i.name
+    e := if all then .forallE n t e bi else .lam n t e bi
+  return e
+
+/-- Make the type variables explicit, for type constructors. -/
+def explicit : Expr → Expr
+  | .forallE n t b .implicit => .forallE n t (explicit b) .default
+  | .forallE n t b bi => .forallE n t (explicit b) bi
+  | e => e
+
+/-! ### Substitution -/
+
+/-- Simultaneous substitution for some type and term variables; type variables
+are given together with their instances.  Term variables follow their types and
+hypotheses follow their statements. -/
+partial def substExpr (seed : HashMap FVarId Expr) (e : Expr) : StateT (HashMap FVarId Expr) TransM Expr := do
+  if !e.hasFVar then return e
+  let mut changed := false
+  for id in (collectFVars {} e).fvarIds do
+    if (← substVar id) != .fvar id then changed := true
+  if !changed then return e
+  let m ← get
+  return e.replace fun
+    | .fvar id => m[id]?
+    | e => if e.hasFVar then none else some e
+where
+  substVar (id : FVarId) : StateT (HashMap FVarId Expr) TransM Expr := do
+    if let some r := (← get)[id]? then return r
+    let r ← match seed[id]? with
+      | some r => pure r
+      | none =>
+        let i ← varInfo id
+        match i.kind with
+        | .tyvar | .tyinst => pure (.fvar id)
+        | .term =>
+          let t ← substExpr seed i.type
+          if t == i.type then pure (.fvar id)
+          else termVar i.name t (← substExpr seed i.other)
+        | .hyp =>
+          let c ← substExpr seed i.type
+          if c == i.type then pure (.fvar id) else hypVar c
+    modify (·.insert id r)
+    return r
+
+/-! ### Theorems and definitions in Lean -/
+
+def freshAux : TransM Name := do
+  repeat
+    let s ← get
+    modify fun s => { s with auxIdx := s.auxIdx + 1 }
+    let n := s.auxPrefix ++ Name.mkSimple s!"_step_{s.auxIdx + 1}"
+    unless (← getEnv).contains n do return n
+  unreachable!
+
+/-- A variant of `n` that is not declared yet. -/
+def freshName (n : Name) : CoreM Name := do
+  unless (← getEnv).contains n do return n
+  let mut k := 1
+  while (← getEnv).contains (n.appendIndexAfter k) do k := k + 1
+  return n.appendIndexAfter k
+
+def addThm (name : Name) (type value : Expr) : TransM Unit :=
+  addDecl <| .thmDecl { name, levelParams := [], type, value }
+
+def addDef (name : Name) (type value : Expr) : TransM Unit := do
+  addDecl <| .defnDecl { name, levelParams := [], type, value, hints := .abbrev, safety := .safe }
+  modifyEnv (addNoncomputable · name)
+
+/-- Give arbitrary values to the variables of a proof that are not among `xs`. -/
+def closeProof (xs : Array Expr) (proof : Expr) : TransM Expr := do
+  let inXs : HashSet FVarId := xs.foldl (fun s x => s.insert x.fvarId!) {}
+  let mut seed : HashMap FVarId Expr := {}
+  for t in (← collect {} proof).types do
+    unless inXs.contains t do
+      seed := (seed.insert t (.sort 0)).insert (← varInfo t).other.fvarId! (.const ``ne_prop [])
+  let mut proof := proof
+  if !seed.isEmpty then proof ← (substExpr seed proof).run' {}
+  let mut seed' : HashMap FVarId Expr := {}
+  for x in (← collect {} proof).terms do
+    unless inXs.contains x do
+      let i ← varInfo x
+      seed' := seed'.insert x (mkApp2 (.const ``Classical.choice [1]) i.type i.other)
+  if !seed'.isEmpty then proof ← (substExpr seed' proof).run' {}
+  return proof
+
+/-- Turn a translated theorem into a Lean theorem, and refer to that. -/
+def cut (r : Res) (name? : Option Name := none) : TransM Res := do
+  let used ← collect {} r.proof
+  let mut vs ← collect {} r.concl
+  for h in used.hyps do vs ← collect vs (.fvar h)
+  let xs ← vs.sorted
+  let name ← match name? with
+    | some n => pure n
+    | none => freshAux
+  addThm name (← abstractVars true xs r.concl) (← abstractVars false xs (← closeProof xs r.proof))
+  return { concl := r.concl, proof := mkAppN (.const name []) xs }
+
+/-- Bring a registered proof to the statement `s`, a closed proposition. -/
+def certify (what : String) (s proof : Expr) : MetaM Expr := do
+  if proof.isConstOf ``rfl then
+    let p ← forallTelescope s fun xs c => do
+      let some (_, a, b) := c.eq? | throwError "hol export: `rfl` was registered for {what}"
+      unless ← isDefEq a b do
+        throwError "hol export: `rfl`, registered for {what}, does not prove{indentExpr c}"
+      mkLambdaFVars xs (← mkEqRefl a)
+    return ← mkExpectedTypeHint p s
+  let t ← inferType proof
+  if t == s then return proof
+  if ← withoutModifyingState (isDefEq t s) then return ← mkExpectedTypeHint proof s
+  let (s', e) ← clean s
+  if ← isDefEq t s' then return ← mkEqMPR e proof
+  throwError "hol export: the proof registered for {what} proves{indentExpr t}\ninstead of{
+    indentExpr s}\nor its native form{indentExpr s'}"
+
+/-! ### Types and terms -/
+
+/-- Instantiate a template. -/
+def applyTemplate (e : Expr) (args : Array Expr) : Expr :=
+  go e args.size
+where
+  go : Expr → Nat → Expr
+    | b, 0 => b.instantiateRev args
+    | .lam _ _ b _, n + 1 => go b n
+    | _, _ => e.beta args
+
+/-- The distinct type variables of a type, sorted. -/
+def sortedVars (t : Ty) : List String := t.vars.foldr Kernel.insertName []
+
+partial def matchTy (pat : Ty) (t : Ty) (σ : HashMap String Ty) : Option (HashMap String Ty) :=
+  match pat, t with
+  | .var a, t => match σ[a]? with
+    | some t' => if t' = t then some σ else none
+    | none => some (σ.insert a t)
+  | .bool, .bool => some σ
+  | .fn a b, .fn a' b' => matchTy a a' σ >>= matchTy b b'
+  | .app c l, .app c' l' =>
+    if c = c' ∧ l.length = l'.length then
+      (l.zip l').foldlM (fun σ (p, t) => matchTy p t σ) σ
+    else none
+  | _, _ => none
+
+def eqTypes (f : Expr) : TransM (Expr × Expr) :=
+  match f with
+  | .forallE _ a b _ => return (a, b)
+  | _ => throwError "hol export: not a function type{indentExpr f}"
+
+def mkEq' (t a b : Expr) : Expr := mkApp3 (.const ``Eq [1]) t a b
+
+def destEq (e : Expr) : TransM (Expr × Expr × Expr) :=
+  match e with
+  | .app (.app (.app (.const ``Eq _) t) a) b => return (t, a, b)
+  | _ => throwError "hol export: not an equation{indentExpr e}"
+
+mutual
+
+/-- Translation of a type, with a proof that it is nonempty. -/
+partial def trTy (τ : Ty) : TransM (Expr × Expr) := do
+  if let some r := (← get).types[τ]? then return r
+  let r ← match τ with
+    | .var a => tyVar a
+    | .bool => pure (.sort 0, .const ``ne_prop [])
+    | .fn a b => do
+      let (a, _) ← trTy a
+      let (b, i) ← trTy b
+      pure (.forallE `a a b .default, mkApp3 (.const ``ne_fun []) a b i)
+    | .app c l => do
+      let mut args := #[]
+      for t in l do
+        let (t, i) ← trTy t
+        args := (args.push t).push i
+      let m ← typeMap c
+      pure (applyTemplate m.type args, applyTemplate m.inst args)
+  modify fun s => { s with types := s.types.insert τ r }
+  return r
+
+/-- The counterpart of a type constructor, defined now if there is none. -/
+partial def typeMap (c : String) : TransM TypeMap := do
+  match (← getMaps).types[c]?, (← read).types[c]? with
+  | some m, _ => return m
+  | none, some (.typeDef _ abs rep vs P x) =>
+    defineType c abs rep vs P x
+    match (← getMaps).types[c]? with
+    | some m => return m
+    | none => throwError "hol export: type {c}"
+  | none, _ => throwError "hol export: the type constructor '{c}' has no definition; {
+      ""}register a Lean type with `hol_map_type`"
+
+/-- Define a Lean type for the HOL type definition of `c` from `⊢ P x`. -/
+partial def defineType (c abs rep : String) (vs : List String) (P x : Term) : TransM Unit := do
+  let some w := (← read).tyWitness c
+    | throwError "hol export: the theorem from which the type '{c}' was defined is not known"
+  unless w.hyps.isEmpty && w.concl = .comb P x do
+    throwError "hol export: wrong theorem given as the origin of the type '{c}'"
+  let saved := ((← get).auxPrefix, (← get).auxIdx)
+  let tyName ← freshName (`HOL.Types ++ Name.mkSimple c)
+  modify fun s => { s with auxPrefix := tyName, auxIdx := 0 }
+  let r ← trPrf w.prf
+  modify fun s => { s with auxPrefix := saved.1, auxIdx := saved.2 }
+  let P' ← trTm [] P
+  let x' ← trTm [] x
+  let (a, _) ← trTy (Decl.repTy P)
+  -- `∃ x, P x`; variables of `x` do not matter
+  let exProof := mkApp4 (.const ``Exists.intro [1]) a P' x' r.proof
+  let ex ← cut { concl := mkApp2 (.const ``Exists [1]) a P', proof := exProof }
+    (some (← freshName (tyName ++ `ex)))
+  let mut xs := #[]
+  for v in vs do
+    let (t, i) ← tyVar v
+    xs := (xs.push t).push i
+  let ty := mkApp2 (.const ``Subtype [1]) a P'
+  addDef tyName (explicit (← abstractVars true xs (.sort 1))) (← abstractVars false xs ty)
+  let tyC := mkAppN (.const tyName []) xs
+  let neName := tyName ++ `nonempty
+  addThm neName (← abstractVars true xs (.app (.const ``Nonempty [1]) tyC))
+    (← abstractVars false xs (mkApp3 (.const ``ne_sub []) a P' ex.proof))
+  -- the two constants
+  let absName ← freshName (`HOL.Const ++ Name.mkSimple abs)
+  addDef absName (← abstractVars true xs (.forallE `r a tyC .default))
+    (← abstractVars false xs (mkApp3 (.const ``absSub []) a P' ex.proof))
+  let repName ← freshName (`HOL.Const ++ Name.mkSimple rep)
+  addDef repName (← abstractVars true xs (.forallE `a tyC a .default))
+    (← abstractVars false xs (.lam `a tyC (mkApp3 (.const ``Subtype.val [1]) a P' (.bvar 0)) .default))
+  let tmpl (e : Expr) : TransM Expr := abstractVars false xs e
+  addEntry (.type c {
+    type := ← tmpl tyC, inst := ← tmpl (mkAppN (.const neName []) xs) })
+  addEntry (.const abs {
+    value := ← tmpl (mkAppN (.const absName []) xs), auto := true
+    proof? := some (← tmpl (mkApp3 (.const ``abs_rep_sub []) a P' ex.proof)) })
+  addEntry (.const rep {
+    value := ← tmpl (mkAppN (.const repName []) xs), auto := true
+    proof? := some (← tmpl (mkApp3 (.const ``rep_abs_sub []) a P' ex.proof)) })
+  modify fun s => { s with checked := s.checked.insert abs |>.insert rep }
+
+/-- The counterpart of a constant, defined now if there is none. -/
+partial def constMap (c : String) : TransM (ConstMap × Ty) := do
+  let some (d, σ) := (← read).consts[c]? | throwError "hol export: unknown constant '{c}'"
+  match (← getMaps).consts[c]? with
+  | some m =>
+    -- an automatic definition from another run may belong to another theory
+    if m.auto && !(← get).checked.contains c then
+      modify fun s => { s with checked := s.checked.insert c }
+      checkAuto c m d σ
+    return (m, σ)
+  | none =>
+    match d with
+    | .constDef _ rhs =>
+      let rhs' ← trTm [] rhs
+      let (ty, _) ← trTy σ
+      let mut xs := #[]
+      for v in sortedVars σ do
+        let (t, i) ← tyVar v
+        xs := (xs.push t).push i
+      let name ← freshName (`HOL.Const ++ Name.mkSimple c)
+      addDef name (← abstractVars true xs ty) (← abstractVars false xs rhs')
+      let value := mkAppN (.const name []) xs
+      let m : ConstMap := {
+        value := ← abstractVars false xs value, auto := true
+        proof? := some (← abstractVars false xs (mkApp2 (.const ``Eq.refl [1]) ty value)) }
+      addEntry (.const c m)
+      modify fun s => { s with checked := s.checked.insert c }
+      return (m, σ)
+    | .typeDef n .. =>
+      discard <| typeMap n
+      match (← getMaps).consts[c]? with
+      | some m => return (m, σ)
+      | none => throwError "hol export: the type '{n}' has a Lean counterpart, but '{c}' has none; {
+          ""}register one with `hol_map_const`"
+    | _ => throwError "hol export: the constant '{c}' has no definition; {
+        ""}register a Lean term with `hol_map_const`"
+
+/-- Check that an existing automatic definition is that of the current theory. -/
+partial def checkAuto (c : String) (m : ConstMap) (d : Decl) (σ : Ty) : TransM Unit := do
+  let mut args := #[]
+  for v in sortedVars σ do
+    let (t, i) ← tyVar v
+    args := (args.push t).push i
+  let ok ← match d with
+    | .constDef _ rhs => do
+      let v := applyTemplate m.value args
+      let .const n _ := v.getAppFn | pure false
+      let some (.defnInfo info) := (← getEnv).find? n | pure false
+      pure (info.value.beta v.getAppArgs == (← trTm [] rhs))
+    | .typeDef n _ _ _ P _ => do
+      let tm ← typeMap n
+      let .const n _ := (applyTemplate tm.type args).getAppFn | pure false
+      let some (.defnInfo info) := (← getEnv).find? n | pure false
+      let (a, _) ← trTy (Decl.repTy P)
+      pure (info.value.beta args == mkApp2 (.const ``Subtype [1]) a (← trTm [] P))
+    | _ => pure false
+  unless ok do throwError "hol export: the Lean definition made earlier for '{c}' does not agree {
+    ""}with its HOL definition in the present theory"
+
+/-- Translation of a constant at the type `ty`. -/
+partial def trConst (c : String) (ty : Ty) : TransM Expr := do
+  if let some r := (← get).constsAt[(c, ty)]? then return r
+  let r ← if c = "=" then do
+      let .fn a _ := ty | throwError "hol export: type of ="
+      pure (.app (.const ``Eq [1]) (← trTy a).1)
+    else do
+      let (m, σ) ← constMap c
+      let some i := matchTy σ ty {} | throwError "hol export: type of '{c}'"
+      let mut args := #[]
+      for v in sortedVars σ do
+        let (t, inst) ← trTy (i.getD v .bool)
+        args := (args.push t).push inst
+      pure (applyTemplate m.value args)
+  modify fun s => { s with constsAt := s.constsAt.insert (c, ty) r }
+  return r
+
+/-- Translation of a term; `env` lists the bound variables, innermost first. -/
+partial def trTm (env : List (String × Ty)) (t : Term) : TransM Expr := do
+  match t with
+  | .var x ty =>
+    match env.findIdx? (· == (x, ty)) with
+    | some k => return .bvar k
+    | none =>
+      let (ty, i) ← trTy ty
+      termVar x ty i
+  | .const c ty => trConst c ty
+  | .comb s t => return .app (← trTm env s) (← trTm env t)
+  | .abs x ty t => return .lam (.mkSimple x) (← trTy ty).1 (← trTm ((x, ty) :: env) t) .default
+
+/-- The instance of a registered proof of a definition or an axiom, with statement
+`φ`, whose type variables are `tvs`. -/
+partial def trGiven (what : String) (φ : Term) (tvs : List String) (proof : Expr) : TransM Res := do
+  let concl ← trTm [] φ
+  let mut xs := #[]
+  for v in tvs do
+    let (t, i) ← tyVar v
+    xs := (xs.push t).push i
+  xs := xs ++ (← collect {} concl).terms.map .fvar
+  let p ← match (← get).certified[what]? with
+    | some p => pure p
+    | none =>
+      let p ← certify what (← abstractVars true xs concl) proof
+      modify fun s => { s with certified := s.certified.insert what p }
+      pure p
+  return { concl, proof := p.beta xs }
+
+partial def trDefinition (c : String) : TransM Res := do
+  let (m, σ) ← constMap c
+  let some (.constDef _ rhs, _) := (← read).consts[c]? | throwError "hol export: '{c}' is not defined"
+  let some p := m.proof?
+    | throwError "hol export: a proof uses the definition of '{c}', but no proof of it was {
+      ""}registered.  Statement:{indentExpr (← trTm [] (Term.mkEq (.const c σ) rhs))}"
+  trGiven s!"the definition of '{c}'" (Term.mkEq (.const c σ) rhs) (sortedVars σ) p
+
+partial def trTypeDef (n : String) (repAbs : Bool) : TransM Res := do
+  let some (.typeDef _ abs rep vs P _) := (← read).types[n]?
+    | throwError "hol export: '{n}' is not a defined type"
+  let c := if repAbs then rep else abs
+  let some φ := (Decl.typeDefAxioms n abs rep vs P)[if repAbs then 1 else 0]?
+    | throwError "hol export: type definition"
+  let (m, _) ← constMap c
+  let some p := m.proof?
+    | throwError "hol export: a proof uses the definition of the type '{n}', but no proof was {
+      ""}registered for '{c}'.  Statement:{indentExpr (← trTm [] φ)}"
+  trGiven s!"the constant '{c}' of a type definition" φ vs p
+
+partial def trAxiom (φ : Term) : TransM Res := do
+  let concl ← trTm [] φ
+  let xs ← (← collect {} concl).sorted
+  let s ← abstractVars true xs concl
+  let axs := (← getMaps).axs
+  let mut found := none
+  for p in axs do
+    if (← inferType p) == s then found := some p; break
+  if found.isNone then
+    let (s', e) ← clean s
+    for p in axs do
+      if ← isDefEq (← inferType p) s' then found := some (← mkEqMPR e p); break
+  let some p := found
+    | throwError "hol export: unknown axiom; register a proof with `hol_map_axiom`{indentExpr s}"
+  return { concl, proof := p.beta xs }
+
+/-- Translate a proof whose stored theorems have been translated. -/
+partial def trNodes (nodes : Array Node) : TransM Res := do
+  let mut rs : Array Res := Array.mkEmpty nodes.size
+  for i in [0:nodes.size] do
+    let n := nodes[i]!
+    let mut copied := false -- does the step copy the proof of its premise?
+    if n.prf matches .inst .. | .instType .. | .abs .. | .deductAntisym .. then copied := true
+    if copied then
+      for j in n.premises do
+        if rs[j]!.size > cutSize then rs := rs.set! j (← cut rs[j]!)
+    let prems := n.premises.map (rs[·]!)
+    let r ← trNode n.prf prems
+    let size := prems.foldl (· + ·.size) 1
+    let depth := prems.foldl (max · ·.depth) 0 + 1
+    let mut r := { r with size, depth }
+    if n.premises.isEmpty then r := { r with size := 1, depth := 1 }
+    if i + 1 < nodes.size then
+      if (n.uses > 1 && size > cutSize) || size > cutMax || depth > cutDepth then r ← cut r
+    rs := rs.push r
+  match rs.back? with
+  | some r => return r
+  | none => throwError "hol export: empty proof"
+
+/-- Translate the last step of a proof. -/
+partial def trNode (p : Prf) (prems : List Res) : TransM Res := do
+  match p, prems with
+  | .refl t, _ =>
+    let (τ, _) ← trTy t.typeOf
+    let t ← trTm [] t
+    return { concl := mkEq' τ t t, proof := mkApp2 (.const ``Eq.refl [1]) τ t }
+  | .trans .., [p, q] =>
+    let (τ, s, t) ← destEq p.concl
+    let (_, _, u) ← destEq q.concl
+    return { concl := mkEq' τ s u, proof := mkApp6 (.const ``Eq.trans [1]) τ s t u p.proof q.proof }
+  | .mkComb .., [p, q] =>
+    let (τ, f, g) ← destEq p.concl
+    let (_, x, y) ← destEq q.concl
+    let (a, b) ← eqTypes τ
+    return {
+      concl := mkEq' b (.app f x) (.app g y)
+      proof := mkAppN (.const ``congr [1, 1]) #[a, b, f, g, x, y, p.proof, q.proof] }
+  | .abs x ty _, [p] =>
+    let (a, i) ← trTy ty
+    let v ← termVar x a i
+    let (b, l, r) ← destEq p.concl
+    let lam (e : Expr) : Expr := .lam (.mkSimple x) a (e.abstract #[v]) .default
+    let l := lam l
+    let r := lam r
+    return {
+      concl := mkEq' (.forallE `a a b .default) l r
+      proof := mkApp5 (.const ``Export.abs []) a b l r (lam p.proof) }
+  | .beta t, _ =>
+    let .comb (.abs _ _ b) _ := t | throwError "hol export: BETA"
+    let (τ, _) ← trTy b.typeOf
+    let t ← trTm [] t
+    let b ← trTm [] b
+    return { concl := mkEq' τ t b, proof := mkApp2 (.const ``Eq.refl [1]) τ b }
+  | .assume t, _ =>
+    let c ← trTm [] t
+    return { concl := c, proof := ← hypVar c }
+  | .eqMp .., [p, q] =>
+    let (_, a, b) ← destEq p.concl
+    return { concl := b, proof := mkApp4 (.const ``Eq.mp [0]) a b p.proof q.proof }
+  | .deductAntisym .., [p, q] =>
+    let imp (c : Expr) (e : Expr) : TransM Expr := do
+      return .lam `h c (e.abstract #[← hypVar c]) .default
+    return {
+      concl := mkEq' (.sort 0) p.concl q.concl
+      proof := mkApp4 (.const ``deduct []) p.concl q.concl
+        (← imp p.concl q.proof) (← imp q.concl p.proof) }
+  | .instType i _, [p] =>
+    let mut seed : HashMap FVarId Expr := {}
+    for (τ, a) in i.reverse do -- the first pair for a variable counts
+      let (t, inst) ← tyVar a
+      let (t', inst') ← trTy τ
+      seed := (seed.insert t.fvarId! t').insert inst.fvarId! inst'
+    subst seed p
+  | .inst θ _, [p] =>
+    let mut seed : HashMap FVarId Expr := {}
+    for (t, x, ty) in θ.reverse do
+      let (a, i) ← trTy ty
+      seed := seed.insert (← termVar x a i).fvarId! (← trTm [] t)
+    subst seed p
+  | .ax φ, _ => trAxiom φ
+  | .definition c, _ => trDefinition c
+  | .typeDefAbsRep n, _ => trTypeDef n false
+  | .typeDefRepAbs n, _ => trTypeDef n true
+  | .stored n, _ =>
+    let some r := (← get).storedDone[n]? | throwError "hol export: stored theorem '{n}'"
+    return r
+  | _, _ => throwError "hol export: malformed proof"
+where
+  subst (seed : HashMap FVarId Expr) (p : Res) : TransM Res := do
+    let act := do return (← substExpr seed p.concl, ← substExpr seed p.proof)
+    let (concl, proof) ← act.run' {}
+    return { p with concl, proof }
+
+/-- Translate a proof, after the stored theorems it depends on. -/
+partial def trPrf (p : Prf) : TransM Res := do
+  let nodes := linearize p
+  for n in storedNames nodes do trStored n
+  trNodes nodes
+
+/-- Translate the stored theorem `n` and those it depends on, with an explicit stack
+as chains of them can be long. -/
+partial def trStored (n : String) : TransM Unit := do
+  let mut stack : List (String × Array Node × Bool) := [(n, #[], false)]
+  let mut active : HashSet String := {}
+  repeat
+    let (n, nodes, open_) :: rest := stack | break
+    if open_ then
+      -- everything below has been done
+      let some th := (← read).stored n | throwError "hol export: no theorem is stored as '{n}'"
+      let saved := ((← get).auxPrefix, (← get).auxIdx)
+      let (_, xs, s) ← statement th
+      let name ← freshName (`HOL.Theorem ++ Name.mkSimple n)
+      modify fun s => { s with auxPrefix := name, auxIdx := 0 }
+      let r ← trNodes nodes
+      modify fun s => { s with auxPrefix := saved.1, auxIdx := saved.2 }
+      addThm name s (← abstractVars false xs (← closeProof xs r.proof))
+      addEntry (.exported n name)
+      finish n th (.const name [])
+      active := active.erase n
+      stack := rest
+    else if (← get).storedDone.contains n then stack := rest
+    else
+      let some th := (← read).stored n | throwError "hol export: no theorem is stored as '{n}'"
+      if let some p ← known n th then
+        finish n th p
+        stack := rest
+      else
+        if th.prf = .stored n then throwError "hol export: the proof of '{n}' was not kept"
+        if active.contains n then throwError "hol export: the proof of '{n}' depends on itself"
+        active := active.insert n
+        let nodes := linearize th.prf
+        let missing := (storedNames nodes).map fun m => (m, #[], false)
+        stack := missing ++ (n, nodes, true) :: rest
+where
+  /-- Conclusion, variables and closed statement of a theorem. -/
+  statement (th : Thm) : TransM (Expr × Array Expr × Expr) := do
+    let concl ← trTm [] th.concl
+    let mut vs ← collect {} concl
+    for h in th.hyps do vs ← collect vs (← hypVar (← trTm [] h))
+    let xs ← vs.sorted
+    return (concl, xs, ← abstractVars true xs concl)
+  /-- A registered proof, or a translation made earlier, for the same statement. -/
+  known (n : String) (th : Thm) : TransM (Option Expr) := do
+    let maps ← getMaps
+    if let some p := maps.thms[n]? then
+      let (_, _, s) ← statement th
+      return some (← certify s!"the theorem '{n}'" s p)
+    let some d := maps.exported[n]? | return none
+    let some info := (← getEnv).find? d | return none
+    let (_, _, s) ← statement th
+    return if info.type == s then some (.const d []) else none
+  finish (n : String) (th : Thm) (p : Expr) : TransM Unit := do
+    let (concl, xs, _) ← statement th
+    modify fun s => { s with storedDone := s.storedDone.insert n { concl, proof := p.beta xs } }
+
+end
+end HOL.Export

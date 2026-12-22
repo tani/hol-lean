@@ -194,8 +194,8 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 
 /-! ### Exported theorems
 
-`HOL.Export.checkAxioms` makes this check for every exported theorem.  Here it is repeated for
-some of them, and for all at once. -/
+The command `hol_export` and the tactic `hol_light` make this check for each theorem.  For the
+theorems of the library it is made here, for some of them, and for all at once. -/
 
 /-- info: HOL.ADD_COMM (m n : Nat) : m + n = n + m -/
 #guard_msgs in #check HOL.ADD_COMM
@@ -241,5 +241,5 @@ open Lean in
 run_meta do
   let names := (← getEnv).constants.fold (init := []) fun l n _ =>
     if (`HOL.Native).isPrefixOf n then n :: l else l
-  if names.length < 900 then throwError "{names.length}"
+  if names.length < 5000 then throwError "{names.length}"
   HOL.Export.checkAxioms names

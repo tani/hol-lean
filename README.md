@@ -41,7 +41,8 @@ example (P Q : Prop) : (P ∧ Q) → (Q ∧ P) := by
 | `` hol_new_recursive_definition NAME num_RECURSION : `...` `` | 再帰による定義 |
 | `` hol_new_inductive_definition (A, B, C) : `...` `` | 帰納的定義(規則、帰納法、場合分けの三定理) |
 | `hol_let NAME := e`、`hol_let (A, B) := e` など | ML の `let NAME = e;;`(`e` は定理) |
-| `` hol_let NAME := define `f x = ...` `` | 一般の再帰による定義。停止性は `define` が証明する |
+| `hol_define_type (IND, REC) : "tree = Leaf A \| Node tree tree"` | 帰納的な型の定義(`define_type`)。帰納法と再帰の定理に名前を付ける |
+| `` hol_define_rec NAME : `f x = ...` `` | 一般の再帰による定義(`define`)。停止性は `define` が証明する |
 | `hol_do e` | 状態だけを変える ML の式。例: `hol_do parse_as_infix ("<+>", (16, "right"))` |
 | `` hol_check `tm` ``、`` hol_check `:ty` `` | 項とその型、または型を表示する |
 | `hol_thm NAME`、`hol_eval e` | 定理、または式の値を表示する |
@@ -55,8 +56,16 @@ example (P Q : Prop) : (P ∧ Q) → (Q ∧ P) := by
 
 `hol_light "tac"` または `hol_light tac` は、Lean のゴールを HOL のゴールに翻訳し、HOL のタクティクで証明し、その証明を Lean の証明に翻訳し直します。`using h₁, h₂` で渡した仮定は HOL のゴールの仮定になるので、`ASM_MESON_TAC` のように仮定を見るタクティクを使います。
 
-- 翻訳できるもの: 命題論理の結合子、`=`、`↔`、`∀`、`∃`、`if`、`Nat` の数と四則・冪・剰余・比較、組、関数。
+```lean
+example (l m : List Nat) : (l ++ m).length = m.length + l.length := by
+  hol_light "REWRITE_TAC[LENGTH_APPEND; ADD_SYM]"
+example (x y : Int) : max x y + min x y = x + y := by hol_light "INT_ARITH_TAC"
+example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by hol_light "ASM_ARITH_TAC" using h
+```
+
+- 翻訳できるもの: 命題論理の結合子、`=`、`↔`、`∀`、`∃`、`if`、関数、組、`Nat` と `Int` の数・四則・冪・剰余・比較・整除・gcd、`List`、`Option`、`⊕` とその主な関数、集合の演算 `HOL.Set.*` など。HOL の定数との対応は [PORTING.md](PORTING.md) の Export の節にあります。
 - それ以外の項は変数とみなします。`Type` に属するそれ以外の型は型変数とみなします。
+- `List`、`Int` などの対応は、`import HOL`(または `HOL.Library.Export`)をしたファイルで使えます。
 - HOL の型は空でないので、型変数になる型 `α` には `Nonempty α` が必要です。型クラスか、`α` 型の局所変数から見つけます。
 - `Type 1` 以上の型や、束縛変数に依存する型は扱えず、その旨のエラーになります。
 
@@ -78,7 +87,21 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 
 - Lean のカーネルと、Lean の三つの公理 `propext`、`Classical.choice`、`Quot.sound`。これ以外の公理を使っていれば書き出しは失敗します。
 
-このプロジェクトの構文解析器、HOL カーネル、タクティク、翻訳器に誤りがあっても、誤った定理が書き出されることはありません。ただし、**書き出された命題が意図したものかどうかは、その Lean の命題を読んで確かめる必要があります。** HOL の定数と Lean の関数の対応(`+` は `Nat` の加法、など)は `HOL/Export/Num.lean` と `Builtin.lean` にあり、証明に現れる定義や公理が対応先で成り立つことを Lean で証明してあります。対応先のない定数は `HOL.Const.名前`、型は `HOL.Types.名前` として自動的に定義されます。
+このプロジェクトの構文解析器、HOL カーネル、タクティク、翻訳器に誤りがあっても、誤った定理が書き出されることはありません。ただし、**書き出された命題が意図したものかどうかは、その Lean の命題を読んで確かめる必要があります。** HOL の定数と Lean の関数の対応(`+` は `Nat` の加法、など)は `HOL/Export/Num.lean`、`Builtin.lean` と `HOL/Library/Counterparts` にあり、証明に現れる定義や公理が対応先で成り立つことを Lean で証明してあります。対応先のない定数は `HOL.Const.名前`、型は `HOL.Types.名前` として自動的に定義されます。
+
+主な対応は次のとおりです。
+
+| HOL | Lean |
+|---|---|
+| `num`、`int` | `Nat`、`Int` |
+| `(A)list`、`(A)option`、`A+B`、`A#B`、`char` | `List A`、`Option A`、`A ⊕ B`、`A × B`、`UInt8` |
+| 集合 `A->bool`、`x IN s` | `A → Prop`、`s x`。演算は `HOL.Set.union` など |
+| `FINITE s` | `HOL.Set.Finite s`(要素をすべて含むリストがある) |
+| `nsum (1..n) f` | `HOL.Set.nsum (HOL.Set.segment 1 n) f` |
+| `A^N`、`x$i` | `Fin (HOL.Vec.dim N) → A`、`HOL.Vec.nth x i` |
+| `real` とその演算 | 対応なし。HOL Light と同じ構成による `HOL.Types.real`、`HOL.Const.real_add` など |
+
+Lean 本体のライブラリには実数がないので、実数についての定理は HOL Light の構成した実数についての定理になります。
 
 ### 2. HOL の中だけの定理(`hol_prove` で登録したもの)
 
@@ -108,7 +131,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 | `HOL/Proof` | 状態 `HolState` とモナド `HolM`、導出規則、タクティク、書き換え、MESON、SAT/SMT、数値と多項式の計算、帰納的な型の定義、実数の構成、線形算術、有理数と整数の計算、整除と gcd、集合、有限和、有限次元の直積 `A^N`、一般の再帰による定義 `define` |
 | `HOL/Export` | HOL の証明から Lean の証明への翻訳、定数と型の対応 |
 | `HOL/Frontend` | 状態の保存(`State`)、構文(`Syntax`)、コマンド(`Commands`)、タクティク `hol_light`(`Tactic`) |
-| `HOL/Library` | 理論を読み込んだ状態(`Core`)と、その `realarith.ml` までの定理の Lean 版 `HOL.Native.*`(`Export`) |
+| `HOL/Library` | 理論を読み込んだ状態(`Core`)、リスト・整数・集合などの Lean での対応先(`Counterparts`)、全定理の Lean 版 `HOL.Native.*`(`Export`) |
 | `HOL/Audit.lean` | 公理への依存の検査 |
 | `HOL/Tests`、`test` | ビルドの中で走る試験と、本家と比較する試験 |
 
@@ -120,7 +143,9 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 lake build
 ```
 
-4 コアの計算機で、何もない状態から約 2 分 25 秒でした(`arith` まで移植した時点)。`realarith.ml` までの定理の Lean への書き出し(`HOL/Library/Export.lean`)には約 70 秒かかります。`real.ml`、`calc_rat.ml`、`int.ml`、`sets.ml`、`iterate.ml`、`cart.ml`、`define.ml` の定理は、メモリを使いすぎるため、まだ一括では書き出していません(`hol_export` で個別に書き出せます)。理論の読み込みはビルド時に一度だけ行われ、`import HOL` したファイルで最初に状態を使うときにかかるのは約 2.5 ミリ秒です。
+4 コアの計算機で、何もない状態から約 11 分でした(途中まで別のプログラムも動かしていました)。メモリは最大で約 4 GB、`.lake` の中の定理の Lean 版(`HOL/Library/Export`)は約 590 MB になります。このうち、全定理の Lean への書き出しに約 4 分かかります。一部の定理だけでよければ、`import HOL` の代わりに `import HOL.Library.Export.Lists` のように必要なモジュールを読み込めば、残りはビルドされません。モジュールの一覧は `HOL/Library/Export/Common.lean` にあります。
+
+理論の読み込みはビルド時に一度だけ行われます。`import HOL` だけのファイルの処理は 0.7 秒ほどで、HOL の状態を最初に使うところでは約 2.5 ミリ秒かかります。
 
 本家との比較には、ビルド済みの HOL Light が別に必要です。`test/*/README.md` を見てください。
 

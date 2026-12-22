@@ -65,4 +65,4 @@ end HOL.Tests.Sets
 /-! Single theorems of `sets.ml` can be exported. -/
 hol_export SUBSET_ANTISYM_EQ as HOL.Tests.Sets.subset_antisymm
 example (A : Type) [Nonempty A] (s t : A → Prop) :
-    HOL.Const.SUBSET s t ∧ HOL.Const.SUBSET t s ↔ s = t := HOL.Tests.Sets.subset_antisymm s t
+    HOL.Set.Subset s t ∧ HOL.Set.Subset t s ↔ s = t := HOL.Tests.Sets.subset_antisymm s t

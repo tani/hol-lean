@@ -95,6 +95,109 @@ example (n : Nat) : min n (max n 3) = n := by
 example (f : Nat → Nat) (h : ∀ x y, f x = f y → x = y) : Function.Injective f := by
   unfold Function.Injective; hol_light "ASM_REWRITE_TAC[]" using h
 
+/-! ### Lists, options and sums, the counterparts of `ind_types.ml` and `lists.ml` -/
+
+section
+variable {α β γ : Type} [Nonempty α] [Nonempty β] [Nonempty γ]
+
+example (l m n : List α) : l ++ (m ++ n) = (l ++ m) ++ n := by hol_light "REWRITE_TAC[APPEND_ASSOC]"
+example (l m : List α) : (l ++ m).length = l.length + m.length := by hol_light "MATCH_ACCEPT_TAC LENGTH_APPEND"
+example (l m : List α) : (l ++ m).reverse = m.reverse ++ l.reverse := by hol_light "REWRITE_TAC[REVERSE_APPEND]"
+/-- by induction in HOL Light -/
+example (f : α → β) (g : β → γ) : ∀ l : List α, (l.map f).map g = l.map fun x => g (f x) := by
+  hol_light "LIST_INDUCT_TAC THEN ASM_REWRITE_TAC[MAP]"
+example : ∀ l : List α, l = [] ∨ ∃ h t, l = h :: t := by hol_light "MATCH_ACCEPT_TAC list_CASES"
+example (x : α) (l m : List α) : x ∈ l ++ m ↔ x ∈ l ∨ x ∈ m := by hol_light "MATCH_ACCEPT_TAC MEM_APPEND"
+example (x y : α) (l : List α) : x ∈ [y] ++ l → x = y ∨ x ∈ l := by hol_light "REWRITE_TAC[MEM; APPEND]"
+example (p : α → Bool) (l : List α) (x : α) : x ∈ l.filter p ↔ p x = true ∧ x ∈ l := by
+  hol_light "REWRITE_TAC[MEM_FILTER]"
+example (n : Nat) (l : List Nat) : n ∈ l.filter (3 < ·) → 2 < n := by
+  hol_light "REWRITE_TAC[MEM_FILTER] THEN ARITH_TAC"
+example (l : List Nat) (h : l.length = 0) : l = [] := by hol_light "ASM_MESON_TAC[LENGTH_EQ_NIL]" using h
+example : [1, 2, 3].map (· * 2) = [2, 4, 6] := by hol_light "REWRITE_TAC[MAP; CONS_11] THEN ARITH_TAC"
+example (P : α → Prop) (l m : List α) : (∀ x ∈ l ++ m, P x) ↔ (∀ x ∈ l, P x) ∧ ∀ x ∈ m, P x := by
+  hol_light "REWRITE_TAC[MEM_APPEND] THEN MESON_TAC[]"
+example (f : α → β → β) (l m : List α) (b : β) : (l ++ m).foldr f b = l.foldr f (m.foldr f b) := by
+  hol_light "REWRITE_TAC[ITLIST_APPEND]"
+
+example (x y : α) : some x = some y ↔ x = y := by hol_light "MATCH_ACCEPT_TAC (injectivity \"option\")"
+example (x : α) : some x ≠ none := by hol_light "REWRITE_TAC[distinctness \"option\"]"
+example (P : Option α → Prop) : (∀ o, P o) ↔ P none ∧ ∀ x, P (some x) := by hol_light "MESON_TAC[cases \"option\"]"
+example (P : α ⊕ β → Prop) : (∀ s, P s) ↔ (∀ x, P (.inl x)) ∧ ∀ y, P (.inr y) := by
+  hol_light "MESON_TAC[cases \"sum\"]"
+example (x : α) (y : β) : Sum.inl x ≠ Sum.inr y := by hol_light "REWRITE_TAC[distinctness \"sum\"]"
+end
+
+example (x y : Unit) : x = y := by hol_light "ONCE_REWRITE_TAC[one] THEN REFL_TAC"
+example (l : List (List Nat)) : (l.map List.length).length = l.length := by hol_light "REWRITE_TAC[LENGTH_MAP]"
+-- functions without all of their arguments
+example (l : List Int) : l.map id = l := by hol_light "REWRITE_TAC[MAP_I; I_THM]"
+example (f g : Int → Int → Int) (h : f = g) : f = g := by hol_light "ASM_REWRITE_TAC[]" using h
+
+/-! ### Integers, the counterpart of `int.ml` -/
+
+example (x y : Int) : x + y = y + x := by hol_light "MATCH_ACCEPT_TAC INT_ADD_SYM"
+example (x y : Int) : (x + y) * (x - y) = x ^ 2 - y ^ 2 := by hol_light "CONV_TAC INT_RING"
+example (x y : Int) : x < y ↔ x + 1 ≤ y := by hol_light "INT_ARITH_TAC"
+example (x y : Int) (h : 2 * x + y = 7) (h' : x - y = 2) : x = 3 := by hol_light "ASM_INT_ARITH_TAC" using h, h'
+example (x : Int) : 2 * x = 6 → x = 3 := by hol_light "INT_ARITH_TAC"
+example (x y : Int) : 0 ≤ x → 0 ≤ y → x ≤ x + y := by hol_light "INT_ARITH_TAC"
+example (x : Int) : x ≤ -3 → x < 0 := by hol_light "INT_ARITH_TAC"
+example (x y : Int) : max x y + min x y = x + y := by hol_light "INT_ARITH_TAC"
+example (x y : Int) : ((x + y).natAbs : Int) ≤ x.natAbs + y.natAbs := by hol_light "INT_ARITH_TAC"
+example (x y z : Int) : x < y ∧ y < z → x + 2 ≤ z := by hol_light "INT_ARITH_TAC"
+example (m n : Nat) : (m : Int) - n = 0 → n = m := by
+  hol_light "REWRITE_TAC[INT_SUB_0; INT_OF_NUM_EQ; EQ_SYM_EQ]"
+example (x y : Int) : ∃ z : Int, x < z ∧ y < z := by
+  hol_light "EXISTS_TAC `abs x + abs y + &1:int` THEN INT_ARITH_TAC"
+example (x y : Int) : (if x ≤ y then y else x) = max x y := by hol_light "INT_ARITH_TAC"
+example (a b c : Int) : a ∣ b → a ∣ c → a ∣ b * 5 + c := by hol_light "CONV_TAC INTEGER_RULE"
+example (n x y : Int) (h : x % n = y % n) : (3 * x) % n = (3 * y) % n := by
+  hol_light "ONCE_REWRITE_TAC[GSYM INT_MUL_REM] THEN ASM_REWRITE_TAC[]" using h
+example (x : Int) : x * x + 1 ≠ 0 := by
+  hol_light "MP_TAC(SPEC `x:int` INT_LE_SQUARE) THEN INT_ARITH_TAC"
+example (a b : Int) : (Int.gcd a b : Int) ∣ a := by hol_light "REWRITE_TAC[int_gcd]"
+example (a : Nat) (b : Nat) : Nat.gcd a b = 1 → a ∣ b * 6 → a ∣ 6 := by hol_light "REWRITE_TAC[GSYM coprime] THEN CONV_TAC NUMBER_RULE"
+
+/-! ### `ARITH_TAC` -/
+
+example (m n : Nat) : m < n ↔ m + 1 ≤ n := by hol_light "ARITH_TAC"
+example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by hol_light "ASM_ARITH_TAC" using h
+example (n : Nat) : n % 3 < 3 := by hol_light "ARITH_TAC"
+example (n : Nat) : n / 2 ≤ n := by hol_light "ARITH_TAC"
+example (m n : Nat) : m - n + n = max m n := by hol_light "ARITH_TAC"
+example (m n p : Nat) : m ≤ n ∧ n < p → m < p := by hol_light "ARITH_TAC"
+example (n : Nat) : n ≠ 0 → n - 1 < n := by hol_light "ARITH_TAC"
+example : ∀ n : Nat, 5 < n → 4 < n := by hol_light "ARITH_TAC"
+example (a b : Nat) : 2 * a + 1 = 2 * b → a < b := by hol_light "ARITH_TAC"
+example (m n : Nat) : m * n + m = m * (n + 1) := by hol_light "ARITH_TAC"
+example (a b c : Nat) : a + b + c = c + b + a := by hol_light "ARITH_TAC"
+example (m n : Nat) (h : m ≤ n) : ∃ d, n = m + d := by
+  hol_light "EXISTS_TAC `n - m` THEN ASM_ARITH_TAC" using h
+example (P : Nat → Prop) (n : Nat) : P (n + 1 + 1) → P (n + 2) := by
+  hol_light "REWRITE_TAC[ARITH_RULE `(n + 1) + 1 = n + 2`]"
+example (m n : Nat) (_ : List Nat) : min m n + max m n = m + n := by hol_light "ARITH_TAC"
+
+/-! ### Sets, the counterpart of `sets.ml`, and sums -/
+
+section
+variable {α β : Type} [Nonempty α] [Nonempty β]
+
+example (s t u : α → Prop) : Set.inter s (Set.union t u) = Set.union (Set.inter s t) (Set.inter s u) := by hol_light "SET_TAC[]"
+example (s t : α → Prop) (h : Set.Subset s t) : Set.union s t = t := by hol_light "ASM SET_TAC[]" using h
+example (s t : α → Prop) : Set.Finite s ∧ Set.Finite t → Set.Finite (Set.union s t) := by hol_light "SIMP_TAC[FINITE_UNION]"
+example (x y : α) (s : α → Prop) : s x → Set.insert y s x := by hol_light "SET_TAC[]"
+example (x : α) : Set.insert x Set.empty x := by hol_light "REWRITE_TAC[IN_SING]"
+example (k m n : Nat) : Set.segment m n k ↔ m ≤ k ∧ k ≤ n := by hol_light "REWRITE_TAC[IN_NUMSEG]"
+example (s : Nat → Prop) (h : Set.Finite s) : HOL.Const.CARD (Set.delete s 3) ≤ HOL.Const.CARD s := by
+  hol_light "ASM_MESON_TAC[CARD_SUBSET; DELETE_SUBSET]" using h
+example (f : α → β) (s : α → Prop) (h : Set.Finite s) : Set.Finite (Set.image f s) := by
+  hol_light "ASM_SIMP_TAC[FINITE_IMAGE]" using h
+example (n : Nat) : Set.nsum (Set.segment 1 n) (fun i => i) = n * (n + 1) / 2 := by
+  hol_light "REWRITE_TAC[NSUM_CLAUSES_NUMSEG] THEN SPEC_TAC(`n:num`,`n:num`) THEN INDUCT_TAC THEN
+    ASM_REWRITE_TAC[NSUM_CLAUSES_NUMSEG] THEN ARITH_TAC"
+end
+
 /-! ### Errors -/
 
 @[instance_reducible] def oddAdd : HAdd Nat Nat Nat := ⟨fun a _ => a⟩

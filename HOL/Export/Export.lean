@@ -50,15 +50,20 @@ partial def fixBinders : Expr → Expr
   | e => e
 
 /-- Fail if one of the theorems depends on other axioms than the three of Lean. -/
-def checkAxioms (declNames : List Name) : MetaM Unit := withoutModifyingEnv do
-  -- a theorem using all of them, so that common dependencies are visited once
-  let tmp := `HOL.Export ++ `_allTheorems
-  let value ← declNames.foldlM (init := .const ``True.intro []) fun e n => do
-    return .app (.lam `h (← getConstInfo n).type e .default) (.const n [])
-  addDecl <| .thmDecl { name := tmp, levelParams := [], type := .const ``True [], value }
-  for a in ← collectAxioms tmp do
-    unless [``propext, ``Classical.choice, ``Quot.sound].contains a do
-      throwError "hol export: the axiom '{a}' is used by one of {declNames}"
+def checkAxioms (declNames : List Name) : MetaM Unit :=
+  for names in chunks declNames do withoutModifyingEnv do
+    -- a theorem using all of them, so that common dependencies are visited once
+    let tmp := `HOL.Export ++ `_allTheorems
+    let value ← names.foldlM (init := .const ``True.intro []) fun e n => do
+      return .app (.lam `h (← getConstInfo n).type e .default) (.const n [])
+    addDecl <| .thmDecl { name := tmp, levelParams := [], type := .const ``True [], value }
+    for a in ← collectAxioms tmp do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains a do
+        throwError "hol export: the axiom '{a}' is used by one of {names}"
+where
+  /-- at most 200 each, so that the term is not too deep -/
+  chunks (l : List Name) : List (List Name) :=
+    (List.range ((l.length + 199) / 200)).map fun i => (l.drop (200 * i)).take 200
 
 /-- Translate `th` as the theorem `rawName`; return the statement and the variables
 abstracted in it. -/
@@ -111,7 +116,8 @@ def exportThm (th : Thm) (stored : String → Option Thm) (declName : Name)
 
 /-- Export many theorems of the theory `T`; faster than one after the other. -/
 def exportThms (T : Theory) (ths : List (Thm × Name)) (stored : String → Option Thm)
-    (tyWitness : String → Option Thm := fun n => stored (tyWitnessName n)) : MetaM Unit :=
+    (tyWitness : String → Option Thm := fun n => stored (tyWitnessName n)) (check : Bool := true) :
+    MetaM Unit :=
   restoringEnv do
     let l ← runTrans T stored tyWitness `HOL.Theorem do
       ths.mapM fun (th, declName) => do
@@ -119,20 +125,38 @@ def exportThms (T : Theory) (ths : List (Thm × Name)) (stored : String → Opti
         modify fun s => { s with auxPrefix := declName, auxIdx := 0 }
         return (rawName, (← exportRaw th rawName).1, declName)
     for (rawName, s, declName) in l do exportNative rawName s declName
-    checkAxioms (ths.map (·.2))
+    if check then checkAxioms (ths.map (·.2))
 
 /-- Define Lean counterparts for the constants and types of `T` that have none.  Done right
-after a declaration, this prevents that two modules define the same counterpart. -/
+after a declaration, this prevents that two modules define the same counterpart.  Only the
+declarations before that of the constant or type `stop` count, if there is one. -/
 def exportDecls (T : Theory) (stored : String → Option Thm)
-    (tyWitness : String → Option Thm := fun n => stored (tyWitnessName n)) : MetaM Unit :=
+    (tyWitness : String → Option Thm := fun n => stored (tyWitnessName n)) (stop : String := "") :
+    MetaM Unit :=
   restoringEnv do
     runTrans T stored tyWitness `HOL.Theorem do
       for d in T.decls.reverse do
+        if d.tmConsts.any (·.1 == stop) || d.tyConsts.any (·.1 == stop) then break
         let maps ← getMaps
         match d with
         | .constDef c _ => unless maps.consts.contains c do discard <| constMap c
         | .typeDef n .. => unless maps.types.contains n do discard <| typeMap n
         | _ => pure ()
+
+/-- Check the registered proofs of the definitions of `T` before that of the constant or type `stop`.
+Otherwise a wrong one is only noticed when a proof uses it. -/
+def checkMaps (T : Theory) (stored : String → Option Thm) (stop : String := "") : MetaM Unit :=
+  runTrans T stored (fun n => stored (tyWitnessName n)) `HOL.Theorem do
+    for d in T.decls.reverse do
+      if d.tmConsts.any (·.1 == stop) || d.tyConsts.any (·.1 == stop) then break
+      let maps ← getMaps
+      let check (c : String) : Bool := (maps.consts[c]?.map fun m => !m.auto && m.proof?.isSome).getD false
+      match d with
+      | .constDef c _ => if check c then discard <| trDefinition c
+      | .typeDef n abs rep .. =>
+        if check abs then discard <| trTypeDef n false
+        if check rep then discard <| trTypeDef n true
+      | _ => pure ()
 
 /-- `exportThm` as a command. -/
 def exportThmCmd (th : Thm) (stored : String → Option Thm) (declName : Name)

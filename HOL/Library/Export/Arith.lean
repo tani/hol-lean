@@ -1,9 +1,8 @@
 import HOL.Library.Export.Common
-/- The types and constants of `HOL/Library/Core.lean`, and its theorems up to `grobner.ml`, in Lean; see
+/- The types and constants up to `recspace.ml`, and the theorems up to there, in Lean; see
 `Common.lean`. -/
 set_option maxHeartbeats 0 in
 open HOL.Library in
 run_meta do
-  exportAllDecls
+  exportDeclsBefore "sum"
   exportGroup ""
-  exportShared

@@ -203,4 +203,41 @@ hol_let OOPS := new_axiom `F`
 #guard_msgs in
 hol_export OOPS as oops
 
+/-! ### Types and functions by general recursion -/
+
+/-- binary trees -/
+hol_define_type (btree_INDUCT, btree_RECURSION) : "btree = Tip | Bin btree A btree"
+/-- info: |- forall P.
+       P Tip /\ (forall a0 a1 a2. P a0 /\ P a2 ==> P (Bin a0 a1 a2))
+       ==> (forall x. P x) -/
+#guard_msgs in hol_thm btree_INDUCT
+/-- info: HOL.Tests.Frontend.btree_INDUCT : HolM Thm -/
+#guard_msgs in #check btree_INDUCT
+
+hol_new_recursive_definition SIZE btree_RECURSION :
+  `size Tip = 0 /\ (!l (x:A) r. size (Bin l x r) = size l + size r + 1)`
+hol_new_recursive_definition FLIP btree_RECURSION :
+  `flip Tip = Tip /\ (!l (x:A) r. flip (Bin l x r) = Bin (flip r) x (flip l))`
+hol_prove SIZE_FLIP : `!t:(A)btree. size (flip t) = size t` by
+  MATCH_MP_TAC btree_INDUCT THEN SIMP_TAC[SIZE; FLIP; ADD_AC]
+hol_prove BIN_NE_TIP : `!l (x:A) r. ~(Bin l x r = Tip)` by REWRITE_TAC[distinctness "btree"]
+hol_export SIZE_FLIP as size_flip
+/-- info: HOL.Tests.Frontend.size_flip {A : Type} [Nonempty A] (t : Types.btree A) : Const.size (Const.flip t) = Const.size t -/
+#guard_msgs in #check size_flip
+
+-- error messages are at the specification
+/-- @ +1:40...46
+error: Noparse -/
+#guard_msgs (positions := true) in
+hol_define_type (BAD_INDUCT, BAD_REC) : "oops"
+
+/-- the greatest common divisor by subtraction -/
+hol_define_rec SUBGCD :
+  `subgcd(m,n) = if m = 0 then n else if n = 0 then m
+                 else if m <= n then subgcd(m,n - m) else subgcd(m - n,n)`
+hol_prove SUBGCD_0 : `subgcd(0,n) = n` by ONCE_REWRITE_TAC[SUBGCD] THEN REWRITE_TAC[]
+hol_export SUBGCD_0 as subgcd_zero
+/-- info: HOL.Tests.Frontend.subgcd_zero (n : Nat) : Const.subgcd (0, n) = n -/
+#guard_msgs in #check subgcd_zero
+
 end HOL.Tests.Frontend

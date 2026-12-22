@@ -1,4 +1,5 @@
 import HOL.Frontend.Commands
+import HOL.Export.Num
 /-
 The tactic `hol_light`: prove a Lean goal with tactics of HOL Light.
 
@@ -7,13 +8,16 @@ The tactic `hol_light`: prove a Lean goal with tactics of HOL Light.
 The goal is translated to a HOL goal, the HOL tactic proves it, and the HOL proof is
 translated back to a Lean proof (`HOL/Export`), which Lean's kernel checks.
 
-What is translated.  Types: `Prop`, `Nat`, `α × β`, `Unit`, functions, counterparts of types defined in
-HOL; any other type in `Type`, such as a variable `α : Type` or `List Nat`, becomes a type
+What is translated.  Types: `Prop`, `Nat`, functions, and the counterparts of the types of HOL that are
+registered with `hol_map_type` in the imported modules, such as `α × β`, `List α`, `Option α`,
+`α ⊕ β`, `Int`; any other type in `Type`, such as a variable `α : Type` or `Array Nat`, becomes a type
 variable.  As HOL types are not empty, `Nonempty α` must be derivable by instances or
 from a local variable of the type.  Terms: the logical connectives, `=`, `↔`, `∀`,
-`∃`, `if`, literals and the arithmetic of `Nat`, pairs, λ-terms, applications and the counterparts
-of constants defined in HOL.  Any other term becomes a variable, applied to the bound
-variables it contains.
+`∃`, `if`, literals and the arithmetic of `Nat` and `Int`, λ-terms, applications and the counterparts
+of the constants of HOL that are registered with `hol_map_const`: `l ++ m`, `x ∈ l`, `l.map f`,
+`a ∣ b`, `HOL.Set.union s t` and so on.  Any other term becomes a variable, applied to the bound
+variables it contains.  With `HOL.Library.Export` imported, all counterparts of
+`HOL/Library/Counterparts` are known.
 
 Hypotheses are used only if they are given after `using`; they become assumptions of the
 HOL goal, so use tactics that look at assumptions, such as `ASM_MESON_TAC`.
@@ -39,14 +43,22 @@ structure State where
   /-- names of bound variables -/
   bound : List String := []
 
+/-- What `hol_map_type` or `hol_map_const` registered for the type or constant `name` of HOL -/
+structure Template where
+  name : String
+  /-- abstracted over the type variables, each followed by the proof that it is nonempty -/
+  value : Expr
+  /-- number of constants in it; larger templates are tried first -/
+  size : Nat
+
 structure Context where
   /-- bound variables in scope -/
   vars : List (FVarId × String × Ty) := []
   /-- names of the local variables of the goal -/
   reserved : List String
-  /-- HOL constants by the Lean constant that is their automatically defined counterpart -/
-  consts : Std.HashMap Name String
-  types : Std.HashMap Name String
+  /-- templates by the constant at their head, `arrow` for function types -/
+  consts : Std.HashMap Name (Array Template) := {}
+  types : Std.HashMap Name (Array Template) := {}
 
 abbrev M := ReaderT Context (StateRefT State MetaM)
 
@@ -69,6 +81,83 @@ def localName (e : Expr) (other : String) : MetaM String := do
   | .fvar id => return baseName (← id.getUserName)
   | _ => return other
 
+/-- The constant at the head of a template or term, by which templates are found -/
+def headKey (e : Expr) : Option Name :=
+  match e with
+  | .forallE .. => some `arrow
+  | e => e.getAppFn.constName?
+
+/-- Templates by their heads.  Those with a logical connective or a variable at the head are
+left out. -/
+def Template.table (l : List (String × Expr)) : Std.HashMap Name (Array Template) :=
+  let m := l.foldl (init := {}) fun (m : Std.HashMap Name (Array Template)) (name, value) =>
+    let b := body value
+    match headKey b with
+    | some c =>
+      if [``Eq, ``And, ``Exists, ``Export.All, ``Export.NUMERAL].contains c || omitted.contains name then m
+      else m.insert c ((m.getD c #[]).push { name, value, size := size b })
+    | none => m
+  m.map fun _ a => a.qsort fun s t => s.size > t.size || s.size == t.size && s.name < t.name
+where
+  body : Expr → Expr
+    | .lam _ _ b _ => body b
+    | e => e
+  size (e : Expr) : Nat := match e with
+    | .app f a => size f + size a
+    | .const .. => 1
+    | .forallE _ a b _ => size a + size b
+    | _ => 0
+  /-- `x ∈ l` is `MEM x l`, not `set_of_list l x`. -/
+  omitted : List String := ["set_of_list", "ind"]
+
+/-- Match `e` with a template: the types and the terms for its variables, and the arguments
+of `e` that are left. -/
+def Template.match? (t : Template) (e : Expr) : MetaM (Option (Array Expr × Array Expr × Array Expr)) := do
+  let mut v := t.value
+  let mut tys := #[]
+  repeat
+    let .lam _ (.sort _) (.lam _ i b _) _ := v | break
+    let A ← mkFreshExprMVar (some (.sort 1))
+    let inst ← mkFreshExprMVar (some (i.instantiate1 A))
+    tys := tys.push A
+    v := b.instantiateRev #[A, inst]
+  let mut ms := #[]
+  repeat
+    let .lam _ a b _ := v | break
+    -- for a pair `p`, the template has `p.1` and `p.2`
+    let m ← match a with
+      | .app (.app (.const ``Prod us) A) B =>
+        pure <| mkApp4 (.const ``Prod.mk us) A B (← mkFreshExprMVar (some A)) (← mkFreshExprMVar (some B))
+      | _ => mkFreshExprMVar (some a)
+    ms := ms.push m
+    v := b.instantiate1 m
+  let pattern ← Core.transform v (post := fun
+    | .proj _ i (.app (.app _ a) b) => return .done (if i = 0 then a else b)
+    | .app (.app (.app (.const ``Prod.fst _) _) _) (.app (.app (.app (.app (.const ``Prod.mk _) _) _) a) _) =>
+      return .done a
+    | .app (.app (.app (.const ``Prod.snd _) _) _) (.app (.app (.app (.app (.const ``Prod.mk _) _) _) _) b) =>
+      return .done b
+    | e => return .done e)
+  let args := e.getAppArgs
+  let k := pattern.getAppNumArgs
+  if args.size < k then return none
+  let e' := if e.isForall then e else mkAppN e.getAppFn (args.extract 0 k)
+  unless ← withReducibleAndInstances (isDefEq pattern e') do return none
+  let terms ← ms.mapM instantiateMVars
+  let types ← tys.mapM instantiateMVars
+  if (terms ++ types).any (·.hasExprMVar) then return none
+  return some (types, terms, args.extract k args.size)
+
+/-- The first template that matches, with its name -/
+def findTemplate (table : Std.HashMap Name (Array Template)) (e : Expr) :
+    MetaM (Option (String × Array Expr × Array Expr × Array Expr)) := do
+  let some c := headKey e | return none
+  for t in table.getD c #[] do
+    let s ← saveState
+    if let some r ← try t.match? e catch _ => pure none then return some (t.name, r)
+    s.restore
+  return none
+
 /-- A proof that the type `t` is nonempty. -/
 def nonempty (t : Expr) : M Expr := do
   let goal := mkApp (.const ``Nonempty [1]) t
@@ -89,18 +178,15 @@ partial def type (t : Expr) : M Ty := do
   match t with
   | .sort .zero => return .bool
   | .const ``Nat _ => return .app "num" []
-  | .const ``Unit _ | .const ``PUnit _ => return .app "1" []
-  | .app (.app (.const ``Prod _) a) b => return .app "prod" [← type a, ← type b]
+  | _ => if let some (n, args, _) ← findTemplate (← read).types t then
+      return .app n (← args.toList.mapM type)
+  match t with
   | .forallE _ a b _ =>
     unless b.hasLooseBVars do
       if (← inferType a).isSort && (← inferType b).isSort && !(← isProp b) && !(← isProp a) then
         return .fn (← type a) (← type b)
     outOfScope m!"the type{indentExpr t}"
   | _ =>
-    if let .const c _ := t.getAppFn then
-      if let some n := (← read).types[c]? then
-        let args := t.getAppArgs
-        return .app n (← (List.range (args.size / 2)).mapM fun i => type args[2 * i]!)
     let s ← whnf (← inferType t)
     unless s == .sort 1 do
       outOfScope m!"only types in `Type` are supported, but {t} is in {s}"
@@ -146,6 +232,13 @@ def natOps : List (Name × String × Bool) := [
   (``Nat.add, "+", false), (``Nat.mul, "*", false), (``Nat.sub, "-", false),
   (``Nat.pow, "EXP", false), (``Nat.div, "DIV", false), (``Nat.mod, "MOD", false),
   (``Nat.le, "<=", true), (``Nat.lt, "<", true)]
+
+/-- The operations of `HOL/Library/Counterparts` whose values are sets, with their numbers of arguments.  With
+one more argument they are translated to an application of `IN`: `HOL.Set.union s t x` is `x IN s UNION t`. -/
+def setOps : List (Name × Nat) := [
+  (`HOL.Set.empty, 0), (`HOL.Set.univ, 0), (`HOL.Set.insert, 2), (`HOL.Set.delete, 2), (`HOL.Set.union, 2),
+  (`HOL.Set.inter, 2), (`HOL.Set.diff, 2), (`HOL.Set.unions, 1), (`HOL.Set.inters, 1), (`HOL.Set.image, 2),
+  (`HOL.Set.prod, 2), (`HOL.Set.segment, 2)]
 
 partial def numeral (n : Nat) : HOL.Term :=
   .comb (.const "NUMERAL" (.fn num num)) (go n)
@@ -199,15 +292,11 @@ partial def term (e : Expr) : M HOL.Term := do
       let ty ← type t
       return .comb (.comb (.comb (.const "COND" (.fn .bool (.fn ty (.fn ty ty)))) (← term c))
         (← term a)) (← term b)
-    | ``Prod.mk, #[t, u, a, b] =>
-      let t ← type t
-      let u ← type u
-      return .comb (.comb (.const "," (.fn t (.fn u (.app "prod" [t, u])))) (← term a)) (← term b)
-    | ``Prod.fst, #[t, u, p] => proj "FST" t u p true
-    | ``Prod.snd, #[t, u, p] => proj "SND" t u p false
     | ``Nat.succ, #[a] => return .comb (.const "SUC" (.fn num num)) (← term a)
     | ``Nat.zero, #[] => return numeral 0
     | ``OfNat.ofNat, #[.const ``Nat _, .lit (.natVal n), _] => return numeral n
+    | ``OfNat.ofNat, #[.const ``Int _, .lit (.natVal n), _] =>
+      return .comb (.const "int_of_num" (.fn num (.app "int" []))) (numeral n)
     | _, _ =>
       if let some (h, prop) := natOps.lookup c then
         let k := args.size
@@ -216,22 +305,29 @@ partial def term (e : Expr) : M HOL.Term := do
           if prop || (← isNat e) then
             return .comb (.comb (.const h (.fn num (.fn num s))) (← term args[k - 2]!))
               (← term args[k - 1]!)
-      if let some h := (← read).consts[c]? then
-        -- type variables and their instances come first
-        let k ← typeArgs args
-        let g := mkAppN f (args.extract 0 k)
-        let ty ← type (← inferType g)
-        return ← (args.extract k args.size).foldlM (init := .const h ty) fun g a => do
-          return .comb g (← term a)
+      if let some (h, _, ms, rest) ← findTemplate (← read).consts e then
+        let domains ← ms.mapM fun a => do type (← inferType a)
+        let codomain ← type (← inferType (mkAppN f (args.extract 0 (args.size - rest.size))))
+        let g : HOL.Term := .const h (domains.foldr .fn codomain)
+        let all := ms ++ rest
+        let apply (g : HOL.Term) (args : Array Expr) : M HOL.Term :=
+          args.foldlM (init := g) fun g a => do return .comb g (← term a)
+        if setOps.lookup c == some (all.size - 1) && all.size > 0 then
+          -- an element and a set
+          let x := all.back!
+          let ty ← type (← inferType x)
+          return .comb (.comb (.const "IN" (.fn ty (.fn (.fn ty .bool) .bool))) (← term x)) (← apply g all.pop)
+        return ← apply g all
+      if (← read).consts.contains c then
+        -- a function without all of its arguments
+        if let .forallE x a b _ ← whnfR (← inferType e) then
+          if !b.hasLooseBVars && !(← isType e) && !(← isProp a) then
+            return ← term (.lam x a (.app e (.bvar 0)) .default)
+      -- other reducible definitions are unfolded
+      if let some e' ← withReducible (unfoldDefinition? e) then return ← term e'
       app e
 where
   isNat (e : Expr) : M Bool := do return (← whnfR (← inferType e)).isConstOf ``Nat
-  typeArgs (args : Array Expr) : M Nat := do
-    let mut k := 0
-    while k + 1 < args.size do
-      unless (← inferType args[k]!).isSort && !(← isProp args[k]!) do break
-      k := k + 2
-    return k
   binder (x : Name) (a b : Expr) (k : String → HOL.Term → M HOL.Term) : M HOL.Term := do
     let ty ← type a
     let scope := (← read).vars.map (·.2.1)
@@ -246,10 +342,6 @@ where
     return .comb (.comb (.const c bool₂) (← term a)) (← term b)
   eq (ty : Ty) (a b : Expr) : M HOL.Term :=
     return .comb (.comb (.const "=" (.fn ty (.fn ty .bool))) (← term a)) (← term b)
-  proj (c : String) (t u p : Expr) (fst : Bool) : M HOL.Term := do
-    let t ← type t
-    let u ← type u
-    return .comb (.const c (.fn (.app "prod" [t, u]) (if fst then t else u))) (← term p)
   /-- An application of a function that is not known. -/
   app (e : Expr) : M HOL.Term := do
     let .app f a := e | opaque_ e
@@ -258,6 +350,8 @@ where
       if b.hasLooseBVars || (← isProp d) || (← whnf d).isSort && !(← whnf d).isProp then opaque_ e
       else if (← isProof e) || (← isType e) && !(← isProp e) then opaque_ e
       else
+        -- some function types of Lean are the counterparts of types that are none in HOL
+        let .fn _ _ ← type (← inferType f) | opaque_ e
         let s ← get
         try return .comb (← term f) (← term a)
         catch _ => set s; opaque_ e
@@ -270,10 +364,16 @@ theorem ite_eq_cond {A : Type} (c : Prop) [h : Decidable c] (a b : A) :
     ite c a b = Export.Cond c a b := by
   unfold Export.Cond; by_cases hc : c <;> simp [hc]
 
-/-- Write `=` for `↔` and `Cond` for `if`; the result and, if it differs, a proof of `e = result`. -/
+theorem filter_eq {A : Type} (p : A → Bool) (l : List A) :
+    l.filter p = Export.filter (fun x => p x = true) l := by
+  unfold Export.filter; congr; funext x; cases h : p x <;> simp [h]
+
+/-- Write `=` for `↔`, `Cond` for `if`, and predicates for functions to `Bool`; the result and, if it
+differs, a proof of `e = result`. -/
 def prepare (e : Expr) : MetaM Simp.Result := do
-  let thms ← ({} : SimpTheorems).addConst ``iff_eq
-  let thms ← thms.addConst ``ite_eq_cond
+  let thms ← [``iff_eq, ``ite_eq_cond, ``filter_eq, ``decide_eq_true_eq, ``List.all_eq_true, ``List.any_eq_true,
+    ``Bool.and_eq_true, ``Bool.or_eq_true, ``Bool.not_eq_true', ``decide_eq_false_iff_not].foldlM
+      (fun s n => s.addConst n) ({} : SimpTheorems)
   let config : Simp.Config :=
     { failIfUnchanged := false, beta := false, eta := false, iota := false, zeta := false, letToHave := false }
   let ctx ← Simp.mkContext (config := config)
@@ -316,17 +416,6 @@ def transport (st : HolState) (th : Thm) (s : ToHol.State) (hyps : List (HOL.Ter
   Export.checkAxioms [rawName]
   return mkAppN (mkConst rawName) args
 
-/-- Counterparts of HOL constants or types that were defined for this purpose. -/
-def reverseMap (l : List (String × Expr)) : Std.HashMap Name String :=
-  l.foldl (init := {}) fun m (n, e) => match (body e).getAppFn with
-    | .const c _ =>
-      if [`HOL.Const, `HOL.Types, `HOL.Export].any (·.isPrefixOf c) then m.insert c n else m
-    | _ => m
-where
-  body : Expr → Expr
-    | .lam _ _ b _ => body b
-    | e => e
-
 /-- Run the HOL tactic on the main goal, whose first `n` premises are to become assumptions.
 If the tactic knows its positions, `start` and `stop` are its own. -/
 def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
@@ -342,8 +431,8 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
   for d in ← getLCtx do reserved := ToHol.baseName d.userName :: reserved
   let ctx : ToHol.Context := {
     reserved
-    consts := reverseMap (maps.consts.toList.map fun (n, m) => (n, m.value))
-    types := reverseMap (maps.types.toList.map fun (n, m) => (n, m.type)) }
+    consts := ToHol.Template.table (maps.consts.toList.map fun (n, m) => (n, m.value))
+    types := ToHol.Template.table (maps.types.toList.map fun (n, m) => (n, m.type)) }
   let r ← prepare target
   let main : ToHol.M (HOL.Term × List (String × HOL.Term × Expr)) := do
     let asl ← hyps.mapM fun h => do

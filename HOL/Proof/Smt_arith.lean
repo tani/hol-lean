@@ -877,7 +877,9 @@ def extend_smt_arith [b : BasicConvs] (name : String) :
   | (rels, bins, muls, pows, unops), (conv, push), (tri, zero, branch), special => do
     if (b.find? conv).isNone then failwith s!"no instance of BasicConvs has {conv}"
     let old := (← get).smt_arith
-    let pushes ← if old.types.isEmpty then pure #[] else thm_table "SMT_ARITH.pushes"
+    -- those of `thm_table` do not have their proofs
+    let st ← get
+    let pushes ← ((st.thm_tables["SMT_ARITH.pushes"]?.map (·.full)).getD #[]).mapM (·.lift st.theory)
     let push ← runAll push
     save_table "SMT_ARITH.pushes" (pushes ++ push)
     freeze_net "SMT_ARITH.pushes" ((← thm_table "SMT_ARITH.pushes").toList.map pure)

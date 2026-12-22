@@ -1,17 +1,16 @@
-import HOL.Library.Export.Lists
-import HOL.Library.Export.Reals
+import HOL.Library.Counterparts.Lemmas
+import HOL.Library.Export.Divides
 import HOL.Frontend.Commands
 /-
-The theorems of `HOL/Library/Core.lean` up to `realarith.ml` as Lean theorems: `ADD_SYM` becomes
+All theorems of `HOL/Library/Core.lean` as Lean theorems: `ADD_SYM` becomes
 `HOL.Native.ADD_SYM (m n : Nat) : m + n = n + m`, and so on.  They are proved by the
 translation of their HOL proofs, down to HOL Light's axioms and definitions, for which
-`HOL/Export` has Lean proofs.  The translation is done in the modules of `HOL/Library/Export`.
+`HOL/Export` and `HOL/Library/Counterparts` have Lean proofs.  The translation is done in the modules of
+`HOL/Library/Export`; import single ones of them if you need a part only, see
+`HOL/Library/Export/Common.lean`.
 
-Constants without a counterpart in Lean are defined there as `HOL.Const.«name»`.
-
-The theorems of `real.ml`, `calc_rat.ml`, `int.ml`, `sets.ml`, `iterate.ml`, `cart.ml` and `define.ml` are left out for now: the
-proofs by `REAL_ARITH` contain formulas so large that the translation of all of them takes more than 13 GB of
-memory.  Single ones can be exported with `hol_export`.
+Constants without a counterpart in Lean are defined as `HOL.Const.«name»`, and types as
+`HOL.Types.«name»`; the most important ones are the real numbers with their operations.
 
 Exports in later files, and the tactic `hol_light`, use the theorems translated here.
 -/

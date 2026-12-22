@@ -39,6 +39,73 @@ end Term
 
 namespace Export
 
+/-! ### Hashes of terms
+
+Terms made by proofs share so much that their size as trees can be millions of times their size in
+memory.  So hashes are kept in a table by address, in the same way as for proofs below. -/
+
+/-- The hash of `t`, known to be the right one. -/
+abbrev TmHash (t : Term) := { h : UInt64 // h = t.hashTm }
+
+instance (t : Term) : Subsingleton (TmHash t) := ⟨fun a b => Subtype.ext (a.2.trans b.2.symm)⟩
+
+/-- Known hashes by address.  The entries keep the terms alive, so that an address is never reused. -/
+abbrev TmTable := HashMap USize ((t : Term) × TmHash t)
+
+namespace TmTable
+
+/-- Look up `t`, whose address should be `u`. -/
+def find (tb : TmTable) (u : USize) (t : Term) : Option (TmHash t) :=
+  match tb[u]? with
+  | none => none
+  | some ⟨s, h⟩ =>
+    -- decided by comparing addresses
+    match withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) s t (fun _ => inferInstance) with
+    | isTrue e => some (e ▸ h)
+    | isFalse _ => none
+
+end TmTable
+
+instance : Inhabited (Squash TmTable) := ⟨.mk ∅⟩
+
+instance (t : Term) : Subsingleton (TmHash t × Squash TmTable) :=
+  ⟨fun ⟨_, _⟩ ⟨_, _⟩ => Prod.ext (Subsingleton.elim _ _) (Subsingleton.elim _ _)⟩
+
+/-- Use and extend the table for `t`, whose hash is computed by `k` if it is not known. -/
+@[inline] def withTmTable (t : Term) (tb : Squash TmTable)
+    (k : Squash TmTable → TmHash t × Squash TmTable) : TmHash t × Squash TmTable :=
+  tb.lift fun tb => withPtrAddr t (fun u => match tb.find u t with
+    | some h => (h, .mk tb)
+    | none =>
+      let (h, tb) := k (.mk tb)
+      (h, tb.lift fun tb => .mk (tb.insert u ⟨t, h⟩))) fun _ _ => Subsingleton.elim _ _
+
+/-- `hashTm`, in time linear in the size of the term as a graph. -/
+def hashFast (t : Term) (tb : Squash TmTable) : TmHash t × Squash TmTable :=
+  match t with
+  | .comb s u => withTmTable (.comb s u) tb fun tb =>
+    let (h, tb) := hashFast s tb
+    let (h', tb) := hashFast u tb
+    (⟨mixHash 37 (mixHash h.1 h'.1), by rw [h.2, h'.2, Term.hashTm]⟩, tb)
+  | .abs x ty u => withTmTable (.abs x ty u) tb fun tb =>
+    let (h, tb) := hashFast u tb
+    (⟨mixHash (mixHash 41 (hash x)) (mixHash (hash ty) h.1), by rw [h.2, Term.hashTm]⟩, tb)
+  | .var x ty => (⟨(Term.var x ty).hashTm, rfl⟩, tb)
+  | .const c ty => (⟨(Term.const c ty).hashTm, rfl⟩, tb)
+
+/-- The hash of an instantiation. -/
+def hashInst : List (Term × String × Ty) → UInt64
+  | [] => 7
+  | (t, x, ty) :: θ => mixHash (mixHash t.hashTm (hash (x, ty))) (hashInst θ)
+
+def hashInstFast : (θ : List (Term × String × Ty)) → Squash TmTable →
+    { h : UInt64 // h = hashInst θ } × Squash TmTable
+  | [], tb => (⟨7, rfl⟩, tb)
+  | (t, x, ty) :: θ, tb =>
+    let (h, tb) := hashFast t tb
+    let (h', tb) := hashInstFast θ tb
+    (⟨mixHash (mixHash h.1 (hash (x, ty))) h'.1, by rw [h.2, h'.2, hashInst]⟩, tb)
+
 /-! ### Proofs with hashes -/
 
 /-- A proof in which every node carries a hash of the whole proof below it. -/
@@ -69,7 +136,7 @@ def annotate (p : Prf) : HPrf :=
   | .eqMp a b => .bin 107 p (annotate a) (annotate b)
   | .deductAntisym a b => .bin 108 p (annotate a) (annotate b)
   | .instType i a => .un 109 p (hash i) (annotate a)
-  | .inst θ a => .un 110 p (hash θ) (annotate a)
+  | .inst θ a => .un 110 p (hashInst θ) (annotate a)
   | .ax φ => .leaf 111 p (hash φ)
   | .definition n => .leaf 112 p (hash n)
   | .typeDefAbsRep n => .leaf 113 p (hash n)
@@ -107,54 +174,61 @@ def add (t : Table) (p : Prf) (h : Ann p) : Squash Table :=
 
 end Table
 
-/-- Stack and table; the addresses are hidden by the quotient. -/
-abbrev AnnState := Squash (List Prf × Table)
+/-- Stack and tables; the addresses are hidden by the quotient. -/
+abbrev AnnState := Squash (List Prf × Table × Squash TmTable)
 
 /-- One premise is needed: push it, or continue with its annotation. -/
-@[inline] def need (stack : List Prf) (t : Table) (a : Prf) (k : Ann a → AnnState) : AnnState :=
+@[inline] def need (stack : List Prf) (t : Table) (tms : Squash TmTable) (a : Prf) (k : Ann a → AnnState) : AnnState :=
   t.withFind a fun
     | some h => k h
-    | none => .mk (a :: stack, t)
+    | none => .mk (a :: stack, t, tms)
 
 /-- Treat the topmost proof `p` of the stack `stack = p :: rest`. -/
-def annStep (stack rest : List Prf) (p : Prf) (t : Table) : AnnState :=
-  let done (h : Ann p) : AnnState := (t.add p h).lift fun t => .mk (rest, t)
+def annStep (stack rest : List Prf) (p : Prf) (t : Table) (tms : Squash TmTable) : AnnState :=
+  let done (h : Ann p) (tms : Squash TmTable) : AnnState := (t.add p h).lift fun t => .mk (rest, t, tms)
   t.withFind p fun
-  | some _ => .mk (rest, t)
+  | some _ => .mk (rest, t, tms)
   | none => match e : p with
-    | .trans a b => need stack t a fun ha => need stack t b fun hb =>
-        done ⟨.bin 102 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩
-    | .mkComb a b => need stack t a fun ha => need stack t b fun hb =>
-        done ⟨.bin 103 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩
-    | .eqMp a b => need stack t a fun ha => need stack t b fun hb =>
-        done ⟨.bin 107 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩
-    | .deductAntisym a b => need stack t a fun ha => need stack t b fun hb =>
-        done ⟨.bin 108 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩
-    | .abs x ty a => need stack t a fun ha =>
-        done ⟨.un 104 p (mixHash (hash x) (hash ty)) ha.1, by subst e; simp only [annotate, ha.2]⟩
-    | .instType i a => need stack t a fun ha =>
-        done ⟨.un 109 p (hash i) ha.1, by subst e; simp only [annotate, ha.2]⟩
-    | .inst θ a => need stack t a fun ha =>
-        done ⟨.un 110 p (hash θ) ha.1, by subst e; simp only [annotate, ha.2]⟩
-    | .refl t
-    | .beta t
-    | .assume t
+    | .trans a b => need stack t tms a fun ha => need stack t tms b fun hb =>
+        done ⟨.bin 102 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩ tms
+    | .mkComb a b => need stack t tms a fun ha => need stack t tms b fun hb =>
+        done ⟨.bin 103 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩ tms
+    | .eqMp a b => need stack t tms a fun ha => need stack t tms b fun hb =>
+        done ⟨.bin 107 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩ tms
+    | .deductAntisym a b => need stack t tms a fun ha => need stack t tms b fun hb =>
+        done ⟨.bin 108 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩ tms
+    | .abs x ty a => need stack t tms a fun ha =>
+        done ⟨.un 104 p (mixHash (hash x) (hash ty)) ha.1, by subst e; simp only [annotate, ha.2]⟩ tms
+    | .instType i a => need stack t tms a fun ha =>
+        done ⟨.un 109 p (hash i) ha.1, by subst e; simp only [annotate, ha.2]⟩ tms
+    | .inst θ a => need stack t tms a fun ha =>
+        let (h, tms) := hashInstFast θ tms
+        done ⟨.un 110 p h.1 ha.1, by subst e; simp only [annotate, ha.2, h.2]⟩ tms
+    | .refl u =>
+        let (h, tms) := hashFast u tms
+        done ⟨.leaf 101 p h.1, by subst e; simp only [annotate, h.2]; rfl⟩ tms
+    | .beta u =>
+        let (h, tms) := hashFast u tms
+        done ⟨.leaf 105 p h.1, by subst e; simp only [annotate, h.2]; rfl⟩ tms
+    | .assume u =>
+        let (h, tms) := hashFast u tms
+        done ⟨.leaf 106 p h.1, by subst e; simp only [annotate, h.2]; rfl⟩ tms
     | .ax φ
     | .definition n
     | .typeDefAbsRep n
     | .typeDefRepAbs n
-    | .stored n => done ⟨annotate p, rfl⟩ -- a leaf
+    | .stored n => done ⟨annotate p, rfl⟩ tms -- a leaf
 
 instance : Inhabited (Squash Table) := ⟨.mk ∅⟩
 
 partial def annLoop (s : AnnState) : Squash Table :=
   s.lift fun
-    | ([], t) => .mk t
-    | (p :: rest, t) => annLoop (annStep (p :: rest) rest p t)
+    | ([], t, _) => .mk t
+    | (p :: rest, t, tms) => annLoop (annStep (p :: rest) rest p t tms)
 
 /-- `annotate`, in time linear in the size of the proof as a graph. -/
 def annotateFast (p : Prf) : Ann p :=
-  (annLoop (.mk ([p], ∅))).lift fun t => t.withFind p fun
+  (annLoop (.mk ([p], ∅, .mk ∅))).lift fun t => t.withFind p fun
     | some h => h
     | none => ⟨annotate p, rfl⟩ -- does not happen
 

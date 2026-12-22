@@ -120,9 +120,19 @@ def mapThm (name : String) (proof : Expr) : CoreM Unit := addEntry (.thm name pr
 /-- Register a Lean proof of an axiom. -/
 def mapAxiom (proof : Expr) : CoreM Unit := addEntry (.ax proof)
 
-/-- `hol_map_type "list" := fun (A : Type) [Nonempty A] => List A` -/
-elab "hol_map_type " n:str " := " t:term : command => liftTermElabM do
-  mapType n.getString (← elabClosed t)
+/-- `hol_map_type "list" := fun (A : Type) [Nonempty A] => List A`.  If type class inference does not
+prove that the type is nonempty, a template for the proof follows after `using`. -/
+syntax (name := holMapType) "hol_map_type " str " := " term (" using " term)? : command
+
+elab_rules : command
+  | `(hol_map_type $n:str := $t:term $[using $p:term]?) => liftTermElabM do
+    let type ← elabClosed t
+    let inst? ← p.mapM fun p => do
+      let expected ← lambdaTelescope type fun xs t => mkForallFVars xs (mkApp (.const ``Nonempty [1]) t)
+      let e ← elabTermEnsuringType p expected
+      synthesizeSyntheticMVarsNoPostponing
+      instantiateMVars e
+    mapType n.getString type inst?
 
 /-- `hol_map_const "SUC" := Nat.succ using suc_def`; the proof after `using` proves
 the HOL definition of the constant and is only needed for proofs referring to it. -/

@@ -3,6 +3,7 @@ import HOL.Tests.Nonvacuous
 import HOL.Tests.ExportRules
 import HOL.Tests.Export
 import HOL.Tests.Export2
+import HOL.Tests.ExportLibrary
 import HOL.Tests.ExportReflect
 import HOL.Tests.Syntax
 import HOL.Tests.Tactics

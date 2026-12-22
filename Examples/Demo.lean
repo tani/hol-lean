@@ -44,6 +44,16 @@ hol_export ADD_COMM_AGAIN as add_comm_again
 /-- info: HOL.Native.DIVISION (m n : Nat) : ¬n = 0 → m = m / n * n + m % n ∧ m % n < n -/
 #guard_msgs in #check HOL.Native.DIVISION
 
+-- so have those about lists, integers, sets and sums, with the types of Lean
+/-- info: HOL.Native.MAP_APPEND {A : Type} [Nonempty A] {B : Type} [Nonempty B] (f : A → B) (l1 l2 : List A) :
+  List.map f (l1 ++ l2) = List.map f l1 ++ List.map f l2 -/
+#guard_msgs in #check HOL.Native.MAP_APPEND
+/-- info: HOL.Native.INT_DIV_LE_EQ (a b c : Int) : 0 < a → (b / a ≤ c ↔ b < a * (c + 1)) -/
+#guard_msgs in #check HOL.Native.INT_DIV_LE_EQ
+/-- info: HOL.Native.FINITE_SUBSET {A : Type} [Nonempty A] (s t : A → Prop) :
+  HOL.Set.Finite t ∧ HOL.Set.Subset s t → HOL.Set.Finite s -/
+#guard_msgs in #check HOL.Native.FINITE_SUBSET
+
 /-! ## 4. Definitions -/
 
 hol_new_recursive_definition SUMTO num_RECURSION :
@@ -61,7 +71,7 @@ hol_new_inductive_definition (EV_RULES, EV_INDUCT, EV_CASES) :
   `EV 0 /\ (!n. EV n ==> EV (n + 2))`
 
 -- a type, and a function on it by recursion
-hol_let (tree_INDUCT, tree_RECURSION) := define_type "tree = Leaf A | Node tree tree"
+hol_define_type (tree_INDUCT, tree_RECURSION) : "tree = Leaf A | Node tree tree"
 
 hol_new_recursive_definition LEAVES tree_RECURSION :
   `(!x:A. leaves (Leaf x) = 1) /\ (!l r. leaves (Node l r) = leaves l + leaves r)`
@@ -71,7 +81,7 @@ hol_prove LEAVES_NZ : `!t:(A)tree. ~(leaves t = 0)` by
   MESON_TAC[]
 
 -- a function by general recursion, whose termination `define` proves
-hol_let FIB := define `fib 0 = 0 /\ fib 1 = 1 /\ !n. fib (n + 2) = fib (n + 1) + fib n`
+hol_define_rec FIB : `fib 0 = 0 /\ fib 1 = 1 /\ !n. fib (n + 2) = fib (n + 1) + fib n`
 
 hol_prove FIB_POS : `!n. 0 < fib (n + 1)` by
   MATCH_MP_TAC num_INDUCTION THEN REWRITE_TAC[ADD_CLAUSES; FIB; ADD1; ARITH] THEN
@@ -85,6 +95,21 @@ example (P Q : Prop) : (P ∧ Q) → (Q ∧ P) := by
 example (α β : Type) [Nonempty α] [Nonempty β] (R : α → β → Prop) :
     (∀ x, ∃ y, R x y) ↔ ∃ f : α → β, ∀ x, R x (f x) := by
   hol_light "MESON_TAC[]"
+
+-- lists, integers and sets
+example (l m : List Nat) : (l ++ m).length = m.length + l.length := by
+  hol_light "REWRITE_TAC[LENGTH_APPEND; ADD_SYM]"
+example (f : Nat → Int) : ∀ l : List Nat, (l.map f).length = l.length := by
+  hol_light "LIST_INDUCT_TAC THEN ASM_REWRITE_TAC[MAP; LENGTH]"
+example (x y : Int) : max x y + min x y = x + y := by
+  hol_light "INT_ARITH_TAC"
+example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by
+  hol_light "ASM_ARITH_TAC" using h
+example (a b c : Int) : a ∣ b → a ∣ c → a ∣ b * 5 + c := by
+  hol_light "INTEGER_TAC"
+example (s t u : Nat → Prop) :
+    HOL.Set.inter s (HOL.Set.union t u) = HOL.Set.union (HOL.Set.inter s t) (HOL.Set.inter s u) := by
+  hol_light "SET_TAC[]"
 
 theorem mod_lt' (m n : Nat) (h : n ≠ 0) : m % n < n := by
   hol_light "ASM_MESON_TAC[DIVISION]" using h

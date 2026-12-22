@@ -126,7 +126,7 @@ the order of upstream. No proof script differs from upstream's.
 
 ## Frontend
 
-The commands `hol_prove`, `hol_define` etc. are described in `HOL/Frontend/Commands.lean`, the
+The commands `hol_prove`, `hol_define`, `hol_define_type`, `hol_define_rec` etc. are described in `HOL/Frontend/Commands.lean`, the
 tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstream.
 
 * In these commands ML expressions are Lean terms with some notations of ML in addition:
@@ -144,23 +144,47 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
 
 ## Export
 
-* Constants up to `arith.ml` with a counterpart in Lean are listed in `HOL/Export/Builtin.lean` and
-  `HOL/Export/Num.lean`, with proofs of their HOL definitions. `EVEN n` is `n % 2 = 0`,
-  `ODD n` is `n % 2 = 1`, and `FACT` is `HOL.Export.Num.FACT`, as Lean's core library has no names
-  for them. Others, such as `minimal` or `_MATCH`, become definitions `HOL.Const.«name»`.
-* All theorems without hypotheses whose names are ML identifiers are exported as
-  `HOL.Native.«NAME»` in `HOL/Library/Export.lean`, up to `realarith.ml`. This is done in groups, in the
-  modules `HOL/Library/Export/Arith.lean`, `Lists.lean` and `Reals.lean`; the last two are built in parallel.
-  Those of `real.ml`, `calc_rat.ml`, `int.ml`, `sets.ml` and `iterate.ml` are not exported yet: `REAL_ARITH` eliminates `abs`, `max` and `min` by large formulas, which
-  the auxiliary theorems of the translation copy: `REAL_ABS_0` gives 1114 of these, with statements of up to
-  78000 nodes (without sharing). One such theorem takes up to 10 s, and `REAL_ABS_LE_SQRT` 80 s; all together
-  take more than 13 GB of memory. `hol_export` exports single ones.
-* Types made by `define_type`, also `sum`, `option` and `list`, are exported as the subtypes
-  that they are in HOL, `HOL.Types.list A` etc., with constructors `HOL.Const.CONS` etc. They are
-  not identified with `Sum`, `Option` and `List` of Lean.
+Every theorem without hypotheses whose name is an ML identifier is exported as `HOL.Native.«NAME»`, by
+the modules of `HOL/Library/Export`: `Arith` (up to `recspace.ml`), `Lists`, `Reals` (`realax.ml`,
+`calc_int.ml`, `realarith.ml`), `Real` (`real.ml`, `calc_rat.ml`), `Ints` (`int.ml`), `Divides` (its last part),
+`Sets`, `Iterate`, `Cart` (with `define.ml`). `HOL/Library/Export.lean` imports all of them; import
+single ones to have less. `HOL/Audit.lean` checks that they use no other axioms than the three of Lean.
 
-* The types `nadd`, `hreal` and `real` are exported as the types that they are in HOL,
-  `HOL.Types.real` etc.; Lean's core library has no real numbers.
+The modules of `HOL/Library/Counterparts` say what the types and constants correspond to in Lean, and prove
+the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lean` and `Num.lean` do so up to
+`arith.ml`). Declarations that are not listed here become definitions of Lean, `HOL.Const.«name»` and
+`HOL.Types.«name»`, by the translation of their HOL definitions.
+
+| HOL | Lean |
+|---|---|
+| `EVEN n`, `ODD n`, `FACT` | `n % 2 = 0`, `n % 2 = 1`, `HOL.Export.Num.FACT` |
+| `(A)option`, `A+B`, `(A)list` | `Option A`, `A ⊕ B`, `List A` with their constructors |
+| `APPEND` `REVERSE` `LENGTH` `MAP` `BUTLAST` `REPLICATE` `ITLIST` `MEM` | `++` `reverse` `length` `map` `dropLast` `replicate` `foldr` `∈` |
+| `FILTER P l`, `NULL l`, `list_of_seq s n` | `l.filter fun x => decide (P x)`, `l = []`, `(List.range n).map s` |
+| `ALL P l`, `EX P l`, `ALLPAIRS`, `PAIRWISE` | `∀ x ∈ l, P x`, `∃ x, x ∈ l ∧ P x`, nested `∀`, `List.Pairwise` |
+| `char`, `string`, `ASCII` | `UInt8`, `List UInt8`, `HOL.Export.byte` |
+| `int` with `+` `-` `*` `pow` `<=` `<` `>=` `>` `max` `min`, `&n` | `Int`, the same, the cast of `n` |
+| `abs x`, `int_sgn x`, `x div y`, `x rem y` | `x.natAbs`, `x.sign`, `x / y`, `x % y` (Euclidean division) |
+| `a divides b`, `(x == y) (mod n)`, `coprime`, `gcd`, `lcm`, for `int` and `num` | `a ∣ b`, `x % n = y % n`, `gcd a b = 1`, `Int.gcd`, `Nat.gcd` etc. |
+| `x IN s`, `{x \| P x}` | `s x`, `fun x => P x`: a set is a function `A → Prop` |
+| `EMPTY` `UNIV` `INSERT` `DELETE` `UNION` `INTER` `DIFF` `UNIONS` `INTERS` `SUBSET` `PSUBSET` `DISJOINT` `SING` `IMAGE` `INJ` `SURJ` `BIJ` `CROSS` `pairwise` | functions of the namespace `HOL.Set` with the usual definitions |
+| `FINITE s` | `HOL.Set.Finite s`: some list has all elements of `s` |
+| `set_of_list l`, `m..n` | `fun x => x ∈ l`, `HOL.Set.segment m n` |
+| `nsum`, `isum`, `nproduct`, `iproduct` | `HOL.Set.nsum` etc., the sum of a list, 0 for infinite supports |
+| `A^N`, `x$i`, `finite_image`, `finite_sum`, `finite_prod` | `Fin (HOL.Vec.dim N) → A`, `HOL.Vec.nth x i`, `Fin ...`; `dim N` is the number of elements of `N` |
+
+* `real`, `nadd` and `hreal` are automatic definitions, as they are constructed in `realax.ml`:
+  Lean's core library has no real numbers. So are all operations on reals, `sum`, `sup` etc.
+* `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`, `ASSOC`, `OUTL`, `CARD`, `ITSET`, `num_of_int` etc. are automatic, since HOL
+  leaves their values open for some arguments, and nothing about these can be proved for a function of
+  Lean. For the other arguments `HOL/Library/Counterparts/Lemmas.lean` says what `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`,
+  `CARD`, `ITSET` and `sum` are.
+* `iterate`, `cartesian_product`, `lambda`, `pastecart`, `finite_diff`, `tybit0`, `prime`, cardinal comparisons and
+  the rest are automatic too.
+* The statements are simplified a little, by unfolding and the rules tagged `hol_clean`. Conjuncts share their outer
+  quantifiers, as in HOL. Theorems about notation, such as `IN_ELIM_THM`, can become trivial.
+* `hol_light` recognizes the counterparts of all registered types and constants, except for those that are
+  logical formulas, such as that of `ALL`; these are translated as such.
 
 ## Omissions and differences
 
@@ -554,10 +578,29 @@ libraries together with random ones, some of them false:
 objects. A file that imports it gets the state in about 2.5 ms, also in the interpreter.
 A module that adds a few theorems or definitions stores about 0.05 to 0.5 MB.
 
-`HOL/Library/Export.lean` translates the theorems up to `realarith.ml` to Lean (120 MB, mostly proofs): the
-types, constants and theorems up to `grobner.ml` in 52 s (half of it for writing the file), then `ind_types.ml` and
-`lists.ml` in 13 s and the reals in 3 s, side by side.
+The modules of `HOL/Library/Export` translate the theorems to Lean; most of the time goes into the check by
+Lean's kernel and into writing the files, which consist of proofs. Times in a build on 4 cores:
 
-A build of everything from scratch took 2 min 25 s on 4 cores, including tests, when the port
-ended with `arith.ml`. Files checked
+| module | time | `.olean` |
+|---|---|---|
+| `Arith` | 13 s | 55 MB |
+| `Lists` | 8 s | 23 MB |
+| `Reals` | 7 s | 21 MB |
+| `Real` | 107 s | 97 MB |
+| `Ints` | 11 s | 19 MB |
+| `Divides` | 64 s | 63 MB |
+| `Sets` | 64 s | 159 MB |
+| `Iterate` | 32 s | 87 MB |
+| `Cart` | 13 s | 44 MB |
+| all of `HOL/Library/Counterparts` | 22 s | 24 MB |
+
+`Lists` and `Reals`, and `Divides` and `Sets`, are built side by side, the others one after the other. `Real` needs about
+4 GB of memory. The proofs by `REAL_ARITH` with `abs`, `max` and `min` are the largest; such a
+theorem takes about 0.3 to 1 s, and `REAL_ABS_LE_SQRT` 8 s. A file that has only `import HOL` takes 0.65 s,
+as the files are mapped into memory, and one with `hol_light "INT_ARITH_TAC"` 0.8 s.
+
+A build of everything from scratch, with tests, took 11 min 10 s on 4 cores (17 min of processor time), while another
+program used one of the cores for a part of the time. Of these the modules up to `HOL/Library/Core.lean` took 7 min; they
+form a long chain, as the files of upstream do.
+Files checked
 with `lake env lean FILE` run in the interpreter; `lake lean FILE` uses the compiled code.

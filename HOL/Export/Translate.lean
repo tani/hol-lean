@@ -64,6 +64,10 @@ structure State where
   hyps : HashMap Expr Expr := {}
   types : HashMap Ty (Expr × Expr) := {}
   constsAt : HashMap (String × Ty) Expr := {}
+  /-- hashes of the terms of the present proof, and the translations of its terms by their hash and
+  that of the bound variables -/
+  tmHashes : Squash TmTable := .mk ∅
+  terms : HashMap (UInt64 × UInt64) Expr := {}
   /-- automatic definitions compared with the HOL definition in this run -/
   checked : HashSet String := {}
   /-- proofs of definitions and axioms brought to the expected form -/
@@ -78,12 +82,18 @@ structure State where
 
 abbrev TransM := ReaderT Context (StateRefT State MetaM)
 
-/-- Shared, instantiated and discharged proofs of more steps become theorems. -/
-def cutSize : Nat := 24
-/-- Any proof of more steps becomes a theorem. -/
-def cutMax : Nat := 400
-/-- Any proof of larger depth becomes a theorem. -/
-def cutDepth : Nat := 100
+/-!
+When a proof becomes an auxiliary theorem of its own.  Each such theorem costs time and memory, about
+as much as some hundred steps; but what has to be copied should be small. -/
+
+/-- A shared proof of more steps, before a step that copies it (instantiation, a binder). -/
+def cutShared : Nat := 24
+/-- A proof used once of more steps, before such a step. -/
+def cutCopied : Nat := 300
+/-- Any proof of more steps. -/
+def cutMax : Nat := 1000
+/-- Any proof of larger depth. -/
+def cutDepth : Nat := 200
 
 def newVar (i : VarInfo) : TransM Expr :=
   modifyGet fun s =>
@@ -237,7 +247,9 @@ def storedName (n : String) : TransM Name := do
   | some p => freshName (p ++ Name.mkSimple n)
   | none => freshName (mkPrivateName (← getEnv) (`HOL.Theorem ++ Name.mkSimple n))
 
-def addThm (name : Name) (type value : Expr) : TransM Unit :=
+def addThm (name : Name) (type value : Expr) : TransM Unit := do
+  -- without this, the kernel and the writer of the `.olean` file visit equal terms again
+  let (type, value) := ShareCommon.shareCommon' (type, value)
   addDecl <| .thmDecl { name, levelParams := [], type, value }
 
 def addDef (name : Name) (type value : Expr) : TransM Unit := do
@@ -329,6 +341,13 @@ def destEq (e : Expr) : TransM (Expr × Expr × Expr) :=
   | .app (.app (.app (.const ``Eq _) t) a) b => return (t, a, b)
   | _ => throwError "hol export: not an equation{indentExpr e}"
 
+/-- The name for a bound variable.  The parser makes `\GEN%PVAR%0. ?x. SETSPEC GEN%PVAR%0 (P x) x` of
+`{x | P x}`; that gets the name of `x`. -/
+def binderName (x : String) (body : Term) : String :=
+  if !x.startsWith "GEN%PVAR%" then x else match body with
+    | .comb (.const "?" _) (.abs y _ (.comb _ (.var y' _))) => if y == y' then y else "z"
+    | _ => "z"
+
 mutual
 
 /-- Translation of a type, with a proof that it is nonempty. -/
@@ -393,6 +412,7 @@ partial def defineType (c abs rep : String) (vs : List String) (P x : Term) : Tr
   let neName := tyName ++ `nonempty
   addThm neName (← abstractVars true xs (.app (.const ``Nonempty [1]) tyC))
     (← abstractVars false xs (mkApp3 (.const ``ne_sub []) a P' ex.proof))
+  addInstance neName .global (eval_prio default)
   -- the two constants
   let absName ← freshName (`HOL.Const ++ Name.mkSimple abs)
   addDef absName (← abstractVars true xs (.forallE `r a tyC .default))
@@ -489,8 +509,22 @@ partial def trConst (c : String) (ty : Ty) : TransM Expr := do
   modify fun s => { s with constsAt := s.constsAt.insert (c, ty) r }
   return r
 
-/-- Translation of a term; `env` lists the bound variables, innermost first. -/
+/-- Translation of a term; `env` lists the bound variables, innermost first.  Common subterms are
+translated once.  They are identified by their hash: a collision would lead to a wrong translation,
+which Lean's kernel rejects. -/
 partial def trTm (env : List (String × Ty)) (t : Term) : TransM Expr := do
+  unless t matches .comb .. | .abs .. do return ← trTmCore env t
+  -- the table is taken out of the state, so that it is changed in place
+  let tb ← modifyGet fun s => (s.tmHashes, { s with tmHashes := .mk ∅ })
+  let (h, tb) := hashFast t tb
+  modify fun s => { s with tmHashes := tb }
+  let key := (h.1, hash env)
+  if let some e := (← get).terms[key]? then return e
+  let e ← trTmCore env t
+  modify fun s => { s with terms := s.terms.insert key e }
+  return e
+
+partial def trTmCore (env : List (String × Ty)) (t : Term) : TransM Expr := do
   match t with
   | .var x ty =>
     match env.findIdx? (· == (x, ty)) with
@@ -500,7 +534,7 @@ partial def trTm (env : List (String × Ty)) (t : Term) : TransM Expr := do
       termVar x ty i
   | .const c ty => trConst c ty
   | .comb s t => return .app (← trTm env s) (← trTm env t)
-  | .abs x ty t => return .lam (.mkSimple x) (← trTy ty).1 (← trTm ((x, ty) :: env) t) .default
+  | .abs x ty t => return .lam (.mkSimple (binderName x t)) (← trTy ty).1 (← trTm ((x, ty) :: env) t) .default
 
 /-- The instance of a registered proof of a definition or an axiom, with statement
 `φ`, whose type variables are `tvs`. -/
@@ -557,6 +591,7 @@ partial def trAxiom (φ : Term) : TransM Res := do
 
 /-- Translate a proof whose stored theorems have been translated. -/
 partial def trNodes (nodes : Array Node) : TransM Res := do
+  modify fun s => { s with tmHashes := .mk ∅, terms := {} }
   let mut rs : Array Res := Array.mkEmpty nodes.size
   for i in [0:nodes.size] do
     let n := nodes[i]!
@@ -564,7 +599,8 @@ partial def trNodes (nodes : Array Node) : TransM Res := do
     if n.prf matches .inst .. | .instType .. | .abs .. | .deductAntisym .. then copied := true
     if copied then
       for j in n.premises do
-        if rs[j]!.size > cutSize then rs := rs.set! j (← cut rs[j]!)
+        let limit := if nodes[j]!.uses > 1 then cutShared else cutCopied
+        if rs[j]!.size > limit then rs := rs.set! j (← cut rs[j]!)
     let prems := n.premises.map (rs[·]!)
     let r ← trNode n.prf prems
     let size := prems.foldl (· + ·.size) 1
@@ -572,7 +608,7 @@ partial def trNodes (nodes : Array Node) : TransM Res := do
     let mut r := { r with size, depth }
     if n.premises.isEmpty then r := { r with size := 1, depth := 1 }
     if i + 1 < nodes.size then
-      if (n.uses > 1 && size > cutSize) || size > cutMax || depth > cutDepth then r ← cut r
+      if size > cutMax || depth > cutDepth then r ← cut r
     rs := rs.push r
   match rs.back? with
   | some r => return r

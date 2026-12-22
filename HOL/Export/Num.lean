@@ -327,4 +327,9 @@ hol_map_const "UNCURRY" := fun (A : Type) [Nonempty A] (B : Type) [Nonempty B] (
   using fun (A : Type) [Nonempty A] (B : Type) [Nonempty B] (C : Type) [Nonempty C] =>
     (rfl : @Function.uncurry A B C = fun f p => f p.1 p.2)
 
+/-- `FILTER`, natively `l.filter fun x => decide (P x)` -/
+noncomputable def filter {A : Type} (P : A → Prop) (l : List A) : List A :=
+  l.filter fun x => @decide (P x) (Classical.propDecidable _)
+attribute [hol_unfold] filter
+
 end HOL.Export

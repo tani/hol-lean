@@ -10,6 +10,9 @@ Commands for working with HOL Light in Lean files.
                                              let NAME = new_recursive_definition ax `...`;;
   hol_new_inductive_definition (A, B, C) : `...`
                                              let A,B,C = new_inductive_definition `...`;;
+  hol_define_type (IND, REC) : "t = C A | D t"
+                                             let IND,REC = define_type "t = C A | D t";;
+  hol_define_rec NAME : `...`                let NAME = define `...`;;
   hol_let NAME := e                          let NAME = e;;      e : HolM Thm
   hol_let (A, B) := e, (A, B, C) := e        let A,B = e;;
   hol_do e                                   e;;                 e : HolM Unit
@@ -162,6 +165,14 @@ syntax (name := holRecDef) (docComment)?
 /-- `let RULES,INDUCT,CASES = new_inductive_definition tm;;` -/
 syntax (name := holIndDef) (docComment)?
   "hol_new_inductive_definition " "(" ident ", " ident ", " ident ")" " : " quotation : command
+/-- `let IND,REC = define_type "tree = Leaf A | Node tree tree";;`: an inductive type with its theorems
+for induction and recursion.  Afterwards `injectivity "tree"`, `distinctness "tree"` and
+`cases "tree"` are theorems about its constructors.  Needs `HOL/Proof/Ind_types.lean`. -/
+syntax (name := holDefineType) (docComment)?
+  "hol_define_type " "(" ident ", " ident ")" " : " str : command
+/-- `let NAME = define `...`;;`: a function by general recursion, whose clauses may have the forms
+`!x. p x ==> f (c x) = ...` and call `f` at any smaller argument.  Needs `HOL/Proof/Define.lean`. -/
+syntax (name := holDefineRec) (docComment)? "hol_define_rec " ident " : " quotation : command
 /-- `let NAME = e;;` for theorems; also with `(A, B)` or `(A, B, C)` for tuples. -/
 syntax (name := holLet) (docComment)? "hol_let " ident " := " holBlock : command
 @[inherit_doc holLet] syntax (name := holLet2) (docComment)?
@@ -248,6 +259,11 @@ elab_rules : command
   | `($[$doc:docComment]? hol_new_inductive_definition ($n:ident, $m:ident, $k:ident) : $q:quotation) =>
     runDefinition doc ``phrase3 #[n, m, k] (pairT thmT (pairT thmT thmT)) q fun tm =>
       `(HOL.new_inductive_definition $tm)
+  | `($[$doc:docComment]? hol_define_type ($n:ident, $m:ident) : $s:str) => do
+    runPhrase ``phrase2 #[n, m] (holM (pairT thmT thmT)) s (← `($(mkIdent `HOL.define_type) $s))
+    for n in [n, m] do defineName doc n
+  | `($[$doc:docComment]? hol_define_rec $n:ident : $q:quotation) =>
+    runDefinition doc ``phrase1 #[n] thmT q fun tm => `($(mkIdent `HOL.define) $tm)
   | `($[$doc:docComment]? hol_let $n:ident := $b:holBlock) => do
     runPhrase ``phrase1 #[n] (holM thmT) b ⟨← liftMacroM (expandBlock b.raw[0])⟩
     defineName doc n

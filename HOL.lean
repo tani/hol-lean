@@ -47,6 +47,7 @@ import HOL.Proof.Trivia
 import HOL.Proof.Canon
 import HOL.Proof.Meson
 import HOL.Proof.Quot
+import HOL.Proof.Impconv
 import HOL.Proof.Hashtbl
 import HOL.Proof.Sat
 import HOL.Proof.Smt

@@ -1,4 +1,4 @@
-import HOL.Proof.Quot
+import HOL.Proof.Impconv
 import HOL.Proof.Hashtbl
 /-
 A SAT solver as a derived rule: `sat.ml` of HOL Light (John Harrison and others; see its

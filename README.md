@@ -127,11 +127,11 @@ lake build
 
 | | 本家のファイル |
 |---|---|
-| 移植済み(一部の省略あり) | `fusion` `basics` `nets` `printer` `preterm` `parser` `equal` `bool` `drule` `tactics` `itab` `simp` `theorems` `ind_defs` `class` `trivia` `canon` `meson` `pair` `nums` `recursion` `arith`、`lib` の一部 |
-| `arith` までで未移植 | `firstorder` `metis` `thecops` `quot` `impconv` `sat` `smt` `compute` |
+| 移植済み(一部の省略あり) | `fusion` `basics` `nets` `printer` `preterm` `parser` `equal` `bool` `drule` `tactics` `itab` `simp` `theorems` `ind_defs` `class` `trivia` `canon` `meson` `quot` `impconv` `sat` `smt` `pair` `compute` `nums` `recursion` `arith`、`lib` の一部 |
+| `arith` までで未移植 | `firstorder` `metis` `thecops` |
 | 未移植 | `arith` より後のすべて: `wf`、`calc_num`、`normalizer`、`grobner`、`ind_types`、`lists`、実数、整数、集合など、および `Library/`、`Multivariate/` など |
 
-このため、`ARITH_TAC`、`ARITH_RULE`、`NUM_REDUCE_CONV`、`METIS_TAC`、`IMP_REWRITE_TAC`、リスト、実数、`define`、`define_type` などはまだ使えません。省略と相違の一覧は [PORTING.md](PORTING.md) にあります。
+このため、`ARITH_TAC`、`ARITH_RULE`、`NUM_REDUCE_CONV`、`METIS_TAC`、リスト、実数、`define`、`define_type` などはまだ使えません。省略と相違の一覧は [PORTING.md](PORTING.md) にあります。
 
 ## ライセンス
 

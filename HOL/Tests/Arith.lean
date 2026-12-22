@@ -23,7 +23,7 @@ def theoryChecks (st : HolState) : List (String × Bool) := [
   ("declarations", [Std.declSelect, Std.declInd, Std.defOneOne, Std.defOnto].all fun d =>
     decide (d ∈ st.theory.decls)),
   ("standard", st.theory.decls.standard),
-  ("size", st.theorems.size = 605),
+  ("size", st.theorems.size = 634),
   ("theorems", st.theorems.toList.all fun (_, th) => th.thy.decls.standard),
   -- only the schemes used by derived rules have hypotheses
   ("hypotheses", st.theorems.toList.all fun (n, th) =>

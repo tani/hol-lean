@@ -5,8 +5,7 @@ Computer Laboratory; copyright University of Cambridge 1998, John Harrison 1998-
 Maggesi 2015, Andrea Gabrielli and Marco Maggesi 2017-2018, Mario Carneiro 2020; see its
 LICENSE).
 
-All theorems of upstream's file are here, with its statements and proofs, except that the proof
-of `MOD_DIV_EQ_0` has `SIMP_TAC` for `IMP_REWRITE_TAC`, which is not ported.
+All theorems of upstream's file are here, with its statements and proofs.
 -/
 namespace HOL
 attribute [local instance 10000] Ty.fastEq Term.fastEq
@@ -1312,7 +1311,7 @@ hol_thm DIV_EQ_0 := prove
 hol_thm MOD_DIV_EQ_0 := prove
  (hol!`!m n. ~(n = 0) ==> (m MOD n) DIV n = 0`,
   REPEAT GEN_TAC THEN
-  DISCH_THEN (fun th => SIMP_TAC [th, DIV_EQ_0, MOD_LT_EQ]))
+  DISCH_THEN (fun th => IMP_REWRITE_TAC [th, DIV_EQ_0, MOD_LT_EQ]))
 
 hol_thm MOD_EQ_0 := prove
  (hol!`!m n. (m MOD n = 0) <=> ?q. m = q * n`,
@@ -1825,6 +1824,7 @@ def loadArith : HolM Unit := do
   loadCanon
   loadMeson
   loadQuot
+  loadImpconv
   loadSat
   loadSmt
   loadPair

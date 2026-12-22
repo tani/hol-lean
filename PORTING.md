@@ -24,14 +24,14 @@
 | `meson.ml` | `HOL/Proof/Meson.lean` | complete, the same search, see below |
 | `firstorder.ml`, `metis.ml`, `thecops.ml` | | not ported; no other file of the core uses anything from them |
 | `quot.ml` | `HOL/Proof/Quot.lean` | complete |
-| `impconv.ml` | | not ported; the only use in the core is the proof of `MOD_DIV_EQ_0` in `arith.ml` |
+| `impconv.ml` | `HOL/Proof/Impconv.lean` | complete, see below |
 | `sat.ml` | `HOL/Proof/Sat.lean` | complete, the same search |
 | `smt.ml` | `HOL/Proof/Smt.lean`, hash tables in `HOL/Proof/Hashtbl.lean` | complete, the same search; the hooks differ, see below |
 | `pair.ml` | `HOL/Proof/Pair.lean` | complete |
 | `compute.ml` | `HOL/Proof/Compute.lean`, data in `HOL/Proof/Compset.lean` | complete; the interface differs, see below |
 | `nums.ml` | `HOL/Proof/Nums.lean` | complete |
 | `recursion.ml` | `HOL/Proof/Recursion.lean` | complete |
-| `arith.ml` | `HOL/Proof/Arith.lean` | complete; one proof differs, see below |
+| `arith.ml` | `HOL/Proof/Arith.lean` | complete |
 
 ## Conventions
 
@@ -46,8 +46,8 @@
   phrase without a value, and `hol_load f` to define the function `f : HolM Unit` that
   runs the steps before it. `loadBool` runs everything up to `tactics.ml`,
   `loadTrivia` everything up to `trivia.ml`, `loadArith` everything up to `arith.ml` (it calls
-  `loadCanon`, `loadMeson`, `loadQuot`, `loadSat`, `loadSmt`, `loadPair`, `loadCompute`, `loadNums`
-  and `loadArithMl`). The single steps with their names are in
+  `loadCanon`, `loadMeson`, `loadQuot`, `loadImpconv`, `loadSat`, `loadSmt`, `loadPair`, `loadCompute`,
+  `loadNums` and `loadArithMl`). The single steps with their names are in
   the list `f.steps`.
 * Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the
   state as `"RULE.pth"`.
@@ -152,6 +152,16 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   in Lean's monad `EST` of local references. The stores of the translation to first
   order terms are made for each search. As progress is reported after the search, an
   endless search prints nothing.
+* `impconv.ml`: what upstream hides in one phrase is in the namespace `HOL.Impconv`, with the
+  exception `Unchanged` as a second kind of failure of a monad `IM`. `CASE_REWRITE_TAC` fails
+  with "Unchanged" if nothing can be rewritten; upstream that exception escapes, so that `TRY`
+  and `ORELSE` do not catch it. Terms are not annotated with types before matching. The net of
+  basic rewrites is made once for each tactic, not for each subterm. Two functions that
+  upstream defines twice have different names: `IFF_CTXIMPMCONV`, `HINT_EXISTS_CTXIMPCONV`.
+  Quirks of upstream are kept: `TARGET_REWRITE_TAC` looks only for the first conjunct of the
+  target theorem, and it fails if it meets an atom whose head is a variable. As upstream,
+  rewriting with theorems like `LT_TRANS`, and target rewriting without a solution, need not
+  terminate.
 * `sat.ml`, `smt.ml`: the settings `sat_max_conflicts`, `smt_verbose`, `smt_depth` etc. are fields of
   `HolState`. The solvers are written with the local references of Lean's monad `EST`. The
   statistics of the last search are always in `HolState.sat_stats`; `smt_verbose` reports them, but
@@ -182,8 +192,6 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   versions of `NOT_SUC`, `num_INDUCTION` and `num_Axiom`, about `_0`, are `NOT_SUC_0` etc.
   `mk_numeral` and `dest_numeral` use `Nat`, so `mk_small_numeral` and `dest_small_numeral`
   are the same functions.
-* `arith.ml`: all theorems with upstream's statements. The proof of `MOD_DIV_EQ_0` uses `SIMP_TAC`
-  in place of `IMP_REWRITE_TAC`.
 * Theorems local to a phrase (`let COND_CONG = ... in extend_basic_congs`) are stored
   as `"basic_congs.COND_CONG"` etc.
 
@@ -204,9 +212,12 @@ inferences of the search, which is the same.
 numbers of variables, clauses, decisions, conflicts, checks, instances and terms of the
 search, which are the same; also quotient types, the hooks of `smt.ml` and `Compute`.
 
+`test/impconv` compares the goals after implicational rewriting, on hand written and on random
+cases. Cases that do not terminate upstream are left out.
+
 ## Loading time
 
-`loadArith` (605 theorems) takes about 17 s in the interpreter and 1.2 s compiled, of which
+`loadArith` (634 theorems) takes about 17 s in the interpreter and 1.2 s compiled, of which
 `arith.ml` 13 s and 0.9 s. Hence `precompileModules = true` is set in `lakefile.toml`.
 
 `HOL/Library/Core.lean` runs it once, in the build. Its `.olean` file has 5.9 MB, with all proof

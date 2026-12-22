@@ -1,0 +1,312 @@
+import HOL.Kernel.Thm
+import Std.Data.TreeMap
+/-
+The state of a HOL Light session and the monad in which everything runs.
+
+HOL Light, by John Harrison and others (see its LICENSE), keeps its state in
+references spread over `fusion.ml`, `printer.ml`, `preterm.ml`, `parser.ml` and
+so on.  Here all of them are the fields of one structure `HolState`, and ML
+functions with side effects or exceptions are functions into `HolM`.
+
+`HolState` is pure data: it contains no functions, so that it can be stored in
+`.olean` files.  Hence user parsers and printers cannot be installed in it.
+
+The second half of the file has the parts of `lib.ml` that are needed.  Library
+functions that cannot fail are pure; the others are in `HolM`, with the messages
+of upstream.
+-/
+namespace HOL
+
+/-- The `prefix`/`infix`/`binder` status and the other global references of upstream. -/
+structure HolState where
+  -- `fusion.ml`
+  /-- the current theory -/
+  theory : Theory := .initial
+  /-- `axioms()`, newest first -/
+  the_axioms : List Thm := []
+  /-- `definitions()`, newest first -/
+  the_definitions : List Thm := []
+  -- `basics.ml`
+  /-- `gcounter`, the number of the next `genvar` -/
+  gcounter : Nat := 1
+  -- `printer.ml`
+  reswords : List String :=
+    ["(", ")", "[", "]", "{", "}", ":", ";", ".", "|", "let", "in", "and", "if", "then",
+     "else", "match", "with", "function", "->", "when", "//"]
+  binder_list : List String := []
+  prefix_list : List String := []
+  /-- sorted by precedence, associativity and name; `parser.ml` declares `,` -/
+  infix_list : List (String × Nat × String) := [(",", 14, "right")]
+  the_interface : List (String × String × Ty) := []
+  the_overload_skeletons : List (String × Ty) := []
+  reverse_interface_mapping : Bool := true
+  unspaced_binops : List String := [",", "..", "$"]
+  prebroken_binops : List String := ["==>"]
+  print_unambiguous_comprehensions : Bool := false
+  typify_universal_set : Bool := true
+  print_all_thm : Bool := true
+  /-- 0: never, 1: only with invented type variables, 2: always -/
+  print_types_of_subterms : Nat := 1
+  /-- the right margin (`Format.get_margin ()`) -/
+  margin : Nat := 78
+  -- `preterm.ml`
+  ignore_constant_varstruct : Bool := true
+  type_invention_warning : Bool := true
+  type_invention_error : Bool := false
+  the_implicit_types : List (String × Ty) := []
+  the_type_abbreviations : List (String × Ty) := []
+  /-- the hidden constants -/
+  hcs : List String := []
+  /-- the number of the next system type variable -/
+  tyv_num : Nat := 0
+  -- Stores of later files
+  /-- Theorems that are ML toplevel values upstream, by name. -/
+  theorems : Std.TreeMap String Thm := {}
+  /-- `inductive_type_store` of `ind_types.ml`: for each type the number of its
+  constructors, the induction theorem and the recursion theorem -/
+  inductive_type_store : List (String × Nat × Thm × Thm) := []
+  /-- the theorems `rectype_net` of `ind_types.ml` is made of, i.e. distinctness
+  and injectivity of constructors -/
+  rectype_thms : List Thm := []
+  /-- `basic_rewrites()` of `simp.ml` -/
+  the_rewrites : List Thm := []
+  /-- `basic_congs()` of `simp.ml` -/
+  the_congs : List Thm := []
+  /-- warnings and remarks that upstream prints, newest first -/
+  messages : List String := []
+  deriving Inhabited
+
+/-- Computations with the state of HOL Light that may fail (`Failure s`).  As in
+ML, changes of the state are not undone when an exception is caught. -/
+abbrev HolM := EStateM String HolState
+
+/-- Run a computation from the given state, keeping only the value. -/
+def HolM.eval {α : Type} (x : HolM α) (s : HolState := {}) : Except String α :=
+  match x.run s with
+  | .ok a _ => .ok a
+  | .error e _ => .error e
+
+/-- Run a computation from the given state, keeping only the new state. -/
+def HolM.exec {α : Type} (x : HolM α) (s : HolState := {}) : Except String HolState :=
+  match x.run s with
+  | .ok _ s => .ok s
+  | .error e _ => .error e
+
+/-- `failwith` -/
+@[inline] def failwith {α : Type} (s : String) : HolM α := throw s
+/-- `fail` -/
+@[inline] def fail {α : Type} : HolM α := throw ""
+
+/-- Kernel functions report failures with `Except`. -/
+@[inline] def ofExcept {α : Type} : Except String α → HolM α
+  | .ok a => pure a
+  | .error e => throw e
+
+instance : MonadLift (Except String) HolM := ⟨ofExcept⟩
+
+/-- `can f x` is written `can (f x)`. -/
+@[inline] def can {α : Type} (x : HolM α) : HolM Bool :=
+  tryCatch (x *> pure true) fun _ => pure false
+
+/-- `x` if it succeeds. -/
+@[inline] def attempt? {α : Type} (x : HolM α) : HolM (Option α) :=
+  tryCatch (some <$> x) fun _ => pure none
+
+/-- `try x with Failure _ -> failwith s` -/
+@[inline] def withFailure {α : Type} (s : String) (x : HolM α) : HolM α :=
+  tryCatch x fun _ => throw s
+
+/-- `Option` to `HolM`, with an error message for `none`. -/
+@[inline] def getOrFail {α : Type} (s : String) : Option α → HolM α
+  | some a => pure a
+  | none => throw s
+
+/-- Print a message (upstream: on standard output), here into the state. -/
+def report (s : String) : HolM Unit := modify fun st => { st with messages := s :: st.messages }
+/-- `warn` -/
+def warn (cond : Bool) (s : String) : HolM Unit := if cond then report ("Warning: " ++ s) else pure ()
+
+/-! ### `lib.ml`: lists -/
+
+section Lib
+variable {α β γ δ : Type}
+
+/-- `check` -/
+def check (p : α → Bool) (x : α) : HolM α := if p x then pure x else failwith "check"
+
+def hd : List α → HolM α
+  | [] => failwith "hd"
+  | a :: _ => pure a
+def tl : List α → HolM (List α)
+  | [] => failwith "tl"
+  | _ :: l => pure l
+def last (l : List α) : HolM α := getOrFail "last" l.getLast?
+def butlast : List α → HolM (List α)
+  | [] => failwith "butlast"
+  | l => pure l.dropLast
+/-- `el n l`, counting from 0 -/
+def el (n : Nat) (l : List α) : HolM α := getOrFail "el" l[n]?
+
+/-- `itlist f [x1; ...; xn] b = f x1 (... (f xn b))`; see also `List.foldrM` -/
+def itlist (f : α → β → β) (l : List α) (b : β) : β := l.foldr f b
+/-- `rev_itlist f [x1; ...; xn] b = f xn (... (f x1 b))` -/
+def rev_itlist (f : α → β → β) (l : List α) (b : β) : β := l.foldl (fun b a => f a b) b
+/-- `itlist` for functions with effects; the last element is processed first. -/
+def itlistM (f : α → β → HolM β) (l : List α) (b : β) : HolM β := l.foldrM f b
+def rev_itlistM (f : α → β → HolM β) (l : List α) (b : β) : HolM β :=
+  l.foldlM (fun b a => f a b) b
+/-- `end_itlist f [x1; ...; xn] = f x1 (... (f x(n-1) xn))` -/
+def end_itlistM (f : α → α → HolM α) : List α → HolM α
+  | [] => failwith "end_itlist"
+  | [x] => pure x
+  | x :: l => do f x (← end_itlistM f l)
+def end_itlist (f : α → α → α) (l : List α) : HolM α := end_itlistM (fun a b => pure (f a b)) l
+def itlist2M (f : α → β → γ → HolM γ) : List α → List β → γ → HolM γ
+  | [], [], b => pure b
+  | x :: l, y :: m, b => do f x y (← itlist2M f l m b)
+  | _, _, _ => failwith "itlist2"
+def rev_itlist2M (f : α → β → γ → HolM γ) : List α → List β → γ → HolM γ
+  | [], [], b => pure b
+  | x :: l, y :: m, b => do rev_itlist2M f l m (← f x y b)
+  | _, _, _ => failwith "rev_itlist2"
+def map2M (f : α → β → HolM γ) : List α → List β → HolM (List γ)
+  | [], [] => pure []
+  | x :: l, y :: m => do
+    let z ← f x y
+    return z :: (← map2M f l m)
+  | _, _ => failwith "map2: length mismatch"
+def map2 (f : α → β → γ) (l : List α) (m : List β) : HolM (List γ) :=
+  map2M (fun a b => pure (f a b)) l m
+def zip (l : List α) (m : List β) : HolM (List (α × β)) := map2 Prod.mk l m <|> failwith "zip"
+/-- `shareout` -/
+def shareout : List (List α) → List β → HolM (List (List β))
+  | [], _ => pure []
+  | p :: pat, l => do
+    if l.length < p.length then failwith "chop_list" else
+    return l.take p.length :: (← shareout pat (l.drop p.length))
+
+/-- `chop_list` -/
+def chop_list (n : Nat) (l : List α) : HolM (List α × List α) :=
+  if n ≤ l.length then pure (l.take n, l.drop n) else failwith "chop_list"
+
+/-- Iterate a destructor on the right component. -/
+partial def splitlist (dest : β → HolM (α × β)) (x : β) : HolM (List α × β) := do
+  match ← attempt? (dest x) with
+  | none => return ([], x)
+  | some (l, r) =>
+    let (ls, res) ← splitlist dest r
+    return (l :: ls, res)
+/-- Iterate a destructor on the left component. -/
+partial def rev_splitlist (dest : β → HolM (β × α)) (x : β) : HolM (β × List α) := go [] x
+where
+  go (ls : List α) (x : β) : HolM (β × List α) := do
+    match ← attempt? (dest x) with
+    | none => return (x, ls)
+    | some (l, r) => go (r :: ls) l
+/-- Iterate a destructor on both components. -/
+partial def striplist (dest : α → HolM (α × α)) (x : α) : HolM (List α) := strip x []
+where
+  strip (x : α) (acc : List α) : HolM (List α) := do
+    match ← attempt? (dest x) with
+    | none => return x :: acc
+    | some (l, r) => strip l (← strip r acc)
+/-- Apply a destructor as many times as there are elements in the list. -/
+def nsplit (dest : β → HolM (α × β)) : List γ → β → HolM (List α × β)
+  | [], x => pure ([], x)
+  | _ :: c, x => do
+    let (l, r) ← dest x
+    let (ll, y) ← nsplit dest c r
+    return (l :: ll, y)
+
+/-- `funpow` -/
+def funpowM : Nat → (α → HolM α) → α → HolM α
+  | 0, _, x => pure x
+  | n+1, f, x => do funpowM n f (← f x)
+/-- Apply a function until it fails. -/
+partial def repeatM (f : α → HolM α) (x : α) : HolM α := do
+  match ← attempt? (f x) with
+  | none => return x
+  | some y => repeatM f y
+
+/-- The results of the applications that succeed. -/
+def mapfilter (f : α → HolM β) (l : List α) : HolM (List β) :=
+  l.foldrM (init := []) fun a acc => do
+    match ← attempt? (f a) with
+    | none => return acc
+    | some b => return b :: acc
+def find (p : α → Bool) (l : List α) : HolM α := getOrFail "find" (l.find? p)
+def findM (p : α → HolM Bool) : List α → HolM α
+  | [] => failwith "find"
+  | a :: l => do if ← p a then return a else findM p l
+/-- The first successful application. -/
+def tryfind (f : α → HolM β) : List α → HolM β
+  | [] => failwith "tryfind"
+  | a :: l => tryCatch (f a) fun _ => tryfind f l
+/-- Remove the first element with the property. -/
+def remove (p : α → Bool) : List α → HolM (α × List α)
+  | [] => failwith "remove"
+  | a :: l => do
+    if p a then return (a, l) else
+    let (y, n) ← remove p l
+    return (y, a :: n)
+
+variable [BEq α]
+
+/-- `index x l`, counting from 0 -/
+def index (x : α) (l : List α) : HolM Nat := getOrFail "index" (l.findIdx? (· == x))
+def mem (x : α) (l : List α) : Bool := l.elem x
+def insert (x : α) (l : List α) : List α := if mem x l then l else x :: l
+def union (l₁ l₂ : List α) : List α := itlist insert l₁ l₂
+def unions (l : List (List α)) : List α := itlist union l []
+def intersect (l₁ l₂ : List α) : List α := l₁.filter fun x => mem x l₂
+def subtract (l₁ l₂ : List α) : List α := l₁.filter fun x => !mem x l₂
+def subset (l₁ l₂ : List α) : Bool := l₁.all fun x => mem x l₂
+def set_eq (l₁ l₂ : List α) : Bool := subset l₁ l₂ && subset l₂ l₁
+
+def assoc? (a : α) (l : List (α × β)) : Option β := l.lookup a
+def rev_assoc? (a : α) : List (β × α) → Option β
+  | [] => none
+  | (x, y) :: t => if y == a then some x else rev_assoc? a t
+/-- `assoc`; upstream it fails with the message of `find`. -/
+def assoc (a : α) (l : List (α × β)) : HolM β := getOrFail "find" (assoc? a l)
+def rev_assoc (a : α) (l : List (β × α)) : HolM β := getOrFail "find" (rev_assoc? a l)
+def assocd (a : α) (l : List (α × β)) (d : β) : β := (assoc? a l).getD d
+def rev_assocd (a : α) (l : List (β × α)) (d : β) : β := (rev_assoc? a l).getD d
+
+end Lib
+
+/-- `num_of_string`: decimal, or hexadecimal `0x...`, or binary `0b...`. -/
+def num_of_string (s : String) : Option Nat :=
+  let val (b : Nat) (c : Char) : Option Nat :=
+    let v? := if c.isDigit then some (c.toNat - 48)
+      else if 'a' ≤ c && c ≤ 'f' then some (c.toNat - 87)
+      else if 'A' ≤ c && c ≤ 'F' then some (c.toNat - 55) else none
+    v?.bind fun v => if v < b then some v else none
+  let go (b : Nat) (l : List Char) : Option Nat :=
+    if l.isEmpty then none else l.foldlM (init := 0) fun n c => (b * n + ·) <$> val b c
+  match s.toList with
+  | '0' :: 'x' :: l => go 16 l
+  | '0' :: 'b' :: l => go 2 l
+  | l => go 10 l
+
+/-! ### The theorem store -/
+
+/-- Fetch a theorem that is an ML toplevel value upstream: `thm "AND_DEF"`.  It is
+returned as a theorem of the current theory, and its proof object is only the
+reference `.stored "AND_DEF"`; the full one is in the state. -/
+def thm (name : String) : HolM Thm := do
+  let st ← get
+  match st.theorems[name]? with
+  | some th => (th.store name).lift st.theory
+  | none => failwith s!"thm: there is no theorem {name}"
+
+/-- `let name = th;;` at toplevel.  As there, a name can be used again. -/
+def save_thm (name : String) (th : Thm) : HolM Unit :=
+  modify fun st => { st with theorems := st.theorems.insert name th }
+
+/-- `let name = prove ...;;` at toplevel. -/
+def define_thm (name : String) (th : HolM Thm) : HolM Unit := do
+  let th ← tryCatch th fun e => failwith s!"{name}: {e}"
+  save_thm name th
+
+end HOL

@@ -28,4 +28,14 @@ import HOL.Tests.ExportRules
 import HOL.Tests.Export
 import HOL.Tests.Export2
 import HOL.Tests.ExportReflect
+import HOL.Proof.Monad
+import HOL.Syntax.Basics
+import HOL.Syntax.Nets
+import HOL.Syntax.Format
+import HOL.Syntax.Printer
+import HOL.Syntax.Preterm
+import HOL.Syntax.Parser
+import HOL.Syntax.Quote
+import HOL.Proof.Fusion
+import HOL.Tests.Syntax
 import HOL.Audit

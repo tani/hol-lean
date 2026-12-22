@@ -1,0 +1,53 @@
+num
+num->bool
+A
+A->B->C
+(A->B)->C
+A#B
+(A#B)#C
+A#B#C
+A+B
+(A+B)+C
+A#B->C+D
+(A,B)foo
+(num)list
+num list
+num list list
+((num)list)list
+(num,bool)list
+(num,bool)prod
+num prod
+(A)option
+real^N
+real^N^M
+real^(N,M)finite_sum
+A^(B^C)
+1
+0
+2
+3
+10
+real^12
+string
+string->bool
+bool num
+(num
+num)
+num->
+->num
+num#
+#
+(,)
+(num,)
+
+3x
+A B
+(A)
+((A))
+A + B # C ^ D -> E
+fun
+prod
+(A,B)fun
+()
+nadd
+'a->'b

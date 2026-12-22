@@ -8,7 +8,8 @@ and in Lean, and compares the results or the messages of failures. The cases are
   assumptions), the search with other options, the goals after preparation, and the functions of
   the modules. A line `both|TM|THMS` stands for a proof with each of the two provers, once
   without messages and once with them;
-* `N` random problems (default 200) from `test/metis/randcases.py` for both provers.
+* `N` random problems (default 200) from `test/metis/randcases.py` for both provers. Their bound
+  variables get types, as numbers of invented types with more digits would change the line breaks.
 
 In a case `trace` the flag `copverb` is set. Then the provers print every step of the search and
 of the reconstruction, with the instantiated literals, the path, the lemmas and the limit. The text

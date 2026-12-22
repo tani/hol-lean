@@ -146,6 +146,10 @@ example (x : Int) : x ≤ -3 → x < 0 := by hol_light "INT_ARITH_TAC"
 example (x y : Int) : max x y + min x y = x + y := by hol_light "INT_ARITH_TAC"
 example (x y : Int) : ((x + y).natAbs : Int) ≤ x.natAbs + y.natAbs := by hol_light "INT_ARITH_TAC"
 example (x y z : Int) : x < y ∧ y < z → x + 2 ≤ z := by hol_light "INT_ARITH_TAC"
+example (x y : Int) : x.sign * y = 0 ∨ x ≠ 0 → x = 0 ∨ x < 0 ∨ 0 < x := by hol_light "INT_ARITH_TAC"
+example (x y z : Int) : min x y ≤ z → x ≤ z ∨ y ≤ z := by hol_light "INT_ARITH_TAC"
+example (P : Int → Prop) (x : Int) : P (x + 1 - 1) → P x := by
+  hol_light "REWRITE_TAC[INT_ARITH `(x + &1) - &1:int = x`]"
 example (m n : Nat) : (m : Int) - n = 0 → n = m := by
   hol_light "REWRITE_TAC[INT_SUB_0; INT_OF_NUM_EQ; EQ_SYM_EQ]"
 example (x y : Int) : ∃ z : Int, x < z ∧ y < z := by

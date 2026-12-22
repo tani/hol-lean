@@ -1,0 +1,379 @@
+# Kinds, separated from their arguments by "|":
+#   thm|e          a theorem
+#   conv|c|t       a conversion applied to a term
+#   prove|t|tac    prove
+#   goal|t|e|...   the goalstack after setting the goal t and the given steps
+#   inst|v|c       term_match [] v c, and instantiate; instl|l|v|c with a local constant l
+#   unify|l|s|t    term_unify; tyunify|s|t is term_type_unify
+# The tactics and theorems are in ML syntax; gen.py translates them to Lean.
+# --- equal.ml
+conv|BETA_CONV|(\x:A. f x x) y:B
+conv|BETA_CONV|((\x:A. \y:A. f x y) y : A->B)
+conv|BETA_CONV|f x : A
+conv|BETA_CONV|(\x:A. f x) x:B
+thm|AP_TERM `f:A->B` (ASSUME `x:A = y`)
+thm|AP_TERM `f:B->B` (ASSUME `x:A = y`)
+thm|AP_THM (ASSUME `f:A->B = g`) `x:A`
+thm|AP_THM (ASSUME `x:A = y`) `x:A`
+thm|SYM (ASSUME `x:A = y`)
+thm|SYM (ASSUME `p:bool`)
+thm|ALPHA `\x:A. x` `\y:A. y`
+thm|ALPHA `\x:A. x` `\y:A. z:A`
+conv|ALPHA_CONV `y:A`|\x:A. f x : B
+conv|ALPHA_CONV `y:A`|\x:A. f x (y:A) : B
+conv|GEN_ALPHA_CONV `y:A`|!x:A. P x
+conv|GEN_ALPHA_CONV `y:A`|P /\ Q
+thm|MK_BINOP `(/\)` (ASSUME `p = T`,ASSUME `q = F`)
+conv|NO_CONV|p:bool
+conv|ALL_CONV THENC BETA_CONV|(\x. x) p : bool
+conv|NO_CONV ORELSEC ALL_CONV|p:bool
+conv|FIRST_CONV [NO_CONV; BETA_CONV; ALL_CONV]|(\x. x) p : bool
+conv|EVERY_CONV [RATOR_CONV BETA_CONV; BETA_CONV]|(\x y. x /\ y) p q
+conv|REPEATC BETA_CONV|(\x. x) ((\y. y) p) : bool
+conv|CHANGED_CONV ALL_CONV|p:bool
+conv|CHANGED_CONV BETA_CONV|(\x. x) p : bool
+conv|TRY_CONV BETA_CONV|p : bool
+conv|RATOR_CONV ALL_CONV|p : bool
+conv|RAND_CONV BETA_CONV|~((\x. x) p)
+conv|LAND_CONV BETA_CONV|(\x. x) p /\ q
+conv|COMB2_CONV ALL_CONV BETA_CONV|~((\x. x) p)
+conv|COMB_CONV (TRY_CONV BETA_CONV)|(\x. ~x) ((\x. x) p)
+conv|ABS_CONV BETA_CONV|\y:bool. (\x. x) y /\ y
+conv|ABS_CONV (RAND_CONV BETA_CONV)|\y:bool. ~((\x. x) y)
+conv|ABS_CONV (RWC (ASSUME `x:A = y`))|\x:A. x
+conv|ABS_CONV (RWC (ASSUME `x:A = y`))|\y:A. x:A
+conv|ABS_CONV ASSUME_CONV|\x:A. x = z
+conv|ABS_CONV (fun tm -> ASSUME `y:A = x`)|\y:A. x:A
+conv|BINDER_CONV (RAND_CONV BETA_CONV)|!y. ~((\x. x) y)
+conv|SUB_CONV (TRY_CONV BETA_CONV)|\y:A. (\x. x) y
+conv|SUB_CONV BETA_CONV|p:bool
+conv|BINOP_CONV BETA_CONV|(\x. x) p /\ (\x. ~x) p
+conv|BINOP2_CONV BETA_CONV ALL_CONV|(\x. x) p /\ (\x. ~x) p
+conv|ONCE_DEPTH_CONV BETA_CONV|(\x. (\y. y) x) p /\ (\x. (\y. ~y) x) p
+conv|DEPTH_CONV BETA_CONV|(\x. (\y. y) x) p /\ (\x. (\y. ~y) x) p
+conv|REDEPTH_CONV BETA_CONV|(\f x. f (f x)) (\p. ~p) q
+conv|TOP_DEPTH_CONV BETA_CONV|(\f x. f (f x)) (\p. ~p) q
+conv|TOP_SWEEP_CONV BETA_CONV|(\f x. f (f x)) (\p. ~p) q
+conv|DEPTH_CONV BETA_CONV|(\f x. f (f x)) (\p. ~p) q
+conv|ONCE_DEPTH_CONV (RWC (ASSUME `!x:A. f x = x`))|\x. f (f x) = f (y:A)
+conv|DEPTH_CONV (RWC (ASSUME `!x:A. f x = x`))|\x. f (f x) = f (y:A)
+conv|TOP_DEPTH_CONV (RWC (ASSUME `!x:A. f x = x`))|!x. f (f x) = f (y:A)
+conv|ONCE_DEPTH_CONV (RWC (ASSUME `x:A = y`))|\x. f (x:A) (\y:A. x) : A
+conv|DEPTH_CONV (RWC (ASSUME `x:A = y`))|P (x:A) (\y:A. Q y (x:A) (\x:A. x) : bool) : bool
+conv|TOP_DEPTH_CONV (RWC (ASSUME `x:A = y`))|P (x:A) (\y:A. Q y (x:A) (\y:A. x) : bool) : bool
+conv|TOP_SWEEP_CONV (RWC (ASSUME `x:A = y`))|P (x:A) (\y:A. Q y (x:A) (\y:A. x) : bool) : bool
+conv|REDEPTH_CONV (RWC (ASSUME `x:A = y`))|!y y' z:A. P y y' (x:A) (\y':A. x)
+conv|ONCE_DEPTH_CONV ASSUME_CONV|!x:A. x = y /\ !y:A. x = y
+conv|DEPTH_CONV ASSUME_CONV|!x:A. x = y /\ !y:A. x = y
+conv|TOP_SWEEP_CONV ASSUME_CONV|!x:A. x = y /\ !y:A. x = y
+conv|DEPTH_BINOP_CONV `(/\)` (TRY_CONV BETA_CONV)|(p /\ (\x. x) q) /\ (\x. ~x) r /\ s
+conv|DEPTH_BINOP_CONV `(/\)` BETA_CONV|p /\ q
+conv|PATH_CONV "rbr" BETA_CONV|!x. ~((\y. y) x)
+conv|PATH_CONV "lr" BETA_CONV|(\y. y) p /\ q
+conv|PATH_CONV "ll" BETA_CONV|p:bool
+conv|PAT_CONV `\x. p /\ x` BETA_CONV|(\y. y) p /\ (\y. y) q
+conv|PAT_CONV `\x. !y:A. x /\ q` (TRY_CONV BETA_CONV)|!z:A. (\y. y) p /\ (\y. y) q
+conv|SYM_CONV|x:A = y
+conv|SYM_CONV|~p
+thm|CONV_RULE SYM_CONV (ASSUME `x:A = y`)
+conv|SUBS_CONV [ASSUME `x:A = y`]|P (x:A) x : bool
+conv|SUBS_CONV [ASSUME `x:A = y`; ASSUME `f:A->B = g`]|P (f x : B) (\x:A. f x : B) : bool
+conv|SUBS_CONV [ASSUME `x:A = y`]|!x:A. P x : bool
+conv|SUBS_CONV []|p:bool
+conv|SUBS_CONV [ASSUME `p:bool`]|p:bool
+conv|SUBS_CONV [ASSUME `x:A = x`]|x:A = x
+conv|SUBS_CONV [ASSUME `(\x:A. x) = I`]|f (\y:A. y) : B
+thm|BETA_RULE (ASSUME `(\x. ~x) p /\ (\x. !y. x /\ y) q`)
+thm|GSYM (ASSUME `!x y:A. f x y = (f y x : A)`)
+thm|GSYM (ASSUME `p /\ (x:A = y) /\ !z. (z:B = w)`)
+thm|SUBS [ASSUME `p <=> q`] (ASSUME `p /\ p ==> q`)
+# --- bool.ml
+thm|T_DEF
+thm|FORALL_DEF
+thm|EXISTS_UNIQUE_DEF
+thm|TRUTH
+thm|PINST [(`:B`,`:A`)] [(`y:B`,`x:A`)] (REFL `x:A`)
+thm|PROVE_HYP (ASSUME `p:bool`) (ASSUME `q:bool`)
+thm|PROVE_HYP TRUTH (ADD_ASSUM `T` (ASSUME `q:bool`))
+thm|EQT_ELIM (ASSUME `p <=> T`)
+thm|EQT_ELIM (ASSUME `p <=> F`)
+thm|EQT_INTRO (ASSUME `p:bool`)
+thm|CONJ (ASSUME `p:bool`) (ASSUME `q /\ r`)
+thm|CONJUNCT1 (ASSUME `q /\ r`)
+thm|CONJUNCT2 (ASSUME `q /\ r`)
+thm|CONJUNCT2 (ASSUME `q \/ r`)
+thm|fst (CONJ_PAIR (ASSUME `q \/ r`))
+thm|REV_CONJ (ASSUME `(p /\ q) /\ r /\ s`)
+thm|MP (ASSUME `p ==> q`) (ASSUME `p:bool`)
+thm|MP (ASSUME `p ==> q`) (ASSUME `r:bool`)
+thm|MP (ASSUME `p /\ q`) (ASSUME `p:bool`)
+thm|MP (ASSUME `(!x:A. P x) ==> q`) (ASSUME `!y:A. P y`)
+thm|DISCH `p:bool` (ASSUME `p:bool`)
+thm|DISCH `q:bool` (ASSUME `p:bool`)
+thm|DISCH `x:A` (ASSUME `p:bool`)
+thm|DISCH_ALL (MP (ASSUME `p ==> q`) (ASSUME `p:bool`))
+thm|UNDISCH (ASSUME `p ==> q`)
+thm|UNDISCH (ASSUME `p /\ q`)
+thm|UNDISCH_ALL (ASSUME `p ==> q ==> r`)
+thm|IMP_ANTISYM_RULE (ASSUME `p ==> q`) (ASSUME `q ==> p`)
+thm|IMP_ANTISYM_RULE (ASSUME `p ==> q`) (ASSUME `r ==> p`)
+thm|snd (EQ_IMP_RULE (ASSUME `p <=> q`))
+thm|fst (EQ_IMP_RULE (ASSUME `x:A = y`))
+thm|IMP_TRANS (ASSUME `p ==> q`) (ASSUME `q ==> r`)
+thm|IMP_TRANS (ASSUME `p ==> q`) (ASSUME `p ==> r`)
+thm|SPEC `f y : A` (ASSUME `!x:A. ?y:B. P x y`)
+thm|SPEC `f (y:B) : A` (ASSUME `!x:A. ?y:B. P x y`)
+thm|SPEC `p:bool` (ASSUME `!x:A. P x`)
+thm|SPECL [`a:A`; `b:B`] (ASSUME `!(x:A) (y:B). P x y`)
+thm|SPECL [`a:A`; `b:B`; `c:A`] (ASSUME `!(x:A) (y:B). P x y`)
+thm|snd (SPEC_VAR (ASSUME `!x:A. P x (x':A)`))
+thm|SPEC_ALL (ASSUME `!x y:A. P x (x':A) y`)
+thm|SPEC_ALL (ASSUME `!x x:A. P x /\ Q (x:A)`)
+thm|SPEC_ALL (GEN `x:A` (GEN `y:A` (GEN `x:A` (REFL `f (x:A) (y:A) : B`))))
+thm|ISPEC `p:bool` (GEN_ALL (REFL `x:A`))
+thm|ISPEC `p:bool` (ASSUME `!x:A. P x`)
+thm|ISPEC `p:bool` (ASSUME `p:bool`)
+thm|ISPECL [`p:bool`; `f:B->B`] (GEN `x:A` (GEN `y:B` (REFL `g (x:A) (y:B) : C`)))
+thm|ISPECL [`p:bool`; `f:B->B`; `x:A`] (GEN `x:A` (REFL `x:A`))
+thm|GEN `x:A` (REFL `f (x:A) : B`)
+thm|GEN `x:A` (ASSUME `P (x:A) : bool`)
+thm|GEN `f x : A` TRUTH
+thm|GENL [`x:A`; `y:B`] (REFL `f (x:A) (y:B) : C`)
+thm|GEN_ALL (SPEC `z:A` (ASSUME `!x:A. P x y`))
+thm|EXISTS (`?x:A. P x x`,`y:A`) (ASSUME `P (y:A) y : bool`)
+thm|EXISTS (`?x:A. P x y`,`y:A`) (ASSUME `P (y:A) y : bool`)
+thm|EXISTS (`?x:A. P x x`,`z:A`) (ASSUME `P (y:A) y : bool`)
+thm|SIMPLE_EXISTS `x:A` (REFL `x:A`)
+thm|CHOOSE (`y:A`,ASSUME `?x:A. P x`) (EXISTS (`?z:A. P z`,`y:A`) (ASSUME `P (y:A) : bool`))
+thm|CHOOSE (`y:A`,ASSUME `?x:A. P x`) (ASSUME `P (y:A) : bool`)
+thm|SIMPLE_CHOOSE `y:A` (EXISTS (`?z:A. P z`,`y:A`) (ASSUME `P (y:A) : bool`))
+thm|DISJ1 (ASSUME `p:bool`) `q:bool`
+thm|DISJ2 `q:bool` (ASSUME `p:bool`)
+thm|DISJ2 `x:A` (ASSUME `p:bool`)
+thm|DISJ_CASES (ASSUME `p \/ q`) (DISJ2 `q:bool` (ASSUME `p:bool`)) (DISJ1 (ASSUME `q:bool`) `p:bool`)
+thm|DISJ_CASES (ASSUME `p \/ q`) (DISJ2 `q:bool` (ASSUME `p:bool`)) (ASSUME `q:bool`)
+thm|SIMPLE_DISJ_CASES (DISJ2 `q:bool` (ASSUME `p:bool`)) (DISJ1 (ASSUME `q:bool`) `p:bool`)
+thm|NOT_ELIM (ASSUME `~p`)
+thm|NOT_ELIM (ASSUME `p:bool`)
+thm|NOT_INTRO (ASSUME `p ==> F`)
+thm|NOT_INTRO (ASSUME `p ==> q`)
+thm|EQF_INTRO (ASSUME `~p`)
+thm|EQF_ELIM (ASSUME `p <=> F`)
+thm|CONTR `p /\ q` (ASSUME `F`)
+thm|CONTR `p /\ q` (ASSUME `T`)
+thm|EXISTENCE (ASSUME `?!x:A. P x`)
+thm|EXISTENCE (ASSUME `?x:A. P x`)
+# --- drule.ml
+thm|MK_CONJ (ASSUME `p <=> q`) (ASSUME `r <=> s`)
+thm|MK_DISJ (ASSUME `p <=> q`) (ASSUME `r <=> s`)
+thm|MK_FORALL `x:B` (REFL `P (x:B) : bool`)
+thm|MK_EXISTS `x:B` (REFL `P (x:B) : bool`)
+thm|MP_CONV ASSUME_C (ASSUME `p ==> q`)
+thm|MP_CONV ASSUME_C (ASSUME `(p <=> T) ==> q`)
+conv|BETAS_CONV|(\x y z. f x y z : A) (a:A) (b:B) (c:C)
+conv|BETAS_CONV|p:bool
+inst|P (x:A) : bool|a = b
+inst|P (x:A) (y:B) : bool|Q (y:B) (x:A) (x:A) : bool
+inst|!x:A. P x|!y:A. ?z:A. y = z
+inst|!x:A. P x|!y:B. ?z:A. Q y z
+inst|!x:A. P x x|!y:A. Q (y:A) z
+inst|!x:A. P /\ Q x|!y:A. (z = z) /\ Q (y:A) z
+inst|!x:A. P /\ Q x|!y:A. (y = z) /\ Q (y:A) z
+inst|?x:A. P (f x)|?x:A. Q (g (x:A) : A) x
+inst|\x:A. f (x:A) (g x : A) : B|\y:B. h (y:B) (k y : B) (k y : B) : A
+inst|P (f (x:A)) (y:A) : bool|Q (h (z:A) : A) (y:A) : bool
+inst|x = (x:A)|p /\ q <=> p /\ q
+inst|x = (x:A)|p /\ q <=> p /\ r
+inst|(x:A) = y|(a:B) = f (b:C)
+inst|(!x:A. P x) ==> P y|(!z:B. z = c) ==> (d = c)
+inst|(!x:A. P x) ==> Q|(!z:B. R z z) ==> S
+inst|p /\ q|p \/ q
+inst|T|F
+inst|\x:A. x|\y:B. y
+inst|\x:A. y:A|\y:B. y
+inst|(f:A->B) x = g x|(\z:C. h z : D) c = k c
+inst|g (f (\y:A. (\y:A. y) y) : A) (f (\y:A. y) : A) : A|g (f (\y:A. y) : A) (f (\y:A. y) : A) : A
+inst|g (f (\y:A. (\y:A. y) y) : A) (f (x:A->A) : A) : A|g (f (\y:A. y) : A) (f (x:A->A) : A) : A
+inst|g (f (x:A->A) : A) (f (\y:A. (\y:A. y) y) : A)  : A|g (f (x:A->A) : A) (f (\y:A. y) : A) : A
+inst|(((f:A->A) ((g:A->A->A) ((h:(A->A)->A) (\y:A. (y:A))) ((z:A)))) = ((f:A->A) ((h:(A->A)->A) (\y:A. (\y:A. ((y:A))) ((y:A)))))):bool|(((f:A->A) ((g:A->A->A) ((h:(A->A)->A) (\y:A. (y:A))) ((z:A)))) = ((f:A->A) ((h:(A->A)->A) (\y:A. y)))):bool
+instl|x:A|(x:A) = y|x:A = z
+instl|x:A|(x:A) = y|z:A = x
+instl|P:A->bool|P (x:A) : bool|P (f (x:A) : A) : bool
+instl|P:A->bool|P (x:A) : bool|Q (f (x:A) : A) : bool
+unify|x:A; y:A|f (x:A) (g y : A) : B|f (g z : A) (x:A) : B
+unify|x:A; y:A|f (x:A) (y : A) : B|f (y : A) (g x:A) : B
+unify|x:A; y:A|f (x:A) (y : A) : B|f (y : A) (x:A) : B
+unify|x:A; y:A|\z:A. h (x:A) z : B|\w:A. h (y:A) w : B
+tyunify|f (x:A) (g y : A) : B|f (g (z:C) : C) (x:C) : B
+tyunify|x:A|y /\ z
+tyunify|(x:A) = y|(z:B) = z
+conv|PART_MATCH lhs (ASSUME `!x y:A. f x y = (f y x : A)`)|f (a:A) (g (b:B) : A) : A
+conv|PART_MATCH lhs (ASSUME `!x y:A. f x y = (f y x : A)`)|h (a:A) (b:A) : A
+conv|PART_MATCH lhs (GEN `x:A` (GEN `y:A` (SYM (ALPHA `f (x:A) (y:A) = z:B` `f (x:A) (y:A) = z:B`))))|g (a:C) (b:C) = c:C
+conv|PART_MATCH lhs (GEN `P:A->bool` (REFL `!x:A. P x`))|!y:B. Q y /\ y = z
+conv|PART_MATCH lhs (GEN `P:A->bool` (REFL `!x:A. P x`))|!y:B. !x:B. Q x y
+conv|PART_MATCH lhs (GEN `P:A->bool` (REFL `(!x:A. P x) /\ (?x. P x)`))|(!x:B. Q x a) /\ (?y. Q y (a:B))
+conv|PART_MATCH lhs (GEN `P:A->bool` (REFL `(!x:A. P x) /\ (?x. P x)`))|(!x:B. Q x a) /\ (?y. Q a (y:B))
+conv|PART_MATCH rand (ASSUME `!x:A. P x ==> Q (z:B)`)|Q (z:B) : bool
+conv|PART_MATCH rand (ASSUME `!x:A. P x ==> Q (z:B)`)|Q (y:B) : bool
+conv|GEN_PART_MATCH rand (GEN `x:A` (GEN `y:B` (DISCH `P (x:A) (y:B) : bool` (REFL `y:B`))))|x:C
+conv|GEN_PART_MATCH lhand (GEN `x:A` (GEN `y:B` (DISCH `R (x:A) : bool` (REFL `f (y:B) (x:A) : B`))))|R (y:A) : bool
+conv|PART_MATCH lhand (GEN `x:A` (GEN `y:B` (DISCH `R (x:A) : bool` (REFL `f (y:B) (x:A) : B`))))|R (y:A) : bool
+thm|MATCH_MP (ASSUME `!x:A. P x ==> Q x`) (ASSUME `P (f (y:B) : A) : bool`)
+thm|MATCH_MP (ASSUME `!x y:A. P x ==> Q x y`) (ASSUME `P (y:A) : bool`)
+thm|MATCH_MP (ASSUME `!x y:A. P x ==> Q x y`) (ASSUME `R (y:A) : bool`)
+thm|MATCH_MP (ASSUME `!x:A. P x`) (ASSUME `R (y:A) : bool`)
+thm|MATCH_MP (GEN_ALL (DISCH `(!x:A. P x)` (SPEC_ALL (ASSUME `!x:A. P x`)))) (ASSUME `!z:B. ?y. z = f y`)
+conv|HIGHER_REWRITE_CONV [GEN `P:A->bool` (REFL `P (f (x:A) : A) : bool`)] true|R (g (f a : A)) (f b) : bool
+conv|HIGHER_REWRITE_CONV [GEN `P:A->bool` (REFL `P (f (x:A) : A) : bool`)] false|R (g (f a : A)) (f b) : bool
+conv|HIGHER_REWRITE_CONV [GEN_ALL (REFL `P (f (x:A) : A) : bool`)] true|R (g (f (a:A) : A) : A) (f b : A) : bool
+conv|HIGHER_REWRITE_CONV [GEN_ALL (REFL `P (f (x:A) : A) : bool`)] false|R (g (f (a:A) : A) : A) (f b : A) : bool
+conv|HIGHER_REWRITE_CONV [ASSUME `!P x:A. P (f x : A) <=> P x /\ q`] true|R (g (f (a:A) : A) : A) (f b : A) : bool
+conv|HIGHER_REWRITE_CONV [ASSUME `!P x:A. P (f x : A) <=> P x /\ q`] false|R (g (f (a:A) : A) : A) (f b : A) : bool
+conv|HIGHER_REWRITE_CONV [ASSUME `!P x:A. P (f x : A) <=> P x /\ q`] true|!b. R (f (a:A) : A) (f b : A) : bool
+conv|HIGHER_REWRITE_CONV [ASSUME `!P. P (f (x:A) : A) <=> P x /\ q`] true|R (g (f a : A)) (f (f b)) : bool
+conv|HIGHER_REWRITE_CONV [ASSUME `!P. P (f (x:A) : A) <=> P x /\ q`] false|R (g (f a : A)) (f (f b)) : bool
+conv|HIGHER_REWRITE_CONV [GEN `P:bool->bool` (GEN `x:A` (REFL `P (x:A = x) : bool`)); GEN `P:bool->bool` (GEN `x:bool` (REFL `P (~x) : bool`))] true|q /\ ~r /\ (a:B = a)
+conv|HIGHER_REWRITE_CONV [GEN `P:bool->bool` (GEN `x:A` (REFL `P (x:A = x) : bool`)); GEN `P:bool->bool` (GEN `x:bool` (REFL `P (~x) : bool`))] false|q /\ ~(r /\ (a:B = a))
+conv|HIGHER_REWRITE_CONV [GEN `P:bool->bool` (GEN `x:A` (REFL `P (x:A = x) : bool`))] false|!x. x /\ y
+thm|new_definition `FOO1 x y <=> x /\ (y:A = y)`
+thm|new_definition `!y x. FOO2 x (y:A) z <=> (x:bool = z)`
+thm|new_definition `FOO3 (~x) <=> x`
+thm|new_definition `p /\ q`
+thm|new_definition `FOO4 = (x:A)`
+thm|new_definition `FOO5 <=> !x:A. x = x`
+thm|new_definition `FOO1 = T`
+# --- tactics.ml
+prove|p ==> p|DISCH_TAC THEN ACCEPT_TAC (ASSUME `p:bool`)
+prove|p ==> q ==> p /\ q|REPEAT DISCH_TAC THEN CONJ_TAC THEN FIRST_ASSUM ACCEPT_TAC
+prove|p ==> q ==> p /\ q|REPEAT DISCH_TAC THEN CONJ_TAC
+prove|p ==> q ==> p /\ q|REPEAT STRIP_TAC THENL [FIRST_ASSUM ACCEPT_TAC]
+prove|p ==> q ==> p /\ q|REPEAT STRIP_TAC THENL [FIRST_ASSUM ACCEPT_TAC; FIRST_ASSUM ACCEPT_TAC]
+prove|p ==> q|STRIP_TAC THEN ACCEPT_TAC (ASSUME `q:bool`)
+prove|p /\ q <=> q /\ p|EQ_TAC THEN STRIP_TAC THEN CONJ_TAC THEN FIRST_ASSUM ACCEPT_TAC
+prove|p \/ q <=> q \/ p|EQ_TAC THEN DISCH_THEN DISJ_CASES_TAC THENL [DISJ2_TAC; DISJ1_TAC; DISJ2_TAC; DISJ1_TAC] THEN FIRST_ASSUM ACCEPT_TAC
+prove|p /\ (q \/ r) ==> p /\ q \/ p /\ r|STRIP_TAC THENL [DISJ1_TAC; DISJ2_TAC] THEN CONJ_TAC THEN FIRST_ASSUM MATCH_ACCEPT_TAC
+prove|(!x:A. P x ==> Q x) ==> (?x. P x) ==> (?x. Q x)|DISCH_TAC THEN DISCH_THEN(X_CHOOSE_TAC `a:A`) THEN EXISTS_TAC `a:A` THEN FIRST_X_ASSUM MATCH_MP_TAC THEN FIRST_ASSUM ACCEPT_TAC
+prove|(!x:A. P x ==> Q x) ==> (?x. P x) ==> (?x. Q x)|DISCH_TAC THEN DISCH_THEN(X_CHOOSE_TAC `a:A`) THEN EXISTS_TAC `a:B`
+prove|(?x:A. !y:B. P x y) ==> !y. ?x. P x y|REPEAT STRIP_TAC THEN EXISTS_TAC `x:A` THEN FIRST_ASSUM MATCH_ACCEPT_TAC
+prove|(?x:A. P x) /\ (?x. Q x) ==> ?x y. P x /\ Q (y:A)|STRIP_TAC THEN MAP_EVERY EXISTS_TAC [`x:A`; `x':A`] THEN CONJ_TAC THEN FIRST_ASSUM ACCEPT_TAC
+prove|!x y:A. x = y ==> y = x|REPEAT GEN_TAC THEN DISCH_THEN(ACCEPT_TAC o SYM)
+prove|!x y z:A. x = y /\ y = z ==> x = z|REPEAT GEN_TAC THEN DISCH_THEN(CONJUNCTS_THEN SUBST1_TAC) THEN REFL_TAC
+prove|!x y z:A. x = y /\ y = z ==> x = z|REPEAT STRIP_TAC THEN MP_TAC(ASSUME `x:A = y`) THEN FIRST_X_ASSUM(SUBST1_TAC o SYM) THEN FIRST_X_ASSUM(SUBST1_TAC o SYM) THEN DISCH_TAC THEN REFL_TAC
+prove|!f:A->B. !x y. x = y ==> f x = f y|REPEAT STRIP_TAC THEN AP_TERM_TAC THEN FIRST_ASSUM ACCEPT_TAC
+prove|(f:A->B) = g ==> f x = g x|DISCH_TAC THEN AP_THM_TAC THEN FIRST_ASSUM ACCEPT_TAC
+prove|(p <=> q) ==> (r <=> s) ==> (p /\ r <=> q /\ s)|DISCH_TAC THEN DISCH_TAC THEN BINOP_TAC THEN FIRST_ASSUM ACCEPT_TAC
+prove|(!x:A. f x = g x:B) ==> (\x. f x) = (\y. g y)|DISCH_TAC THEN ABS_TAC THEN FIRST_ASSUM MATCH_ACCEPT_TAC
+prove|~p ==> p ==> q|DISCH_THEN(fun th -> DISCH_THEN(CONTR_TAC o MATCH_MP (NOT_ELIM th)))
+prove|(p ==> F) ==> ~p|DISCH_TAC THEN DISCH_TAC THEN FIRST_X_ASSUM(fun th -> MP_TAC(MP th (ASSUME `p:bool`))) THEN FIRST_ASSUM(fun th -> DISCH_THEN ACCEPT_TAC)
+prove|p ==> p|TRY (FAIL_TAC "x") THEN CONV_TAC (fun tm -> DISCH `p:bool` (ASSUME `p:bool`))
+prove|(\x. x) p ==> p|BETA_TAC THEN DISCH_THEN ACCEPT_TAC
+prove|(p /\ q ==> r) ==> p ==> q ==> r|REPEAT DISCH_TAC THEN UNDISCH_TAC `p /\ q ==> r` THEN ANTS_TAC THENL [CONJ_TAC THEN FIRST_ASSUM ACCEPT_TAC; DISCH_THEN ACCEPT_TAC]
+prove|(x:A) = y ==> P x ==> P y|DISCH_THEN SUBST_ALL_TAC THEN DISCH_THEN ACCEPT_TAC
+prove|!x y:A. x = y ==> P x ==> P y|REPEAT GEN_TAC THEN DISCH_THEN(SUBST_VAR_TAC) THEN DISCH_THEN ACCEPT_TAC
+prove|!x:A. (?y. x = f (y:B)) ==> (!z. P (f z)) ==> P x|GEN_TAC THEN DISCH_THEN(STRUCT_CASES_TAC) THEN DISCH_THEN MATCH_ACCEPT_TAC
+prove|p \/ q ==> (p ==> r) ==> (q ==> r) ==> r|DISCH_THEN(fun th -> REPEAT DISCH_TAC THEN DISJ_CASES_THEN MP_TAC th) THEN FIRST_ASSUM ACCEPT_TAC
+prove|p /\ q /\ r ==> r|DISCH_THEN(REPEAT_TCL CONJUNCTS_THEN ASSUME_TAC) THEN FIRST_ASSUM ACCEPT_TAC
+prove|p /\ q /\ r ==> r /\ p|DISCH_THEN(CONJUNCTS_THEN2 (LABEL_TAC "a") (CONJUNCTS_THEN2 (LABEL_TAC "b") (LABEL_TAC "c"))) THEN CONJ_TAC THENL [USE_THEN "c" ACCEPT_TAC; REMOVE_THEN "a" ACCEPT_TAC]
+prove|p ==> p|DISCH_TAC THEN USE_THEN "foo" ACCEPT_TAC
+prove|p ==> p|DISCH_THEN(LABEL_TAC "h1") THEN HYP (fun l -> ACCEPT_TAC (hd l)) "h1" []
+prove|(!x y z:A. R x y /\ R y z ==> R x z) ==> R a b ==> R b c ==> R a c|DISCH_THEN(fun th -> REPEAT DISCH_TAC THEN TRANS_TAC th `b:A`) THEN CONJ_TAC THEN FIRST_ASSUM ACCEPT_TAC
+prove|p ==> q ==> r ==> q|EVERY [DISCH_TAC; DISCH_TAC; DISCH_TAC] THEN FIRST [ACCEPT_TAC (ASSUME `r:bool`); ACCEPT_TAC (ASSUME `q:bool`)]
+prove|p ==> q ==> r ==> q|REPLICATE_TAC 3 DISCH_TAC THEN MAP_FIRST (fun t -> ACCEPT_TAC (ASSUME t)) [`r:bool`; `q:bool`]
+prove|p ==> q ==> r ==> q|REPLICATE_TAC 3 DISCH_TAC THEN FIND_ASSUM ACCEPT_TAC `q:bool`
+prove|T|CHANGED_TAC ALL_TAC
+prove|T|CHANGED_TAC (ACCEPT_TAC TRUTH)
+prove|T|NO_TAC ORELSE ACCEPT_TAC TRUTH
+prove|T|TRY (ACCEPT_TAC (SPEC `x:A` TRUTH)) THEN ACCEPT_TAC TRUTH
+prove|x:A|ALL_TAC
+prove|?x:A. x = a|META_EXISTS_TAC THEN REFL_TAC
+prove|?x:A. x = a|EXISTS_TAC `a:A` THEN REFL_TAC
+prove|?x:A. x = a|X_META_EXISTS_TAC `z:A` THEN UNIFY_ACCEPT_TAC [`z:A`] (REFL `a:A`)
+prove|?x y:A. x = y /\ y = a|X_META_EXISTS_TAC `u:A` THEN X_META_EXISTS_TAC `v:A` THEN CONJ_TAC THENL [UNIFY_ACCEPT_TAC [`u:A`; `v:A`] (REFL `v:A`); UNIFY_ACCEPT_TAC [`v:A`] (REFL `a:A`)]
+prove|?x y:A. x = y /\ y = a|X_META_EXISTS_TAC `u:A` THEN X_META_EXISTS_TAC `v:A` THEN CONJ_TAC THEN UNIFY_ACCEPT_TAC [`u:A`; `v:A`] (REFL `a:A`)
+prove|(!x:A. P x) ==> ?y. P y|DISCH_THEN(META_SPEC_TAC `z:A`) THEN X_META_EXISTS_TAC `w:A` THEN FIRST_ASSUM(UNIFY_ACCEPT_TAC [`z:A`; `w:A`])
+prove|(p <=> p) /\ T|CONJ_TAC THENL [REFL_TAC; ACCEPT_TAC TRUTH]
+prove|p ==> p /\ p|DISCH_TAC THEN SUBGOAL_THEN `p /\ p` ACCEPT_TAC THEN CONJ_TAC THEN FIRST_ASSUM ACCEPT_TAC
+prove|p ==> p /\ p|DISCH_TAC THEN SUBGOAL_TAC "s" `p /\ p` [CONJ_TAC THEN FIRST_ASSUM ACCEPT_TAC] THEN FIRST_ASSUM ACCEPT_TAC
+prove|p ==> p|FREEZE_THEN (fun th -> DISCH_THEN ACCEPT_TAC) TRUTH
+prove|p /\ q ==> q|DISCH_THEN(ACCEPT_TAC o CONJUNCT2) THEN NO_TAC
+prove|p /\ q ==> q|DISCH_THEN(ACCEPT_TAC o CONJUNCT1)
+prove|(p ==> q) /\ p ==> q|STRIP_TAC THEN FIRST_X_ASSUM(fun th -> ANTE_RES_THEN ACCEPT_TAC th)
+prove|(p ==> q) ==> p ==> q|REPEAT DISCH_TAC THEN IMP_RES_THEN ACCEPT_TAC (ASSUME `p ==> q`)
+prove|(p ==> q) ==> p ==> q|REPEAT DISCH_TAC THEN IMP_RES_THEN ACCEPT_TAC (ASSUME `r ==> q`)
+prove|(?!x:A. P x) ==> ?x. P x|DISCH_THEN(ACCEPT_TAC o EXISTENCE)
+prove|!x:A. ?y. x = y|X_GEN_TAC `z:A` THEN EXISTS_TAC `z:A` THEN REFL_TAC
+prove|!x:A. ?y. x = y|X_GEN_TAC `z:B`
+prove|!x:A. x = y|X_GEN_TAC `y:A`
+prove|!x:A. x = y|X_GEN_TAC `f y:A`
+prove|x:A = x|SPEC_TAC(`x:A`,`y:A`) THEN GEN_TAC THEN REFL_TAC
+prove|p ==> p|ACCEPT_TAC (DISCH `p:bool` (ASSUME `p:bool`))
+prove|!x:A. P x ==> P x|ACCEPT_TAC (GEN `y:A` (DISCH `P (y:A) : bool` (ASSUME `P (y:A) : bool`)))
+prove|p /\ q ==> p|REPEAT_GTCL CONJUNCTS_THEN (fun th -> DISCH_THEN(ACCEPT_TAC o CONJUNCT1)) TRUTH
+prove|p /\ q ==> p|DISCH_THEN(EVERY_TCL [CONJUNCTS_THEN; ALL_THEN] ASSUME_TAC) THEN FIRST_ASSUM ACCEPT_TAC
+prove|p /\ q ==> p|DISCH_THEN(FIRST_TCL [NO_THEN; CONJUNCTS_THEN] ASSUME_TAC) THEN FIRST_ASSUM ACCEPT_TAC
+prove|p /\ q ==> p|DISCH_THEN((CHOOSE_THEN ORELSE_TCL CONJUNCTS_THEN THEN_TCL ALL_THEN) MP_TAC) THEN REPEAT DISCH_TAC THEN FIRST_ASSUM ACCEPT_TAC
+prove|p /\ q ==> p|DISCH_THEN(REPEAT_TCL CONJUNCTS_THEN (fun th -> FAIL_TAC "inner"))
+prove|p ==> q ==> p|REPEAT DISCH_TAC THEN ASSUM_LIST(fun l -> ACCEPT_TAC (el 1 l))
+prove|p ==> q ==> p|REPEAT DISCH_TAC THEN POP_ASSUM_LIST(MAP_EVERY ASSUME_TAC) THEN ASSUM_LIST(fun l -> ACCEPT_TAC (el 0 l))
+prove|p ==> q ==> p|REPEAT DISCH_TAC THEN EVERY_ASSUM MP_TAC THEN DISCH_THEN(fun th -> DISCH_THEN ACCEPT_TAC)
+prove|p ==> q ==> p|REPEAT DISCH_TAC THEN ASM (fun l -> ACCEPT_TAC (last l)) [ASSUME `q:bool`]
+prove|(x:A = y) ==> (y = x)|DISCH_TAC THEN RULE_ASSUM_TAC GSYM THEN FIRST_ASSUM ACCEPT_TAC
+prove|p:bool|POP_ASSUM MP_TAC
+prove|p:bool|CONJ_TAC
+prove|p:bool|EQ_TAC
+prove|p:bool|STRIP_TAC
+prove|p:bool|GEN_TAC
+prove|p:bool|EXISTS_TAC `p:bool`
+prove|p:bool|DISCH_TAC
+prove|p:bool|DISJ1_TAC
+prove|p:bool|REFL_TAC
+prove|p:bool|ABS_TAC
+prove|p:bool|AP_TERM_TAC
+prove|p:bool|BINOP_TAC
+prove|p:bool|UNDISCH_TAC `q:bool`
+prove|p:bool|SUBST1_TAC (ASSUME `q:bool`)
+prove|p:bool|MATCH_MP_TAC (ASSUME `q ==> r`)
+prove|p:bool|MATCH_MP_TAC (ASSUME `q /\ r`)
+prove|p:bool|MATCH_ACCEPT_TAC TRUTH
+prove|p:bool|CHOOSE_TAC TRUTH
+prove|p:bool|X_CHOOSE_TAC `x:A` TRUTH
+prove|p:bool|DISJ_CASES_TAC TRUTH
+prove|p:bool|CONTR_TAC TRUTH
+prove|p:bool|CONJUNCTS_THEN MP_TAC TRUTH
+prove|p:bool|ACCEPT_TAC TRUTH
+prove|p:bool|CONV_TAC BETA_CONV
+prove|p:bool|MP_TAC (ASSUME `q ==> p`) THEN MATCH_MP_TAC (ASSUME `(q ==> p) ==> (q ==> p) ==> p`)
+# ---- goalstacks
+goal|p /\ q ==> q /\ p|e STRIP_TAC
+goal|p /\ q ==> q /\ p|e STRIP_TAC|e CONJ_TAC
+goal|p /\ q ==> q /\ p|e STRIP_TAC|e CONJ_TAC|r 1
+goal|p /\ q ==> q /\ p|e STRIP_TAC|e CONJ_TAC|e (FIRST_ASSUM ACCEPT_TAC)
+goal|p /\ q ==> q /\ p|e STRIP_TAC|e CONJ_TAC|b()
+goal|p /\ q ==> q /\ p|e STRIP_TAC|e CONJ_TAC|e (FIRST_ASSUM ACCEPT_TAC)|e (FIRST_ASSUM ACCEPT_TAC)
+goal|p /\ q ==> q /\ p|e STRIP_TAC|er CONJ_TAC|er (FIRST_ASSUM ACCEPT_TAC)
+goal|p /\ q /\ r ==> q /\ p /\ r|e STRIP_TAC|e (REPEAT CONJ_TAC)|er ALL_TAC|er (ACCEPT_TAC (ASSUME `r:bool`))
+goal|p:bool|b()
+goal|p ==> q|e (ACCEPT_TAC (ASSUME `p ==> q`))
+goal|p ==> q|e (ACCEPT_TAC (ASSUME `r:bool`))
+goal|(p \/ q) /\ (?x:A. !y. P x y) ==> (!x y:A. P x y ==> r) ==> ~r ==> F|e (REPEAT STRIP_TAC)
+goal|(!x:A. P x) ==> (?x. Q x) ==> !x x':A. R x x'|e (DISCH_THEN(LABEL_TAC "hyp1"))|e (REPEAT GEN_TAC)|e (DISCH_THEN(X_CHOOSE_THEN `z:A` ASSUME_TAC))
+goal|(!x:A. P x) ==> (?x. Q x) ==> !x x':A. R x x'|e (DISCH_THEN(LABEL_TAC "hyp1"))|e STRIP_TAC|e NAME_ASSUMS_TAC|e (REPEAT GEN_TAC)
+goal|!x:A. P x x'|e (SPEC_TAC(`x':A`,`x':A`))|e (REPEAT GEN_TAC)
+goal|!x:A. Q x ==> !x. P x x'|e (REPEAT STRIP_TAC)
+goal|!T:A. P T|e GEN_TAC
+goal|?x:A. P x|e META_EXISTS_TAC
+goal|?x y:A. P x y /\ Q x|e (REPEAT META_EXISTS_TAC)|e CONJ_TAC|r 1|e (UNIFY_ACCEPT_TAC [`x:A`] (ASSUME `Q (f a : A) : bool`))
+goal|(\x y. f x y : A) = (\a b. g a b)|e ABS_TAC|e ABS_TAC|e MK_COMB_TAC
+goal|P (a:A)|e (MATCH_MP_TAC (ASSUME `!x:A. (?y:B. Q x y) /\ R x ==> P x`))
+goal|P (a:A)|e (MATCH_MP_TAC (ASSUME `!x:A y:B. Q x y ==> P x`))
+goal|P (a:A)|e (SUBGOAL_THEN `!x:A. P x` MATCH_ACCEPT_TAC)
+goal|p ==> (q ==> r) /\ s|e (REPEAT STRIP_TAC THENL [ALL_TAC; MP_TAC TRUTH])
+goal|((p ==> q) ==> r) ==> s|e (DISCH_THEN(fun th -> MP_TAC th THEN ANTS_TAC))
+goal|(aaaaaaaaaaaaaaaaaaa /\ bbbbbbbbbbbbbbbbbbbbbbbbb \/ cccccccccccccccccccccccc /\ ddddddddddddddddddd) ==> (!xxxxxxxxx:A. PPPPPPPPPPPPPPPPPPP xxxxxxxxx /\ QQQQQQQQQQQQQQQQQQQQQQQQQQQQQQ xxxxxxxxx) ==> aaaaaaaaaaaaaaaaaaa /\ bbbbbbbbbbbbbbbbbbbbbbbbb /\ cccccccccccccccccccccccc /\ ddddddddddddddddddd|e DISCH_TAC|e DISCH_TAC
+goal|p:bool|e (REPEAT_TCL DISJ_CASES_THEN ASSUME_TAC (ASSUME `p \/ q \/ r`))
+goal|p:bool|e (REPEAT_TCL DISJ_CASES_THEN ASSUME_TAC (ASSUME `p \/ q \/ r`))|r (-1)
+goal|p:bool|e (STRIP_ASSUME_TAC (ASSUME `p' /\ (?x:A. q x \/ r x)`))
+goal|p:bool|e (STRIP_ASSUME_TAC (ASSUME `F`))
+goal|(x:A = y) ==> P x ==> Q (x,y)|e DISCH_TAC
+goal|(x:A = y) ==> P x ==> Q x y|e DISCH_TAC|e (POP_ASSUM SUBST1_TAC)|e (POP_ASSUM MP_TAC)

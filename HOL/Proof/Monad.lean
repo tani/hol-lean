@@ -249,6 +249,13 @@ def remove (p : α → Bool) : List α → HolM (α × List α)
     if p a then return (a, l) else
     let (y, n) ← remove p l
     return (y, a :: n)
+/-- `sort cmp l`, for a reflexive (`≤`) or an irreflexive (`<`) comparison: the first
+element stands before those it is related to. -/
+partial def sort (cmp : α → α → Bool) : List α → List α
+  | [] => []
+  | piv :: rest =>
+    let (r, l) := rest.partition (cmp piv)
+    sort cmp l ++ piv :: sort cmp r
 
 variable [BEq α]
 
@@ -308,5 +315,11 @@ def save_thm (name : String) (th : Thm) : HolM Unit :=
 def define_thm (name : String) (th : HolM Thm) : HolM Unit := do
   let th ← tryCatch th fun e => failwith s!"{name}: {e}"
   save_thm name th
+
+/-- `let name1,name2 = ...;;` at toplevel. -/
+def define_thm2 (name1 name2 : String) (ths : HolM (Thm × Thm)) : HolM Unit := do
+  let (th1, th2) ← tryCatch ths fun e => failwith s!"{name1}: {e}"
+  save_thm name1 th1
+  save_thm name2 th2
 
 end HOL

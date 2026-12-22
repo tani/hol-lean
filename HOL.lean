@@ -37,5 +37,11 @@ import HOL.Syntax.Preterm
 import HOL.Syntax.Parser
 import HOL.Syntax.Quote
 import HOL.Proof.Fusion
+import HOL.Proof.Script
+import HOL.Proof.Equal
+import HOL.Proof.Bool
+import HOL.Proof.Drule
+import HOL.Proof.Tactics
 import HOL.Tests.Syntax
+import HOL.Tests.Tactics
 import HOL.Audit

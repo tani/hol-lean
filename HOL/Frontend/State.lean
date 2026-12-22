@@ -1,4 +1,5 @@
 import HOL.Proof.Fusion
+import HOL.Frontend.Same
 import Lean.Elab.Command
 /-
 The state of HOL Light as a part of Lean's environment.
@@ -105,15 +106,19 @@ def getHol : m HolState := do
     | .ok st => return st
     | .error e => throwError e
 
-/-- Replace the state. -/
-def setHol (st : HolState) : m Unit :=
+/-- Continue with the state `st`, which came from the present one.  If it only adds
+theorems, the module can later be imported together with others that do so. -/
+def setHol (st : HolState) : m Unit := do
+  let same := (← getHol).sameButTheorems st
   modifyEnv fun env => sessionExt.modifyState env fun s =>
-    { s with current := some { st with messages := [] }, changed := true }
+    { s with current := some { st with messages := [] }, changed := s.changed || !same }
 
-/-- Add theorems and leave everything else as it is. -/
+/-- Add theorems and leave everything else as it is.  A theorem whose name is in use stays:
+`checkFresh` makes sure that the new one is equal, and proofs refer to it by name. -/
 def addHolThms (l : List (String × Thm)) : m Unit := do
   let st ← getHol
-  let st := { st with theorems := l.foldl (fun m (n, th) => m.insert n th) st.theorems }
+  let st := { st with
+    theorems := l.foldl (fun m (n, th) => if m.contains n then m else m.insert n th) st.theorems }
   modifyEnv fun env => sessionExt.modifyState env fun s => { s with current := some st }
 end
 

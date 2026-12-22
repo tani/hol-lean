@@ -195,7 +195,7 @@ hol_eval SPEC `T` ADD_SYM
 error: the proof makes declarations -/
 #guard_msgs (positions := true) in
 hol_prove BAD : `F` by CHEAT_TAC
-/-- warning: the theory now has an axiom that is not one of HOL Light's three; the consistency proof does not cover it -/
+/-- warning: the axiom false is not one of HOL Light's three; the consistency proof does not cover the theory any more -/
 #guard_msgs in
 hol_let OOPS := new_axiom `F`
 /-- error: hol export: unknown axiom; register a proof with `hol_map_axiom`

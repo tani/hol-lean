@@ -120,7 +120,9 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   the message fails, have a proper message.
 * `parser.ml`: no `install_parser`. The exception `Noparse` is the failure "Noparse",
   and a `let` binding that is not an equation (`Match_failure` upstream) is a failure
-  with a message.
+  with a message. The combinators `atleast`, `elistof`, `finished`, `leftbin` and `rightbin`
+  and the function `parse_pretype` do not exist under these names, and the comment token
+  `comment_token` (`//`) is fixed.
 * `equal.ml`: no `CACHE_CONV`, which needs a mutable cache in a closure.
   `PRINT_TERM_CONV` writes to `HolState.messages`.
 * `drule.ml`: `mk_thm` adds an axiom, as upstream; `Decls.standard` is false afterwards.

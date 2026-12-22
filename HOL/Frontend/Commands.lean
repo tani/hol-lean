@@ -63,6 +63,24 @@ def checkFresh (ref : Syntax) (st : HolState) (name : String) (th : Thm) : CoreM
       let s := ((string_of_thm old).eval st).toOption.getD ""
       throwErrorAt ref "there is already another theorem {name} in HOL Light\n  {s}"
 
+/-- Reject code that uses a Lean axiom other than the usual three, or `sorry`: a value of
+type `Thm` made with it need not be a theorem. -/
+def checkAxioms (ref : Syntax) (e : Expr) : TermElabM Unit := do
+  for c in (← instantiateMVars e).getUsedConstants do
+    for ax in ← collectAxioms c do
+      unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
+        if ax == ``sorryAx then throwErrorAt ref "HOL Light cannot use code that depends on 'sorry'"
+        throwErrorAt ref "HOL Light cannot use code that depends on the Lean axiom '{ax}'"
+
+/-- The axioms among the newest `n` declarations that are not axioms of HOL Light. -/
+def newAxioms : Nat → Decls → List HOL.Term
+  | n + 1, d :: T =>
+    let l := newAxioms n T
+    match d with
+    | .newAxiom φ => if Std.okDecl T d then l else φ :: l
+    | _ => l
+  | _, _ => []
+
 /-- Prove a theorem and add it under the name. -/
 def proveCore (name text : String) (start stop : Nat) (tac : Tactic) : Lean.Elab.Tactic.TacticM Unit := do
   let ref := posRef start stop
@@ -88,13 +106,20 @@ def phraseCore (names : List String) (start stop : Nat) (x : HolM (List Thm)) :
   | .ok ths st =>
     logHolWarnings ref st
     for (n, th) in names.zip ths do checkFresh ref old n th
-    let st := { st with
-      theorems := (names.zip ths).foldl (fun m (n, th) => m.insert n th) st.theorems }
+    let thms := (names.zip ths).foldl (fun m (n, th) => m.insert n th) st.theorems
+    -- names stay with their theorems, and with the proofs of them that others refer to
+    let mut thms := thms
+    for (n, th) in old.theorems do
+      let some th' := thms[n]? | throwErrorAt ref "this removes the theorem {n} of HOL Light"
+      checkFresh ref old n th'
+      thms := thms.insert n th
+    let st := { st with theorems := thms }
     setHol st
     if st.theory.size != old.theory.size then
-      if old.theory.decls.standard && !st.theory.decls.standard then
-        logWarningAt ref m!"the theory now has an axiom that is not one of HOL Light's three; {
-          ""}the consistency proof does not cover it"
+      for ax in newAxioms (st.theory.size - old.theory.size) st.theory.decls do
+        let text := ((string_of_term ax).eval st).toOption.getD ""
+        logWarningAt ref m!"the axiom {text} is not one of HOL Light's three; {
+          ""}the consistency proof does not cover the theory any more"
       try Export.exportDecls st.theory fun n => st.theorems[n]?
       catch e => logWarningAt ref m!"no Lean counterparts for the new declarations: {e.toMessageData}"
 
@@ -182,6 +207,7 @@ private def runPhrase (f : Name) (names : Array Ident) (type : Expr) (ref : Synt
   let (start, stop) := range ref
   liftTermElabM do
     let e ← elabBlock b type
+    checkAxioms ref e
     evalActionCommand <| mkAppN (mkConst f)
       (names.map (toExpr <| nameOf ·) ++ #[toExpr start, toExpr stop, e])
 
@@ -211,6 +237,7 @@ elab_rules : command
         unless aconv old.concl tm do
           throwErrorAt n "there is already another theorem {nameOf n} in HOL Light"
       let tac ← elabBlock (← liftMacroM (expandTactic b)) (mkConst ``HOL.Tactic)
+      checkAxioms b tac
       evalActionCommand <| mkAppN (mkConst ``proveCore)
         #[toExpr (nameOf n), toExpr (quotationText q).1, toExpr start, toExpr stop, tac]
     defineName doc n

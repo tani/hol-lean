@@ -20,3 +20,9 @@ that takes upstream more than five seconds, or raises `Division_by_zero`, is giv
 
 `prelude.ml` and `Prelude.lean` add to those of `test/tactics`, `test/simp`, `test/smt` and `test/lists`;
 `gen.py` of `test/tactics` is used. With `KEEP=1` the temporary directory stays.
+
+Invented type variables have other numbers here than upstream. They are not compared, but can still
+cause differences with other seeds: a longer number can move a line break, and `REAL_ARITH` chooses
+the variable to eliminate by hash values, which depend on the names of the types too. With seed 3 and
+N = 1000 there is one case of each. The second one, with 60 explicit names in place of the invented type,
+gave the same refutations in both systems; there are three, depending on the name.

@@ -75,6 +75,9 @@ import HOL.Proof.Recspace
 import HOL.Proof.DefineTypeRaw
 import HOL.Proof.Ind_types
 import HOL.Proof.Lists
+import HOL.Proof.Realax
+import HOL.Proof.Calc_int
+import HOL.Proof.Realarith
 import HOL.Frontend.State
 import HOL.Frontend.Syntax
 import HOL.Frontend.Commands

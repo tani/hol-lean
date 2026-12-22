@@ -282,7 +282,8 @@ def butlast : List α → HolM (List α)
   | [] => failwith "butlast"
   | l => pure l.dropLast
 /-- `el n l`, counting from 0 -/
-def el (n : Nat) (l : List α) : HolM α := getOrFail "el" l[n]?
+def el (n : Nat) (l : List α) : HolM α :=
+  getOrFail (if n = l.length then "hd" else "tl") l[n]?
 
 /-- `itlist f [x1; ...; xn] b = f x1 (... (f xn b))`; see also `List.foldrM` -/
 def itlist (f : α → β → β) (l : List α) (b : β) : β := l.foldr f b

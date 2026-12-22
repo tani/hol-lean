@@ -40,6 +40,9 @@
 | `grobner.ml` | `HOL/Proof/Grobner.lean` | complete, the same search |
 | `ind_types.ml` | `HOL/Proof/Recspace.lean` (the theorems up to `FNIL`), `HOL/Proof/DefineTypeRaw.lean` (the first `define_type_raw`, the parser), `HOL/Proof/Ind_types.lean` (from the type `sum`) | complete, see below |
 | `lists.ml` | `HOL/Proof/Lists.lean`; the syntax of lists and strings is in the parser and the printer | complete, see below |
+| `realax.ml` | `HOL/Proof/Realax.lean` | complete, see below |
+| `calc_int.ml` | `HOL/Proof/Calc_int.lean` | complete, see below |
+| `realarith.ml` | `HOL/Proof/Realarith.lean` | complete, the same refutations, see below |
 
 ## Conventions
 
@@ -51,14 +54,16 @@
   one, with `?` at the end of the name if it returns an `Option` (`type_match?`).
 * ML toplevel theorems: `save_thm "NAME" th`, `thm "NAME"`. Theory files use the commands
   of `HOL/Proof/Script.lean`: `hol_thm NAME := e` for `let NAME = e;;`, `hol_step e` for a
-  phrase without a value, and `hol_load f` to define the function `f : HolM Unit` that
+  phrase without a value, `hol_thms [A, B] := e` for `let [A; B] = e;;` with `e : HolM (List Thm)`, and `hol_load f` to define the function `f : HolM Unit` that
   runs the steps before it. `loadBool` runs everything up to `tactics.ml`,
   `loadTrivia` everything up to `trivia.ml`, `loadArith` everything up to `arith.ml` (it calls
   `loadCanon`, `loadMeson`, `loadMetis`, `loadThecops`, `loadQuot`, `loadImpconv`, `loadSat`, `loadSmt`, `loadPair`,
   `loadCompute`, `loadNums` and `loadArithMl`), `loadGrobner` everything up to `grobner.ml` (`loadArith`, `loadWf`,
   `loadCalcNum`, `loadNormalizer` and `loadGrobnerMl`), and `loadIndTypes` everything up to
   `ind_types.ml` (`loadGrobner`, `loadRecspace`, `loadDefineTypeRaw` and `loadIndTypesMl`), `loadLists`
-  everything up to `lists.ml` (`loadIndTypes` and `loadListsMl`). The single steps with their names are in
+  everything up to `lists.ml` (`loadIndTypes` and `loadListsMl`), `loadRealax` everything up to `realax.ml`
+  (`loadLists` and `loadRealaxMl`), and `loadRealarith` everything up to `realarith.ml` (`loadRealax`,
+  `loadCalcInt` and `loadRealarithMl`). The single steps with their names are in
   the list `f.steps`.
 * Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the
   state as `"RULE.pth"`.
@@ -98,6 +103,9 @@
   `drule.ml` is `Drule.new_definition`; files before `pair.ml` say `open Drule (new_definition)`.
 * `new_type_definition` and `new_basic_type_definition` store the theorem they get, as
   `"new_basic_type_definition:TYNAME"`, for the export.
+* Quotations in Lean functions are parsed when the function runs, with the interface of that
+  moment. From `realax.ml` on `+`, `<=` etc. are overloaded. So a quotation in a function (not in
+  `hol_thm` or `hol_step`) needs types: `` hol!`(x:real) <= y` ``, `` hol!`(+):num->num->num` ``.
 * Interactive proofs: `g`, `e`, `b`, `p`, `r` etc. in the namespace `HOL.Interactive` are
   functions in `GoalM`, `HolM` with a goalstack as state.
 
@@ -131,8 +139,13 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   that they are in HOL, `HOL.Types.list A` etc., with constructors `HOL.Const.CONS` etc. They are
   not identified with `Sum`, `Option` and `List` of Lean.
 
+* The types `nadd`, `hreal` and `real` are exported as the types that they are in HOL,
+  `HOL.Types.real` etc.; Lean's core library has no real numbers.
+
 ## Omissions and differences
 
+* `HOL/Library/Core.lean` runs `prioritize_num` at the end, as upstream does later, in `int.ml`; without it
+  `x + y` would be about reals, as it is upstream just after `realarith.ml`.
 * `lib.ml`: only the list functions, `assoc` etc., `splitlist` etc. and
   `num_of_string`. Missing: finite partial functions (use `Std.TreeMap`), sorting and
   other functions provided by Lean (except `sort`), timing, files, `qmap`, `allpairs`, `gcd`.
@@ -290,6 +303,23 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   `LIST_INDUCT_TAC` is the theorem `LIST_INDUCT_TAC.list_INDUCT`. `monotonicity_theorems` is extended with
   `add_monotonicity_theorem`. A quirk of upstream is kept: for terms `ASCII ...` with arguments that
   are not `T` or `F`, `CHAR_EQ_CONV` can return a theorem about other terms.
+* `realax.ml`: `hreal_tybij` and `real_tybij`, pairs upstream, are `hreal_tybij_1`, `hreal_tybij_2` etc.
+* `calc_int.ml`: numbers are of the type `Rat`. The functions that recognize numbers without failure are
+  `dest_realintconst?` and `rat_of_term?`. `real_int_red_conv_list` has names of conversions (see
+  `BasicConvs`), and `real_int_compute_add_convs` returns the new `Compset`. Constants for syntax
+  (`real`, `add_tm` etc.) are in the namespace `HOL.RealSyntax`.
+* `realarith.ml`: upstream binds `GEN_REAL_ARITH` and `REAL_ARITH` twice here and once more in
+  `calc_rat.ml`. The first versions are `RealArith.GEN_REAL_ARITH.basic` and `RealArith.REAL_ARITH.basic`,
+  those at the end of the file `RealArith.GEN_REAL_ARITH` and `RealArith.REAL_ARITH`; the names without
+  a namespace are left for `calc_rat.ml`. The tuple of parameters is a structure, `RealArith.Parms`. The
+  constructors `Axiom_eq` etc. are in the namespace `Positivstellensatz`, and those of rational
+  numbers have a `Rat`.
+  * The nets for the relations are written as functions on terms. `CACHE_CONV` is replaced by a table
+    in the state of the monad of `overall`, for one call and not for the whole session.
+  * Linear forms are `Std.TreeMap`s. Upstream's are Patricia trees over `Hashtbl.hash`, and the
+    variable eliminated from an equation is the first in such a tree. The hash function of OCaml
+    4.14 is reimplemented (`RealArith.Hash`), so the steps are the same. If two variables of one equation
+    have the same hash value, the smaller is taken, as upstream.
 * Theorems local to a phrase (`let COND_CONG = ... in extend_basic_congs`) are stored
   as `"basic_congs.COND_CONG"` etc.
 
@@ -327,6 +357,10 @@ and constants that exist afterwards; also rewriting of equations and `match`, `U
 characters and strings, the functions for their syntax, all conversions, rewriting with the
 definitions, and `SMT` with the new lemmas, on hand written and on random cases.
 
+`test/real` compares the statements of all theorems of `realax.ml`, `calc_int.ml` and `realarith.ml`, the
+conversions for integers and polynomials, and `REAL_ARITH` with the hypotheses and the
+refutation of each case, which are the same, on hand written and on random problems.
+
 `test/metis` compares `METIS` and `METIS_TAC` on Pelletier's problems, on others with equations,
 theorems and assumptions, and on random ones; after each case also the counters of clauses
 and variables, and for a part of them the whole refutation, which are the same; and the functions
@@ -341,7 +375,7 @@ that take upstream more than half a second are left out.
 `loadArith` (646 theorems) takes about 17 s in the interpreter and 1.2 s compiled, of which
 `arith.ml` 13 s and 0.9 s. Hence `precompileModules = true` is set in `lakefile.toml`. The files after
 it take, compiled: `wf.ml` 0.7 s, `calc_num.ml` 0.5 s, `normalizer.ml` 0.1 s, `grobner.ml` 0.1 s, `ind_types.ml` 0.15 s,
-`lists.ml` 0.8 s (upstream 1.3 s).
+`lists.ml` 0.8 s (upstream 1.3 s), `realax.ml` 0.45 s (1.8 s), `calc_int.ml` 0.1 s (0.4 s), `realarith.ml` 0.55 s (0.8 s).
 
 `define_type` takes a few milliseconds for a small type and about 0.3 s for mutually recursive ones with
 nested types. The largest in upstream's sources, `Source_text` of `Examples/rectypes.ml`, takes 25 s;
@@ -354,11 +388,14 @@ upstream, in OCaml's bytecode, takes 1.3 s and 0.1 s.
 The conversions for lists take time linear in the length: for 2000 elements between 0.02 s
 (`REVERSE_CONV`) and 0.06 s (`EL_CONV`, `LIST_OF_SEQ_CONV`), as upstream.
 
-`HOL/Library/Core.lean` runs `loadLists` once, in the build. Its `.olean` file has 15 MB, with all proof
+`RealArith.REAL_ARITH` takes about as long as upstream, in OCaml's bytecode: `abs(x + y) <= abs x + abs y`
+2.2 ms (upstream 2.6 ms), a sum of three triangle inequalities, with nine absolute values, 0.68 s (0.73 s).
+
+`HOL/Library/Core.lean` runs `loadRealarith` once, in the build. Its `.olean` file has 19 MB, with all proof
 objects. A file that imports it gets the state in about 2.5 ms, also in the interpreter.
 A module that adds a few theorems or definitions stores about 0.05 to 0.5 MB.
 
-`HOL/Library/Export.lean` translates all theorems to Lean in 45 s (84 MB, mostly proofs).
+`HOL/Library/Export.lean` translates all theorems to Lean in 55 s (106 MB, mostly proofs).
 
 A build of everything from scratch took 2 min 25 s on 4 cores, including tests, when the port
 ended with `arith.ml`. Files checked

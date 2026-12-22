@@ -8,7 +8,7 @@
 2. 核の規則が健全であること、および HOL Light の標準の公理が無矛盾であることを Lean で証明する。
 3. HOL で証明した定理を、`∀ m n : Nat, m + n = n + m` のような Lean 自身の言葉による定理に変換し、Lean のカーネルに検査させる。
 
-現在移植が済んでいるのは、HOL Light の中核のうち `lists.ml` の終わりまでです。HOL Light 全体ではありません。範囲は「移植の状況」と [PORTING.md](PORTING.md) を見てください。
+現在移植が済んでいるのは、HOL Light の中核のうち `realarith.ml` の終わりまでです。HOL Light 全体ではありません。範囲は「移植の状況」と [PORTING.md](PORTING.md) を見てください。
 
 ## 使い方
 
@@ -104,7 +104,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 | `HOL/Meta`、`HOL/Semantics` | 代入などの補題、モデル、健全性、標準モデル |
 | `HOL/Kernel` | 理論 `Theory`、定理 `Thm`、十の基本規則 |
 | `HOL/Syntax` | 項の操作、構文解析、型推論、表示 |
-| `HOL/Proof` | 状態 `HolState` とモナド `HolM`、導出規則、タクティク、書き換え、MESON、SAT/SMT、数値と多項式の計算、帰納的な型の定義、`lists.ml` までの理論 |
+| `HOL/Proof` | 状態 `HolState` とモナド `HolM`、導出規則、タクティク、書き換え、MESON、SAT/SMT、数値と多項式の計算、帰納的な型の定義、実数の構成と線形算術、`realarith.ml` までの理論 |
 | `HOL/Export` | HOL の証明から Lean の証明への翻訳、定数と型の対応 |
 | `HOL/Frontend` | 状態の保存(`State`)、構文(`Syntax`)、コマンド(`Commands`)、タクティク `hol_light`(`Tactic`) |
 | `HOL/Library` | 理論を読み込んだ状態(`Core`)と、その全定理の Lean 版 `HOL.Native.*`(`Export`) |
@@ -119,7 +119,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 lake build
 ```
 
-4 コアの計算機で、何もない状態から約 2 分 25 秒でした(`arith` まで移植した時点)。定理全体の Lean への書き出し(`HOL/Library/Export.lean`)には約 30 秒かかります。理論の読み込みはビルド時に一度だけ行われ、`import HOL` したファイルで最初に状態を使うときにかかるのは約 2.5 ミリ秒です。
+4 コアの計算機で、何もない状態から約 2 分 25 秒でした(`arith` まで移植した時点)。定理全体の Lean への書き出し(`HOL/Library/Export.lean`)には約 55 秒かかります。理論の読み込みはビルド時に一度だけ行われ、`import HOL` したファイルで最初に状態を使うときにかかるのは約 2.5 ミリ秒です。
 
 本家との比較には、ビルド済みの HOL Light が別に必要です。`test/*/README.md` を見てください。
 
@@ -127,10 +127,10 @@ lake build
 
 | | 本家のファイル |
 |---|---|
-| 移植済み(一部の省略あり) | `fusion` `basics` `nets` `printer` `preterm` `parser` `equal` `bool` `drule` `tactics` `itab` `simp` `theorems` `ind_defs` `class` `trivia` `canon` `meson` `firstorder` `metis` `thecops` `quot` `impconv` `sat` `smt` `pair` `compute` `nums` `recursion` `arith` `wf` `calc_num` `normalizer` `grobner` `ind_types` `lists`、`lib` の一部 |
-| 未移植 | `lists` より後のすべて: 実数、整数、集合など、および `Library/`、`Multivariate/` など |
+| 移植済み(一部の省略あり) | `fusion` `basics` `nets` `printer` `preterm` `parser` `equal` `bool` `drule` `tactics` `itab` `simp` `theorems` `ind_defs` `class` `trivia` `canon` `meson` `firstorder` `metis` `thecops` `quot` `impconv` `sat` `smt` `pair` `compute` `nums` `recursion` `arith` `wf` `calc_num` `normalizer` `grobner` `ind_types` `lists` `realax` `calc_int` `realarith`、`lib` の一部 |
+| 未移植 | `realarith` より後のすべて: 有理数の計算、整数、集合など、および `Library/`、`Multivariate/` など |
 
-このため、`ARITH_TAC`、`ARITH_RULE`、実数、整数、集合、`define` などはまだ使えません。省略と相違の一覧は [PORTING.md](PORTING.md) にあります。
+このため、`ARITH_TAC`、`ARITH_RULE`、`REAL_ARITH` の最終版、整数、集合、`define` などはまだ使えません。省略と相違の一覧は [PORTING.md](PORTING.md) にあります。
 
 ## ライセンス
 

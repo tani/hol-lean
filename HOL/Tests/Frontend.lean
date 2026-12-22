@@ -121,7 +121,7 @@ error: unsolved goals (1)
 hol_prove BAD : `p /\ q ==> q /\ r /\ p` by
   STRIP_TAC THEN ASM_REWRITE_TAC[]
 /-- @ +1:16...29
-error: typechecking error (initial type assignment): + has type num->num->num, it cannot be used with type num->num->bool -/
+error: typechecking error (initial type assignment): 1 cannot have type num and bool simultaneously -/
 #guard_msgs (positions := true) in
 hol_prove BAD : `p ==> x + 1` by STRIP_TAC
 /-- @ +1:16...23

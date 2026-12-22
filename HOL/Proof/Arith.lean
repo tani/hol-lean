@@ -1672,7 +1672,7 @@ def NUM_CANCEL_CONV.minter (i l1' l2' : List Term) :
     else minter i l1' (h2 :: l2') (h1 :: t1) t2
 
 def NUM_CANCEL_CONV : TermConv := fun tm => do
-  let add_tm ← hol!`(+)`
+  let add_tm ← hol!`(+):num->num->num`
   let eq_tm ← hol!`(=) :num->num->bool`
   let (l, r) ← dest_eq tm
   let le (s t : Term) : Bool := compare_term s t != .gt

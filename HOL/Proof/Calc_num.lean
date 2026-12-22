@@ -1555,7 +1555,7 @@ def NUM_FACT_CONV.fact (suc mul : Term) : Nat → HolM Thm
 def NUM_FACT_CONV : TermConv := fun tm => withFailure "NUM_FACT_CONV" do
   match tm with
   | .comb (.const "FACT" _) r =>
-    NUM_FACT_CONV.fact (← hol!`SUC`) (← hol!`(*)`) (← dest_numeral r)
+    NUM_FACT_CONV.fact (← hol!`SUC`) (← hol!`(*):num->num->num`) (← dest_numeral r)
   | _ => fail
 
 hol_step freeze_net "NUM_MAX_CONV" [COND_CLAUSES]

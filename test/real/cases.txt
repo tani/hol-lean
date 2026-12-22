@@ -1,0 +1,338 @@
+# Cases in the format of test/tactics/cases.txt; also
+#   str|arith `tm`      REAL_ARITH, with the atoms and the refutation of every case
+#   str|refute p `tm`   a given refutation; eq0, ge0, gt0: hypotheses; req, rge, rgt: numbers
+#   str|hash `tm`       Hashtbl.hash
+# --- realax.ml
+goal|dist(m,n) <= p|e DIST_ELIM_TAC
+goal|dist(m,n) + dist(n,p) = k|e DIST_ELIM_TAC
+goal|dist(m,n) <= p|e DIST_ELIM_TAC'
+goal|dist(m,n) + dist(n,p) <= k|e DIST_ELIM_TAC'
+goal|!m n. P (dist(m,n))|e(REPEAT GEN_TAC)|e DIST_ELIM_TAC
+goal|m <= n:num|e DIST_ELIM_TAC
+str|tm `x + y`
+str|tm `m + n:num`
+str|tm `x < y`
+str|tm `&2 * x - y / &3 pow n`
+str|tm `-- x pow 2`
+str|tm `-- &1`
+str|tm `--(--x)`
+str|tm `f (-- x) (abs y)`
+str|tm `abs x * abs(y + z)`
+str|tm `inv(x) * inv y`
+str|tm `max x y + min (x:real) y`
+str|tm `x / y / z`
+str|tm `x - y - z`
+str|tm `x - (y - z)`
+str|tm `&m + &n = &(m + n)`
+str|tm `x pow (m + n)`
+str|tm `(x + y) pow 2`
+str|tm `x + 1`
+str|tm `x EXP 2`
+str|tm `!x. x >= &0 ==> x > -- &1`
+str|tm `x <= y /\ y <= z`
+str|tm `(+)`
+str|tm `(<=)`
+str|tm `1 + 1`
+str|tm `1 + T`
+str|tm `p ==> x + 1`
+str|tm `SUC x + y`
+str|all_types()
+str|all_constants()
+# --- syntax of numbers
+str|israt `&0`
+str|israt `&12`
+str|israt `-- &12`
+str|israt `-- &0`
+str|israt `--(-- &1)`
+str|israt `&n`
+str|israt `&1 / &2`
+str|israt `&2 / &4`
+str|israt `-- &3 / &2`
+str|israt `&3 / -- &2`
+str|israt `&3 / &1`
+str|israt `&0 / &2`
+str|israt `&3 / &0`
+str|israt `--(&3 / &2)`
+str|israt `x:real`
+str|israt `1`
+str|tint `&12`
+str|tint `-- &12`
+str|tint `-- &0`
+str|tint `&n`
+str|tint `x:real`
+str|tint `&1 / &2`
+str|tint `T`
+str|trat `&12`
+str|trat `-- &12`
+str|trat `-- &0`
+str|trat `&1 / &2`
+str|trat `-- &3 / &2`
+str|trat `&3 / -- &2`
+str|trat `&2 / &4`
+str|trat `&3 / &1`
+str|trat `&0 / &2`
+str|trat `&x / &2`
+str|trat `x:real`
+str|trat `-- &1 / x`
+str|ofrat 1 2
+str|ofrat (-1) 2
+str|ofrat 4 2
+str|ofrat 0 2
+str|ofrat (-6) 4
+str|ofint 5
+str|ofint 0
+str|ofint (-5)
+str|mkint 1 2
+str|mkint 4 2
+# --- calc_int.ml
+conv|REAL_INT_LE_CONV|&1 <= &2
+conv|REAL_INT_LE_CONV|&2 <= &1
+conv|REAL_INT_LE_CONV|-- &2 <= &1
+conv|REAL_INT_LE_CONV|&2 <= -- &1
+conv|REAL_INT_LE_CONV|&0 <= -- &1
+conv|REAL_INT_LE_CONV|&0 <= -- &0
+conv|REAL_INT_LE_CONV|-- &0 <= &0
+conv|REAL_INT_LE_CONV|-- &2 <= -- &1
+conv|REAL_INT_LE_CONV|-- &1 <= -- &2
+conv|REAL_INT_LE_CONV|x <= &1
+conv|REAL_INT_LE_CONV|&n <= &1
+conv|REAL_INT_LE_CONV|-- &n <= &1
+conv|REAL_INT_LE_CONV|&n <= -- &1
+conv|REAL_INT_LE_CONV|&1 < &2
+conv|REAL_INT_LE_CONV|1 <= 2
+conv|REAL_INT_LT_CONV|&1 < &2
+conv|REAL_INT_LT_CONV|&2 < &2
+conv|REAL_INT_LT_CONV|-- &2 < &1
+conv|REAL_INT_LT_CONV|&2 < -- &1
+conv|REAL_INT_LT_CONV|-- &2 < -- &1
+conv|REAL_INT_LT_CONV|-- &0 < &0
+conv|REAL_INT_LT_CONV|&0 < -- &0
+conv|REAL_INT_LT_CONV|&n < &n
+conv|REAL_INT_LT_CONV|x < x
+conv|REAL_INT_GE_CONV|&1 >= &2
+conv|REAL_INT_GE_CONV|-- &1 >= -- &2
+conv|REAL_INT_GE_CONV|&1 >= x
+conv|REAL_INT_GE_CONV|&1 >= -- &0
+conv|REAL_INT_GT_CONV|&1 > &2
+conv|REAL_INT_GT_CONV|-- &1 > -- &2
+conv|REAL_INT_GT_CONV|&1 > x
+conv|REAL_INT_EQ_CONV|&1 = &2
+conv|REAL_INT_EQ_CONV|&2 = &2
+conv|REAL_INT_EQ_CONV|-- &2 = -- &2
+conv|REAL_INT_EQ_CONV|-- &2 = -- &3
+conv|REAL_INT_EQ_CONV|-- &2 = &2
+conv|REAL_INT_EQ_CONV|&2 = -- &2
+conv|REAL_INT_EQ_CONV|-- &0 = &0
+conv|REAL_INT_EQ_CONV|&0 = -- &0
+conv|REAL_INT_EQ_CONV|&0 = &0
+conv|REAL_INT_EQ_CONV|x = &0
+conv|REAL_INT_EQ_CONV|1 = 1
+conv|REAL_INT_EQ_CONV|T <=> T
+conv|REAL_INT_NEG_CONV|-- &0
+conv|REAL_INT_NEG_CONV|--(-- &5)
+conv|REAL_INT_NEG_CONV|--(-- &0)
+conv|REAL_INT_NEG_CONV|--(--x)
+conv|REAL_INT_NEG_CONV|-- &5
+conv|REAL_INT_NEG_CONV|--x
+conv|REAL_INT_NEG_CONV|x:real
+conv|REAL_INT_MUL_CONV|&0 * &5
+conv|REAL_INT_MUL_CONV|&0 * x
+conv|REAL_INT_MUL_CONV|x * &0
+conv|REAL_INT_MUL_CONV|&5 * &7
+conv|REAL_INT_MUL_CONV|-- &5 * &7
+conv|REAL_INT_MUL_CONV|&5 * -- &7
+conv|REAL_INT_MUL_CONV|-- &5 * -- &7
+conv|REAL_INT_MUL_CONV|-- &5 * &0
+conv|REAL_INT_MUL_CONV|-- &0 * &5
+conv|REAL_INT_MUL_CONV|x * &5
+conv|REAL_INT_MUL_CONV|&m * &n
+conv|REAL_INT_MUL_CONV|&5 + &7
+conv|REAL_INT_ADD_CONV|&0 + &5
+conv|REAL_INT_ADD_CONV|&5 + &0
+conv|REAL_INT_ADD_CONV|&5 + &7
+conv|REAL_INT_ADD_CONV|-- &5 + -- &7
+conv|REAL_INT_ADD_CONV|-- &5 + &7
+conv|REAL_INT_ADD_CONV|-- &7 + &5
+conv|REAL_INT_ADD_CONV|&7 + -- &5
+conv|REAL_INT_ADD_CONV|&5 + -- &7
+conv|REAL_INT_ADD_CONV|&5 + -- &5
+conv|REAL_INT_ADD_CONV|-- &5 + &5
+conv|REAL_INT_ADD_CONV|&0 + -- &0
+conv|REAL_INT_ADD_CONV|-- &0 + &5
+conv|REAL_INT_ADD_CONV|-- &0 + -- &0
+conv|REAL_INT_ADD_CONV|x + &5
+conv|REAL_INT_ADD_CONV|&5 + x
+conv|REAL_INT_ADD_CONV|&n + &5
+conv|REAL_INT_ADD_CONV|&5 * &7
+conv|REAL_INT_ADD_CONV|5 + 7
+conv|REAL_INT_SUB_CONV|&5 - &7
+conv|REAL_INT_SUB_CONV|&7 - &5
+conv|REAL_INT_SUB_CONV|-- &5 - &7
+conv|REAL_INT_SUB_CONV|&5 - -- &7
+conv|REAL_INT_SUB_CONV|-- &5 - -- &7
+conv|REAL_INT_SUB_CONV|&0 - &0
+conv|REAL_INT_SUB_CONV|x - &0
+conv|REAL_INT_SUB_CONV|7 - 5
+conv|REAL_INT_POW_CONV|&2 pow 10
+conv|REAL_INT_POW_CONV|-- &2 pow 10
+conv|REAL_INT_POW_CONV|-- &2 pow 11
+conv|REAL_INT_POW_CONV|-- &2 pow 0
+conv|REAL_INT_POW_CONV|&0 pow 0
+conv|REAL_INT_POW_CONV|&0 pow 3
+conv|REAL_INT_POW_CONV|-- &0 pow 3
+conv|REAL_INT_POW_CONV|x pow 3
+conv|REAL_INT_POW_CONV|&2 pow n
+conv|REAL_INT_POW_CONV|-- &2 pow n
+conv|REAL_INT_POW_CONV|&n pow 2
+conv|REAL_INT_POW_CONV|2 EXP 3
+conv|REAL_INT_ABS_CONV|abs(&5)
+conv|REAL_INT_ABS_CONV|abs(-- &5)
+conv|REAL_INT_ABS_CONV|abs(&0)
+conv|REAL_INT_ABS_CONV|abs(-- &0)
+conv|REAL_INT_ABS_CONV|abs(&n)
+conv|REAL_INT_ABS_CONV|abs(-- &n)
+conv|REAL_INT_ABS_CONV|abs(--(-- &5))
+conv|REAL_INT_ABS_CONV|abs x
+conv|REAL_INT_RED_CONV|&2 + &2
+conv|REAL_INT_RED_CONV|&2 + x
+conv|REAL_INT_RED_CONV|-- &2
+conv|REAL_INT_RED_CONV|-- &0
+conv|REAL_INT_RED_CONV|T /\ p
+conv|REAL_INT_RED_CONV|if T then &1 else &2
+conv|REAL_INT_RED_CONV|&2
+conv|REAL_INT_RED_CONV|&2 = &3
+conv|REAL_INT_REDUCE_CONV|(&2 + &3) * -- &4 < &0 /\ x = &2 - &2
+conv|REAL_INT_REDUCE_CONV|if &2 < &3 then abs(-- &3) pow 3 else x
+conv|REAL_INT_REDUCE_CONV|x + y
+conv|REAL_INT_REDUCE_CONV|1 + 1
+conv|REAL_INT_REDUCE_CONV|&(1 + 1)
+conv|REAL_INT_REDUCE_CONV|!x. x + (&1 + &1) = &2
+conv|REAL_INT_COMPUTE_CONV|(&2 + &3) * -- &4 < &0 /\ x = &2 - &2
+conv|REAL_INT_COMPUTE_CONV|if &2 < &3 then abs(-- &3) pow 3 else &1 + &1
+conv|REAL_INT_COMPUTE_CONV|if x < &3 then abs(-- &3) pow 3 else &1 + &1
+conv|REAL_INT_COMPUTE_CONV|x + y
+conv|REAL_INT_COMPUTE_CONV|\x. &1 + &1
+conv|REAL_INT_COMPUTE_CONV|(\x. x * x) (&7 - &3)
+# --- polynomials with integer coefficients
+conv|POLY_C|(x + y) pow 3
+conv|POLY_C|(x - y) * (x + y)
+conv|POLY_C|x - x
+conv|POLY_C|-- (x - &2 * y + &3)
+conv|POLY_C|x / &2
+conv|POLY_C|&1 / &2
+conv|POLY_C|x * &2 + y * -- &3 + &4
+conv|POLY_C|abs(x + x) + abs(&2 * x)
+conv|POLY_C|x + 1
+conv|POLY_NEG_C|-- (&2 * x + y)
+conv|POLY_ADD_C|(&2 * x + y) + (-- &2 * x + z)
+conv|POLY_SUB_C|(&2 * x + y) - (&2 * x + z)
+conv|POLY_MUL_C|(&2 * x + y) * (x + -- &1 * y)
+conv|POLY_POW_C|(x + &1) pow 4
+conv|POLY_ADD_C|x * y
+# --- hash values, which decide the order of elimination
+str|hash `x:real`
+str|hash `abcd:real`
+str|hash `a_long_name_of_a_variable:num->bool`
+str|hash `real_add`
+str|hash `\x:real. x`
+str|hash `(x + y) * (z - w) pow 3`
+str|hash `&123456789012345678901234567890`
+str|hash `(x1 * x2 * x3 * x4 * x5 * x6 * x7 * x8) * (y1 * y2 * y3 * y4 * y5 * y6 * y7 * y8):real`
+str|hash `[1;2;3;4;5;6]`
+str|hash `p /\ q <=> !x:A. P x`
+# --- realarith.ml: given refutations
+str|refute (sum (ge0 0) (gt0 0)) `~(x >= &0 /\ -- x > &0)`
+str|refute (sum (gt0 0) (ge0 0)) `~(x >= &0 /\ -- x > &0)`
+str|refute (sum (ge0 0) (ge0 1)) `~(x >= &0 /\ -- x > &0)`
+str|refute (sum (ge0 0) (gt0 0)) `~(x >= &0 /\ -- x >= &0)`
+str|refute (sum (eq0 0) (gt0 0)) `~(x = &0 /\ x < &0)`
+str|refute (sum (emul `&1:real` (eq0 0)) (gt0 0)) `~(x = &0 /\ x < &0)`
+str|refute (sum (emul `y:real` (eq0 0)) (gt0 0)) `x = &0 ==> x * y >= &0`
+str|refute (sum (prod (ge0 0) (ge0 1)) (gt0 0)) `x >= &0 /\ y >= &0 ==> x * y >= &0`
+str|refute (sum (prod (ge0 0) (gt0 0)) (gt0 1)) `x >= &0 /\ y > &0 ==> x * y >= &0`
+str|refute (sum (prod (gt0 0) (gt0 1)) (ge0 0)) `x > &0 /\ y > &0 ==> x * y > &0`
+str|refute (sum (prod (eq0 0) (gt0 0)) (gt0 1)) `x = &0 /\ y > &0 ==> x * y >= &0`
+str|refute (sum (prod (eq0 0) (eq0 1)) (gt0 0)) `x = &0 /\ y = &0 ==> x * y >= &0`
+str|refute (sum (prod (eq0 0) (ge0 0)) (gt0 0)) `x = &0 /\ y >= &0 ==> x * y >= &0`
+str|refute (sum (prod (ge0 0) (eq0 0)) (gt0 0)) `x = &0 /\ y >= &0 ==> x * y >= &0`
+str|refute (sum (prod (gt0 0) (eq0 0)) (gt0 1)) `x = &0 /\ y > &0 ==> x * y >= &0`
+str|refute (sum (prod (gt0 0) (ge0 0)) (gt0 1)) `x >= &0 /\ y > &0 ==> x * y >= &0`
+str|refute (sum (sq `x:real`) (gt0 0)) `x pow 2 >= &0`
+str|refute (sum (sq `x - y:real`) (gt0 0)) `x pow 2 + y pow 2 >= &2 * x * y`
+str|refute (sum (sq `x + &1`) (gt0 0)) `x pow 2 >= &0`
+str|refute (sum (ge0 0) (rgt 1)) `x < &1`
+str|refute (sum (ge0 0) (rge 1)) `~(x = -- &2 /\ -- &1 >= &0)`
+str|refute (rge 0) `x < &1`
+str|refute (rgt 0) `x < &1`
+str|refute (rgt 1) `x < &1`
+str|refute (rnge 1) `x < &1`
+str|refute (rngt 1) `x < &1`
+str|refute (req 0) `x < &1`
+str|refute (req 1) `x < &1`
+str|refute (ge0 1) `x < &1`
+str|refute (eq0 0) `x < &1`
+str|refute (gt0 0) `x < x + &1`
+str|refute (emul `x:real` (ge0 0)) `x < &1`
+str|refute (emul `x:num` (eq0 0)) `~(x = &1)`
+str|refute (ge0 0) `T`
+# --- the linear prover
+str|arith `T`
+str|arith `F`
+str|arith `p:bool`
+str|arith `p \/ ~p`
+str|arith `x:real`
+str|arith `1 = 1`
+str|arith `x < y /\ y < z ==> x < z`
+str|arith `x < y /\ y < z ==> z < x`
+str|arith `x = y ==> y = x`
+str|arith `x = y /\ y = z ==> x = z`
+str|arith `~(x < x)`
+str|arith `x <= y \/ y <= x`
+str|arith `x + y = y + x`
+str|arith `(x + y) pow 2 = x pow 2 + &2 * x * y + y pow 2`
+str|arith `x * y = y * x`
+str|arith `x pow 2 >= &0`
+str|arith `&2 * x = &3 ==> x > &1`
+str|arith `&2 * x = &3 ==> x < &1`
+str|arith `x / &2 + x / &2 = x`
+str|arith `&0 <= &n`
+str|arith `&0 < &(SUC n)`
+str|arith `&0 < &n`
+str|arith `&0 <= &m + &n + &(SUC p)`
+str|arith `&(SUC n) >= &n + &1`
+str|arith `&(m * n) >= -- &1`
+str|arith `~(&n = -- &1)`
+str|arith `f x < f y ==> ~(f x = f y)`
+str|arith `!x y. x < y ==> x < y + &1`
+str|arith `!x. ?y. x < y`
+str|arith `?x. x > &0`
+str|arith `(!x. P x) ==> &0 <= &1`
+str|arith `(!x. x + y > x + z) ==> y > z`
+str|arith `(!x. ?y. y + f x > z + f x) ==> T`
+str|arith `(?x. !y. x < y + &0 * x) ==> (?z. z < z)`
+str|arith `(!x. ?y. f x + y < y + f x) ==> F`
+str|arith `(x < y <=> y > x)`
+str|arith `(if x < y then x else y) <= y`
+str|arith `(if p then x else y) <= abs x + abs y`
+str|arith `p /\ x < y ==> ~(y <= x)`
+str|arith `abs(x + y) <= abs x + abs y`
+str|arith `abs(abs x - abs y) <= abs(x - y)`
+str|arith `!x y z:real. max x (max y z) = max (max x y) z`
+str|arith `abs(a - b) < d /\ abs(b - c) < e /\ abs(c - f) < g ==> abs(a - f) < d + e + g`
+str|arith `min (x:real) y + max x y = x + y`
+str|arith `max x y = -- (min (--x) (--y))`
+str|arith `abs x = max x (--x)`
+str|arith `abs(abs(abs x)) = abs x`
+str|arith `!x. abs x < &1 ==> x < &1`
+str|arith `(!x. abs x >= &0) ==> &0 <= &0`
+str|arith `x + y + z = &10 /\ x - y = &2 /\ y - z = &3 /\ &2 * w = x ==> &3 * w + z >= &4 \/ w > &100 \/ z < &1`
+str|arith `!x1 x2 x3 x4 x5 x6 x7 x8. x1 >= &0 /\ x2 = x1 + &1 /\ x3 = x2 + x1 /\ x4 = x3 + x2 /\ x5 = x4 + x3 /\ x6 = x5 + x4 /\ x7 = x6 + x5 /\ x8 = x7 + x6 ==> x8 > &12`
+str|arith `&123456789012345678901234567890 * x > &1 ==> x > &0`
+str|arith `x < y ==> 1 < 2`
+str|arith `(\x. x + &1) y > y`
+str|arith `let z = x + y in z - y = x`
+thm|REAL_ARITH `x < y ==> x <= y`
+thm|REAL_ARITH `x <= y ==> x < y`
+thm|REAL_ARITH `&1 + &1 = &2`
+prove|!x y:real. x < y ==> ~(y < x)|CONV_TAC REAL_ARITH
+str|refute (sum (sq `x + -- &1 * y`) (gt0 0)) `x pow 2 + y pow 2 >= &2 * x * y`

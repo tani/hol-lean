@@ -1,5 +1,6 @@
 import HOL.Proof.Compset
 import HOL.Proof.ConvNet
+import HOL.Proof.Hashtbl
 import Std.Data.TreeMap
 /-
 The state of a HOL Light session and the monad in which everything runs.
@@ -25,6 +26,46 @@ structure ThmTable where
   full : Array Thm
   /-- the theorems with references as proof objects -/
   ths : Array Thm
+  deriving Inhabited
+
+/-- How the constants for integers are written in a type -/
+inductive IntSyntax where
+  /-- numerals of type `num`, for those that are not negative -/
+  | numeral
+  /-- `&n` and `--(&n)` with the given functions `&` and `--` -/
+  | embedded (amp neg : Term)
+  deriving Inhabited
+
+/-- A type that the solver for linear arithmetic of `SMT` deals with; see `extend_smt_arith` in
+`HOL/Proof/Smt_arith.lean`.  The theorems are in the table `"SMT_ARITH <name>"`. -/
+structure SmtArithType where
+  /-- the name of the type -/
+  name : String
+  /-- the name of the conversion that takes literals over the type to the reals -/
+  conv : String
+  zero : Term
+  /-- how to make a constant for an integer: nothing if the type is dense -/
+  ints : Option IntSyntax
+  deriving Inhabited
+
+/-- What that solver knows: `syntax`, `types` and `specials` of upstream's `extend_smt_arith` -/
+structure SmtArith where
+  rels : List String := []
+  bins : List String := []
+  muls : List String := []
+  pows : List String := []
+  unops : List String := []
+  types : List SmtArithType := []
+  /-- functions given by cases, with 1 if they have the least value that their bounds allow,
+  and 2 for the greatest -/
+  specials : List (String × Nat) := []
+  deriving Inhabited
+
+/-- The results of functions of terms that the solver keeps during a call of `SMT` -/
+structure SmtMemo where
+  norm : TermMap Thm := {}
+  apps : TermMap (List (Term × Term)) := {}
+  bounds : TermMap (List Thm) := {}
   deriving Inhabited
 
 /-- The `prefix`/`infix`/`binder` status and the other global references of upstream. -/
@@ -181,6 +222,8 @@ structure HolState where
   smt_lemma_index : Nat := 1
   /-- names of the theory solvers; see `BasicConvs` -/
   smt_theories : List String := []
+  smt_arith : SmtArith := {}
+  smt_memo : SmtMemo := {}
   -- `compute.ml`
   /-- the global set of rewrites for `EVAL_CONV` -/
   the_compset : Compute.Compset := {}

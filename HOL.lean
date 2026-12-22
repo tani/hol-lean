@@ -78,6 +78,12 @@ import HOL.Proof.Lists
 import HOL.Proof.Realax
 import HOL.Proof.Calc_int
 import HOL.Proof.Realarith
+import HOL.Proof.Real
+import HOL.Proof.Calc_rat
+import HOL.Proof.Smt_arith
+import HOL.Proof.Int
+import HOL.Proof.Int_divides
+import HOL.Proof.Int_num
 import HOL.Frontend.State
 import HOL.Frontend.Syntax
 import HOL.Frontend.Commands

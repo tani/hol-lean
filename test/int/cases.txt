@@ -1,0 +1,448 @@
+# Cases in the format of test/tactics/cases.txt; also
+#   str|prio "real"     the type that overloaded operators have by default: num, int, real
+#   str|arith `tm`      REAL_ARITH, with the atoms and the refutation of every case
+#   str|smt [..] `tm`   SMT, with statistics of the search
+str|all_types()
+str|all_constants()
+str|genvars()
+str|lemmas()
+str|theories()
+# --- the state after int.ml: numbers
+str|tm `x + y`
+str|tm `1 + 1`
+str|tm `&2 * x - y`
+str|tm `x zpow --n * y zpow (n - &1)`
+str|tm `a divides b /\ (x == y) (mod n) /\ coprime(a,b)`
+str|tm `gcd(a,b) = lcm(a:int,b)`
+str|tm `x div y rem z`
+str|tm `x rem y * z + a`
+str|tm `real_of_int x + &1`
+str|tm `(==)`
+str|tm `(x == y) (mod (&3:real))`
+str|tm `x == y`
+str|tm `-- &3:int`
+str|tm `#1.25 * x`
+str|tm `(#1.25:real) = DECIMAL 125 100`
+str|tm `num_of_int(&3)`
+str|prio "int"
+str|tm `x + y`
+str|tm `&3 + -- &4`
+str|tm `x < y /\ y <= abs z`
+str|tm `max x y pow 2`
+str|tm `x divides gcd(y,z)`
+str|tm `2 + 3`
+str|prio "real"
+str|tm `x + y`
+str|tm `&3 + -- &4`
+str|tm `max x y pow 2`
+str|tm `x zpow i`
+str|tm `(x == y) (mod n)`
+# --- rational constants
+conv|REAL_RAT_LE_CONV|&1 / &2 <= &2 / &3
+conv|REAL_RAT_LE_CONV|-- &1 / &2 <= -- &2 / &3
+conv|REAL_RAT_LE_CONV|&1 <= &2 / &3
+conv|REAL_RAT_LE_CONV|&1 / &0 <= &2
+conv|REAL_RAT_LE_CONV|&2 / &4 <= &1 / &2
+conv|REAL_RAT_LE_CONV|#1.5 <= &3 / &2
+conv|REAL_RAT_LE_CONV|x <= &1 / &2
+conv|REAL_RAT_LE_CONV|-- &0 <= &1 / &2
+conv|REAL_RAT_LT_CONV|&1 / &2 < &2 / &3
+conv|REAL_RAT_LT_CONV|&1 / &2 < &1 / &2
+conv|REAL_RAT_LT_CONV|&1 / &0 < &1 / &2
+conv|REAL_RAT_LT_CONV|-- #1.5 < &1 / &2
+conv|REAL_RAT_GE_CONV|&1 / &2 >= &2 / &3
+conv|REAL_RAT_GE_CONV|&1 / &2 <= &2 / &3
+conv|REAL_RAT_GT_CONV|&1 / &2 > &2 / &3
+conv|REAL_RAT_GT_CONV|&5 > &2 / &3
+conv|REAL_RAT_EQ_CONV|&1 / &2 = &2 / &4
+conv|REAL_RAT_EQ_CONV|&1 / &2 = &1 / &3
+conv|REAL_RAT_EQ_CONV|&1 / &2 = -- &1 / &2
+conv|REAL_RAT_EQ_CONV|#0.5 = &1 / &2
+conv|REAL_RAT_EQ_CONV|&1 / &0 = &0
+conv|REAL_RAT_EQ_CONV|x = &0
+conv|REAL_RAT_EQ_CONV|T = T
+conv|REAL_RAT_SGN_CONV|real_sgn(&1 / &2)
+conv|REAL_RAT_SGN_CONV|real_sgn(-- &1 / &2)
+conv|REAL_RAT_SGN_CONV|real_sgn(&0)
+conv|REAL_RAT_SGN_CONV|real_sgn x
+conv|REAL_RAT_NEG_CONV|--(&1 / &2)
+conv|REAL_RAT_NEG_CONV|--(-- &1 / &2)
+conv|REAL_RAT_NEG_CONV|--(-- &3)
+conv|REAL_RAT_NEG_CONV|-- &3
+conv|REAL_RAT_NEG_CONV|-- &0
+conv|REAL_RAT_NEG_CONV|-- #1.5
+conv|REAL_RAT_NEG_CONV|--(-- #1.5)
+conv|REAL_RAT_NEG_CONV|--x
+conv|REAL_RAT_NEG_CONV|&3
+conv|REAL_RAT_ABS_CONV|abs(-- &1 / &2)
+conv|REAL_RAT_ABS_CONV|abs(--(&1 / &2))
+conv|REAL_RAT_ABS_CONV|abs(-- #1.5)
+conv|REAL_RAT_ABS_CONV|abs x
+conv|REAL_RAT_INV_CONV|inv(&1)
+conv|REAL_RAT_INV_CONV|inv(-- &1)
+conv|REAL_RAT_INV_CONV|inv(&0)
+conv|REAL_RAT_INV_CONV|inv(&5)
+conv|REAL_RAT_INV_CONV|inv(-- &5)
+conv|REAL_RAT_INV_CONV|inv(&1 / &5)
+conv|REAL_RAT_INV_CONV|inv(-- &1 / &5)
+conv|REAL_RAT_INV_CONV|inv(&2 / &5)
+conv|REAL_RAT_INV_CONV|inv(-- &2 / &5)
+conv|REAL_RAT_INV_CONV|inv(#0.5)
+conv|REAL_RAT_INV_CONV|inv(&2 / &4)
+conv|REAL_RAT_INV_CONV|inv x
+conv|REAL_RAT_ADD_CONV|&1 / &2 + &1 / &3
+conv|REAL_RAT_ADD_CONV|&1 / &2 + &1 / &2
+conv|REAL_RAT_ADD_CONV|&1 / &2 + -- &1 / &2
+conv|REAL_RAT_ADD_CONV|&1 + &2
+conv|REAL_RAT_ADD_CONV|&1 / &0 + &2
+conv|REAL_RAT_ADD_CONV|#1.5 + #0.5
+conv|REAL_RAT_ADD_CONV|&2 / &4 + &2 / &4
+conv|REAL_RAT_ADD_CONV|x + &1 / &2
+conv|REAL_RAT_SUB_CONV|&1 / &2 - &1 / &3
+conv|REAL_RAT_SUB_CONV|#1.5 - #0.5
+conv|REAL_RAT_SUB_CONV|x - &1 / &2
+conv|REAL_RAT_MUL_CONV|&1 / &2 * &2
+conv|REAL_RAT_MUL_CONV|-- &3 / &4 * &4 / &3
+conv|REAL_RAT_MUL_CONV|&2 / &4 * &2
+conv|REAL_RAT_MUL_CONV|#0.5 * &6
+conv|REAL_RAT_MUL_CONV|&0 * &1 / &2
+conv|REAL_RAT_MUL_CONV|x * &1 / &2
+conv|REAL_RAT_DIV_CONV|&1 / &2 / &3
+conv|REAL_RAT_DIV_CONV|(&1 / &2) / (&3 / &4)
+conv|REAL_RAT_DIV_CONV|&6 / &4
+conv|REAL_RAT_DIV_CONV|&1 / &2
+conv|REAL_RAT_DIV_CONV|&6 / &0
+conv|REAL_RAT_DIV_CONV|&6 / -- &3
+conv|REAL_RAT_DIV_CONV|x / &2
+conv|REAL_RAT_POW_CONV|(&1 / &2) pow 3
+conv|REAL_RAT_POW_CONV|(-- &2 / &3) pow 3
+conv|REAL_RAT_POW_CONV|#1.5 pow 2
+conv|REAL_RAT_POW_CONV|(&1 / &2) pow 0
+conv|REAL_RAT_POW_CONV|(&1 / &2) pow n
+conv|REAL_RAT_MAX_CONV|max (&1 / &2) (&2 / &3)
+conv|REAL_RAT_MIN_CONV|min (&1 / &2) (&2 / &3)
+conv|REAL_RAT_MIN_CONV|min x (&2 / &3)
+conv|REAL_RAT_RED_CONV|&1 / &2 + &1
+conv|REAL_RAT_RED_CONV|&1 / &2
+conv|REAL_RAT_RED_CONV|T /\ x
+conv|REAL_RAT_REDUCE_CONV|(&1 / &2 + &1) * #0.25 < &1 /\ x
+conv|REAL_RAT_REDUCE_CONV|inv(x + &1 / &2 + &3 / &6)
+conv|REAL_RAT_COMPUTE_CONV|(&1 / &2 + &1) * #0.25 < &1 /\ x
+conv|REAL_RAT_COMPUTE_CONV|(\x. x / &2) (&1 - inv(&3))
+# --- polynomials with rational coefficients
+conv|REAL_POLY_CONV|(x + y / &2) pow 3
+conv|REAL_POLY_CONV|x / &2 + x / &2
+conv|REAL_POLY_CONV|inv(x) * x
+conv|REAL_POLY_CONV|inv(&2 * x)
+conv|REAL_POLY_CONV|#0.5 * x
+conv|REAL_POLY_CONV|x / y
+conv|REAL_POLY_CONV|x / (&2 * &3)
+conv|REAL_POLY_CONV|&1 / &0 * x
+conv|REAL_POLY_CONV|inv(inv x)
+conv|REAL_POLY_CONV|x * y - y * x
+conv|REAL_POLY_CONV|sqrt(x + x) * sqrt(&2 * x)
+conv|REAL_POLY_CONV|1 + 1
+conv|REAL_POLY_CONV|x:int
+conv|REAL_POLY_NEG_CONV|--(&2 * x + y)
+conv|REAL_POLY_ADD_CONV|(&2 * x + y) + (-- &2 * x + &1 / &2 * y)
+conv|REAL_POLY_SUB_CONV|(&2 * x + y) - (&2 * x + z)
+conv|REAL_POLY_MUL_CONV|(&2 * x + y) * (x + -- &1 / &2 * y)
+conv|REAL_POLY_POW_CONV|(x + &1 / &2) pow 4
+conv|REAL_POLY_ADD_CONV|x * y
+# --- rings and ideals
+thm|REAL_RING `a * x + b = &0 /\ ~(a = &0) ==> x = -- b * inv a`
+thm|REAL_RING `x pow 2 = y pow 2 <=> x = y \/ x = -- y`
+thm|REAL_RING `#0.5 * x = y ==> x = &2 * y`
+thm|REAL_RING `x = &1 ==> x = &2`
+thm|REAL_RING `a = &2 * b /\ c = &3 * a ==> c = &6 * b`
+thm|REAL_RING `x pow 3 + a * x pow 2 + b * x + c = &0 /\ x = y - a / &3 ==> y pow 3 + (b - a pow 2 / &3) * y + (&2 * a pow 3 / &27 - a * b / &3 + c) = &0`
+thm|REAL_RING `p:bool`
+thm|REAL_RING `x < y`
+thm|REAL_RING `~(x = &0) ==> ?y. x * y = &1`
+str|real_cofs [`x + y`; `x - y`] `x:real`
+str|real_cofs [`x + y`; `x - y`] `x pow 2:real`
+str|real_cofs [`x pow 2`; `y pow 2`] `x * y`
+str|real_cofs [`x + y`; `x - y:int`] `x:real`
+str|real_cofs [] `&0`
+str|real_cofs [] `x:real`
+conv|ideal [`x + y`; `x - y`]|x pow 2 - y pow 2
+conv|ideal [`x pow 2`; `y pow 2`]|(x + y) pow 3
+conv|ideal [`x pow 2`; `y pow 2`]|(x + y) pow 2
+# --- linear arithmetic over the reals
+str|arith `x / &2 < y ==> x < &2 * y`
+str|arith `#0.5 * x < y ==> x < &2 * y`
+str|arith `&1 / &3 * x + &2 / &3 * x = x`
+str|arith `x < y ==> x < (x + y) / &2 /\ (x + y) / &2 < y`
+str|arith `inv x < &3 ==> &2 * inv x < &6`
+str|arith `x < &1 / &0 ==> x < &0`
+thm|REAL_ARITH `#0.5 * x < y ==> x < &2 * y`
+thm|REAL_ARITH `x < y ==> y < x`
+thm|REAL_ARITH `T`
+thm|REAL_ARITH `x:num < y ==> x < y`
+goal|x < y ==> y < z ==> x < z|e REAL_ARITH_TAC
+goal|x < y ==> y < z ==> z < x|e REAL_ARITH_TAC
+goal|x < y ==> y < z ==> P u ==> x < z|e(REPEAT STRIP_TAC)|e ASM_REAL_ARITH_TAC
+goal|x < y ==> y < z ==> P u ==> (!w. w < z) ==> z < x|e(REPEAT DISCH_TAC)|e ASM_REAL_ARITH_TAC
+goal|x < y ==> y < z ==> (!w. w < z) ==> a + &0 = a|e(REPEAT DISCH_TAC)|e ASM_REAL_ARITH_TAC
+goal|m < 1 ==> x < y ==> m < 2|e(REPEAT DISCH_TAC)|e ASM_REAL_ARITH_TAC
+goal|a < b ==> b < a ==> x < y|e(REPEAT DISCH_TAC)|e ASM_REAL_ARITH_TAC
+goal|F ==> x < y|e DISCH_TAC|e ASM_REAL_ARITH_TAC
+# --- fields
+thm|REAL_FIELD `~(x = &0) ==> x * inv x = &1`
+thm|REAL_FIELD `&0 < x ==> &1 / x - &1 / (x + &1) = &1 / (x * (x + &1))`
+thm|REAL_FIELD `&0 < x ==> &1 / x = &1 / x + &1`
+thm|REAL_FIELD `~(x = &0) /\ ~(y = &0) ==> (a / x = b / y <=> a * y = b * x)`
+thm|REAL_FIELD `x / &2 + x / &2 = x`
+thm|REAL_FIELD `inv(x pow 2) = inv x pow 2`
+thm|REAL_FIELD `inv(x pow n) = inv(x pow n)`
+thm|REAL_FIELD `x * inv x = &1`
+thm|REAL_FIELD `!x. &0 < x ==> x * inv x = &1`
+thm|REAL_FIELD `~(x = &1) ==> (&1 - x pow 3) / (&1 - x) = &1 + x + x pow 2`
+thm|REAL_FIELD `s pow 2 = b pow 2 - &4 * a * c /\ ~(a = &0) ==> (a * x pow 2 + b * x + c = &0 <=> x = (-- b + s) / (&2 * a) \/ x = (-- b - s) / (&2 * a))`
+thm|REAL_FIELD `p:bool`
+thm|REAL_FIELD `(if x = &0 then &1 else x * inv x) = &1`
+# --- SMT with linear arithmetic
+str|smt [] `x < y /\ y < z ==> x < z`
+str|smt [] `x < y /\ y < z ==> z < x`
+str|smt [] `x <= y /\ y <= x ==> f x = f y`
+str|smt [] `x <= y /\ y <= x + &1 / &2 ==> f x = f y`
+str|smt [] `m <= n /\ n <= m ==> f m = f n`
+str|smt [] `m < n /\ n < m + 2 ==> f(m + 1) = f n`
+str|smt [] `m < n /\ n < m + 3 ==> f(m + 1) = f n`
+str|smt [] `abs(x - y) < d /\ abs(y - z) < d ==> abs(x - z) < &2 * d`
+str|smt [] `max x y >= x`
+str|smt [] `min x (max y z) <= max z y`
+str|smt [] `MIN m n + MAX m n = m + n`
+str|smt [] `~(n = 0) ==> m DIV n * n <= m`
+str|smt [] `~(n = 0) ==> m MOD n < n`
+str|smt [] `EVEN n \/ ODD n`
+str|smt [] `m - n + n = MAX m n`
+str|smt [] `PRE(SUC n) = n`
+str|smt [] `0 < n ==> SUC(PRE n) = n`
+str|smt [] `(x:int) < y ==> x + &1 <= y`
+str|smt [] `(x:int) < y /\ y < x + &2 ==> f y = f(x + &1)`
+str|smt [] `&0 <= x ==> &(num_of_int x) = x`
+str|smt [] `~(n = &0) ==> &0 <= m rem n /\ m rem n < abs n`
+str|smt [] `&2 * x = &2 * y + &1 ==> F`
+str|smt [] `&2 * x = &2 * y + (&1:int) ==> F`
+str|smt [] `2 * m = 2 * n + 1 ==> F`
+str|smt [] `(!x. f x <= &3) ==> f a + f b <= &6`
+str|smt [] `(!x. f x <= f(x + 1)) ==> f 0 <= f(3:num)`
+str|smt [REAL_LE_SQUARE] `&0 <= x * x + y * y`
+str|smt [REAL_LE_MUL] `&0 <= x /\ &0 <= y ==> &0 <= x * y + x`
+str|smt [] `(if x <= y then y else x) = max x y`
+str|smt [] `[x + &1] = [y + &1] ==> x = y`
+str|smt [] `#0.5 + #0.5 = &1`
+str|smt [] `x < y ==> 1 < 2`
+str|smt [] `x pow 2 + &1 > x pow 2`
+str|smt [] `f(&2 pow 3) = f(&8)`
+str|smtd 1 [REAL_LE_TRANS] `x <= y /\ y <= z /\ z <= w ==> x <= w`
+# --- integers: constants
+str|prio "int"
+str|intc `&5`
+str|intc `-- &5`
+str|intc `-- &0`
+str|intc `&n`
+str|intc `--(-- &5)`
+str|intc `&5:real`
+str|intc `T`
+str|mkint 5
+str|mkint 0
+str|mkint (-5)
+conv|INT_LE_CONV|&1 <= &2
+conv|INT_LE_CONV|-- &2 <= -- &1
+conv|INT_LE_CONV|&0 <= -- &1
+conv|INT_LE_CONV|&n <= &1
+conv|INT_LE_CONV|x <= &1
+conv|INT_LE_CONV|&1:real <= &2
+conv|INT_LT_CONV|&1 < &2
+conv|INT_LT_CONV|-- &1 < -- &2
+conv|INT_LT_CONV|-- &0 < &0
+conv|INT_GE_CONV|&1 >= -- &2
+conv|INT_GT_CONV|&1 > &2
+conv|INT_GT_CONV|&1 > x
+conv|INT_EQ_CONV|-- &2 = -- &2
+conv|INT_EQ_CONV|-- &2 = &2
+conv|INT_EQ_CONV|&2 = -- &2
+conv|INT_EQ_CONV|x = &2
+conv|INT_NEG_CONV|-- &0
+conv|INT_NEG_CONV|--(-- &5)
+conv|INT_NEG_CONV|-- &5
+conv|INT_MUL_CONV|-- &5 * &7
+conv|INT_MUL_CONV|&0 * x
+conv|INT_ADD_CONV|-- &5 + &7
+conv|INT_ADD_CONV|-- &7 + &5
+conv|INT_ADD_CONV|&5 + -- &5
+conv|INT_ADD_CONV|x + &5
+conv|INT_ADD_CONV|&n + &5
+conv|INT_ADD_CONV|&5 + &7:real
+conv|INT_SUB_CONV|&5 - &7
+conv|INT_SUB_CONV|&5 - x
+conv|INT_POW_CONV|-- &2 pow 3
+conv|INT_POW_CONV|&2 pow 10
+conv|INT_POW_CONV|x pow 10
+conv|INT_ABS_CONV|abs(-- &5)
+conv|INT_ABS_CONV|abs x
+conv|INT_MAX_CONV|max (&3) (-- &5)
+conv|INT_MIN_CONV|min (&3) (-- &5)
+conv|INT_MIN_CONV|min x (-- &5)
+conv|INT_SGN_CONV|int_sgn(-- &5)
+conv|INT_SGN_CONV|int_sgn(&5)
+conv|INT_SGN_CONV|int_sgn(&0)
+conv|INT_SGN_CONV|int_sgn x
+conv|INT_DIV_CONV|&7 div &2
+conv|INT_DIV_CONV|-- &7 div &2
+conv|INT_DIV_CONV|&7 div -- &2
+conv|INT_DIV_CONV|-- &7 div -- &2
+conv|INT_DIV_CONV|&0 div &2
+conv|INT_DIV_CONV|x div &2
+conv|INT_DIV_CONV|&7 rem &2
+conv|INT_REM_CONV|&7 rem &2
+conv|INT_REM_CONV|-- &7 rem &2
+conv|INT_REM_CONV|&7 rem -- &2
+conv|INT_REM_CONV|-- &7 rem -- &2
+conv|INT_REM_CONV|x rem &2
+conv|INT_REM_CONV|&7 div &2
+conv|INT_RED_CONV|&2 + &2
+conv|INT_RED_CONV|&2
+conv|INT_RED_CONV|-- &2
+conv|INT_REDUCE_CONV|(&2 + &3) * -- &4 < &0 /\ x = &2 - &2
+conv|INT_REDUCE_CONV|if &7 div &2 = &3 then &7 rem &2 else x
+conv|INT_REDUCE_CONV|1 + 1
+conv|INT_COMPUTE_CONV|(&2 + &3) * -- &4 < &0 /\ x = &2 - &2
+conv|INT_COMPUTE_CONV|(\x. x * x) (&7 - &3)
+conv|INT_COMPUTE_CONV|if x then &1 + &1 else &2
+# --- integers: polynomials, rings, ideals
+conv|INT_POLY_CONV|(x + y) pow 3
+conv|INT_POLY_CONV|(x - y) * (x + y)
+conv|INT_POLY_CONV|x div &2 + x div &2
+conv|INT_POLY_CONV|x:real
+conv|INT_POLY_CONV|x + y - x
+thm|INT_RING `x pow 2 = y pow 2 <=> x = y \/ x = -- y`
+thm|INT_RING `a * x = a * y ==> a = &0 \/ x = y`
+thm|INT_RING `x = &1 ==> x = &2`
+thm|INT_RING `&2 * x = &2 * y ==> x = y`
+thm|INT_RING `x < y`
+str|int_cofs [`x + y`; `x - y`] `x pow 2 - y pow 2`
+str|int_cofs [`x + y`; `x - y`] `&2 * x`
+str|int_cofs [`x + y`; `x - y`] `x:int`
+str|int_cofs [`x + y`; `x - y`] `z:int`
+str|int_cofs [`x + y`; `x:real`] `z:int`
+# --- integers: theorems from the reals, arithmetic
+thm|INT_OF_REAL_C `!x y. x < y ==> x <= y:real`
+thm|INT_OF_REAL_C `x < y ==> x <= y:real`
+thm|INT_OF_REAL_C `abs(x + &2) <= abs x + max (&2) (y pow 2 - y * y + &2):real`
+thm|INT_ARITH `x < y ==> x + &1 <= y`
+thm|INT_ARITH `!x y. x < y ==> x + &1 <= y`
+thm|INT_ARITH `x < y ==> x + &2 <= y`
+thm|INT_ARITH `&2 * x = &2 * y + &1 ==> F`
+thm|INT_ARITH `~(&2 * x = &1)`
+thm|INT_ARITH `x rem &2 = &0 \/ x rem &2 = &1`
+thm|INT_ARITH `x = &3 * x div &3 + x rem &3`
+thm|INT_ARITH `&0 <= n /\ &0 < d ==> n rem d < d`
+thm|INT_ARITH `x rem &6 = &0 ==> x rem &2 = &0`
+thm|INT_ARITH `(&7 * x + &3) div &7 = x`
+thm|INT_ARITH `!x. ?y. x < y`
+thm|INT_ARITH `&m div &n * &n <= &m`
+thm|INT_ARITH `(&m + &2 * &k) div &2 = &k + &m div &2`
+thm|INT_ARITH `abs(x rem y) <= abs x \/ y = &0`
+thm|INT_ARITH `x < y:real`
+thm|INT_ARITH `T`
+thm|INT_ARITH `p:bool`
+thm|INT_ARITH `x div &0 = &0`
+thm|INT_ARITH `x rem &0 = x`
+thm|INT_ARITH `(if x < y then x else y) <= y`
+goal|x < y ==> y < z ==> P u ==> x + &1 < z|e(REPEAT STRIP_TAC)|e ASM_INT_ARITH_TAC
+goal|x < y ==> y < z ==> P u ==> x + &2 < z|e(REPEAT STRIP_TAC)|e ASM_INT_ARITH_TAC
+goal|x < y ==> y < x + &1|e INT_ARITH_TAC
+goal|x < y ==> ~(y < x + &1)|e INT_ARITH_TAC
+# --- divisibility
+thm|INTEGER_RULE `d divides a /\ d divides b ==> d divides (a - b)`
+thm|INTEGER_RULE `d divides a ==> d divides (a + b)`
+thm|INTEGER_RULE `(x == y) (mod n) <=> (y == x) (mod n)`
+thm|INTEGER_RULE `coprime(a,b) /\ coprime(a,c) ==> coprime(a,b * c)`
+thm|INTEGER_RULE `coprime(a,b) /\ coprime(c,b) <=> coprime(a * c,b)`
+thm|INTEGER_RULE `gcd(a,b) divides a`
+thm|INTEGER_RULE `gcd(a,b) = gcd(b,a)`
+thm|INTEGER_RULE `d divides gcd(a,b) <=> d divides a /\ d divides b`
+thm|INTEGER_RULE `lcm(a,b) divides c <=> a divides c /\ b divides c`
+thm|INTEGER_RULE `~(coprime(&0,&0))`
+thm|INTEGER_RULE `coprime(a,&1)`
+thm|INTEGER_RULE `x < y`
+thm|INTEGER_RULE `x = y ==> x divides y`
+thm|INTEGER_RULE `p:bool`
+goal|d divides a ==> d divides (a * b)|e INTEGER_TAC
+goal|d divides a ==> d divides b|e INTEGER_TAC
+conv|INT_REM_DOWN_CONV|((x rem n) * (y rem n)) rem n
+conv|INT_REM_DOWN_CONV|((x rem n) * (y rem m)) rem n
+conv|INT_REM_DOWN_CONV|(-- (x rem n) pow 3 - y) rem n rem n
+conv|INT_REM_DOWN_CONV|x + y
+conv|INT_REM_DOWN_CONV|!x. (x rem n + &1) rem n = &0
+conv|INT_POW_REM_CONV|&2 pow 100 rem &7
+conv|INT_POW_REM_CONV|-- &2 pow 101 rem &7
+conv|INT_POW_REM_CONV|-- &2 pow 100 rem -- &7
+conv|INT_POW_REM_CONV|-- &7 pow 3 rem &7
+conv|INT_POW_REM_CONV|&2 pow 100 rem &0
+conv|INT_POW_REM_CONV|-- &2 pow 3 rem &0
+conv|INT_POW_REM_CONV|x pow 100 rem &7
+conv|INT_POW_REM_CONV|&2 pow n rem &7
+conv|INT_POW_REM_CONV|&2 pow 3
+conv|INT_POW_REM_CONV|&3 pow 123456789 rem &1000000007
+# --- natural numbers
+str|prio "num"
+conv|NUM_TO_INT_CONV|!m n. m + n = n + m
+conv|NUM_TO_INT_CONV|?m. !n. m <= SUC n
+conv|NUM_TO_INT_CONV|m - n <= m
+conv|NUM_TO_INT_CONV|T
+thm|ARITH_RULE `m < n ==> m <= n`
+thm|ARITH_RULE `m < n ==> m < n + 1 /\ SUC m <= n`
+thm|ARITH_RULE `m <= n ==> m < n`
+thm|ARITH_RULE `~(2 * m = 2 * n + 1)`
+thm|ARITH_RULE `~(2 * m + 1 = 2 * n)`
+thm|ARITH_RULE `m - n <= m`
+thm|ARITH_RULE `m - n - p = m - (n + p)`
+thm|ARITH_RULE `~(n = 0) ==> SUC(PRE n) = n`
+thm|ARITH_RULE `n = 2 * n DIV 2 \/ n = 2 * n DIV 2 + 1`
+thm|ARITH_RULE `m MOD 3 < 3`
+thm|ARITH_RULE `~(n = 0) ==> m MOD n < n`
+thm|ARITH_RULE `EVEN n ==> n = 2 * n DIV 2`
+thm|ARITH_RULE `ODD n ==> 1 <= n`
+thm|ARITH_RULE `MAX m n = MAX n m`
+thm|ARITH_RULE `(m + n) * p = m * p + n * p`
+thm|ARITH_RULE `m * n = n * m`
+thm|ARITH_RULE `m * n <= m * n + p`
+thm|ARITH_RULE `x < 2 EXP 3 ==> x <= 7`
+thm|ARITH_RULE `!m. ?n. m < n`
+thm|ARITH_RULE `!m n. m < n ==> ~(n <= m)`
+thm|ARITH_RULE `(!m. m < n) ==> 0 <= n`
+thm|ARITH_RULE `if m <= n then m = MIN m n else n < m`
+thm|ARITH_RULE `x < y:real`
+thm|ARITH_RULE `x < y:int ==> x <= y`
+thm|ARITH_RULE `--n + (n + m):int = m`
+thm|ARITH_RULE `T`
+thm|ARITH_RULE `F`
+thm|ARITH_RULE `p:bool`
+thm|ARITH_RULE `f(n + 1) < f(1 + n) + 1`
+thm|ARITH_RULE `0 < n ==> n DIV 2 < n`
+thm|ARITH_RULE `a < 1000000007 /\ b < 1000000007 ==> a + b < 2000000014`
+thm|ARITH_RULE `n < 256 ==> (n DIV 16) * 16 + n MOD 16 < 256`
+thm|ARITH_RULE `DIST m n = DIST n m`
+goal|m < n ==> n < p ==> Q ==> m + 1 < p|e(REPEAT STRIP_TAC)|e ASM_ARITH_TAC
+goal|m < n ==> n < p ==> Q ==> m + 2 < p|e(REPEAT STRIP_TAC)|e ASM_ARITH_TAC
+goal|m < n ==> (!k. k < m) ==> a - b <= a:num|e(REPEAT DISCH_TAC)|e ASM_ARITH_TAC
+goal|m < n ==> n <= m ==> a < b|e(REPEAT DISCH_TAC)|e ASM_ARITH_TAC
+goal|m <= n|e ARITH_TAC
+prove|!m n. m < n ==> ~(n < m)|ARITH_TAC
+thm|NUMBER_RULE `d divides a /\ d divides b ==> d divides (a + b)`
+thm|NUMBER_RULE `(a * n == 0) (mod n)`
+thm|NUMBER_RULE `coprime(a,b) <=> coprime(b,a)`
+thm|NUMBER_RULE `gcd(a,b) = gcd(b,a)`
+thm|NUMBER_RULE `!a b. gcd(a,b) divides a /\ gcd(a,b) divides b`
+thm|NUMBER_RULE `1 divides n`
+thm|NUMBER_RULE `n divides 0`
+thm|NUMBER_RULE `n divides 1`
+thm|NUMBER_RULE `coprime(a,b) /\ (a * x == a * y) (mod b) ==> (x == y) (mod b)`
+thm|NUMBER_RULE `d divides (a + b) /\ d divides b ==> d divides a`
+thm|NUMBER_RULE `x < y:num`
+thm|NUM_RING `x + 1 = y + 1 ==> x = y`
+thm|NUM_RING `x * y = 0 <=> x = 0 \/ y = 0`

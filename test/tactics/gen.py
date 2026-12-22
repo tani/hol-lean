@@ -67,4 +67,4 @@ for n, line in enumerate(read(sys.argv[1])):
     names.append(f"case{n}")
 open(sys.argv[2], "w").write("\n".join(ml_out) + "\n")
 open(sys.argv[3], "w").write(open(sys.argv[4]).read() + "\n".join(lean_out) + "\n\n" +
-    "def _root_.main : IO Unit := runCases [" + ", ".join(names) + "]\n")
+    "set_option maxRecDepth 100000 in\ndef _root_.main : IO Unit := runCases [" + ", ".join(names) + "]\n")

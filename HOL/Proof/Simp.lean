@@ -810,6 +810,18 @@ def freeze_net (name : String) (thl : List (HolM Thm)) (rep : Bool := false) : H
   let net ← nets_of_thms rep (← canon_thl thl) empty_convnet
   modify fun st => { st with the_nets := st.the_nets.insert name net.net }
 
+/-- Store a net without conversions that have no name. -/
+def save_net (name : String) (net : ConvNet) : HolM Unit := do
+  if net.convs.isEmpty then
+    modify fun st => { st with the_nets := st.the_nets.insert name net.net }
+  else failwith "save_net"
+
+/-- The net that `ONCE_REWRITE_CONV thl` has at the moment, for `FROZEN_CONV`, or that of
+`REWRITE_CONV thl` if `rep` is `true`. -/
+def freeze_rewrite_net [BasicConvs] (name : String) (thl : List (HolM Thm)) (rep : Bool := false) :
+    HolM Unit := do
+  save_net name (← nets_of_thms rep (← canon_thl thl) (← basic_net))
+
 /-- A net stored by `freeze_net`. -/
 def frozen_net (name : String) : HolM ConvNet := do
   match (← get).the_nets[name]? with

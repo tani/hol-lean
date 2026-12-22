@@ -28,17 +28,17 @@ def cases : List (HolM String × String) := [
   (return toString (← rat_of_term (← hol!`-- &3 / &2`)), "-3/2"),
   (do return toString (← rat_of_term (← hol!`&2 / &4`)), "Failure: rat_of_term"),
   (do string_of_term (← term_of_rat (-3 / 6)), "-- &1 / &2"),
-  (pp (REAL_ARITH hol!`abs(x + y) <= abs x + abs y`), "|- abs (x + y) <= abs x + abs y"),
-  (pp (REAL_ARITH hol!`min (x:real) y + max x y = x + y`), "|- min x y + max x y = x + y"),
-  (pp (REAL_ARITH hol!`&(SUC n) > &0`), "|- &(SUC n) > &0"),
-  (pp (REAL_ARITH hol!`(!x. x + y > x + z) ==> y > z`), "|- (forall x. x + y > x + z) ==> y > z"),
-  (pp (REAL_ARITH hol!`x <= y ==> x < y`), "Failure: linear_ineqs: no contradiction"),
+  (pp (RealArith.REAL_ARITH hol!`abs(x + y) <= abs x + abs y`), "|- abs (x + y) <= abs x + abs y"),
+  (pp (RealArith.REAL_ARITH hol!`min (x:real) y + max x y = x + y`), "|- min x y + max x y = x + y"),
+  (pp (RealArith.REAL_ARITH hol!`&(SUC n) > &0`), "|- &(SUC n) > &0"),
+  (pp (RealArith.REAL_ARITH hol!`(!x. x + y > x + z) ==> y > z`), "|- (forall x. x + y > x + z) ==> y > z"),
+  (pp (RealArith.REAL_ARITH hol!`x <= y ==> x < y`), "Failure: linear_ineqs: no contradiction"),
   -- a refutation with the square of a term, for a prover given by the user
-  (pp (GEN_REAL_ARITH { intParms with prover := fun tr hyps =>
+  (pp (RealArith.GEN_REAL_ARITH { intParms with prover := fun tr hyps =>
         return ← tr hyps (.Sum (.Square (← hol!`x + -- &1 * y`)) (.Axiom_lt 0)) }
       hol!`x pow 2 + y pow 2 >= &2 * x * y`), "|- x pow 2 + y pow 2 >= &2 * x * y"),
   -- one that is wrong
-  (pp (GEN_REAL_ARITH { intParms with prover := fun tr hyps => tr hyps (.Rational_lt 1) }
+  (pp (RealArith.GEN_REAL_ARITH { intParms with prover := fun tr hyps => tr hyps (.Rational_lt 1) }
       hol!`x < &1`), "Failure: MP: theorems do not agree")]
 
 run_meta do

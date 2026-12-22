@@ -1,18 +1,15 @@
 import HOL.Frontend.State
-import HOL.Proof.Realarith
+import HOL.Proof.Int_num
 /-
-The theories of HOL Light up to `realarith.ml`.  They are loaded once, when this file is built;
+The theories of HOL Light up to `int.ml`.  They are loaded once, when this file is built;
 the resulting state is in its `.olean` file.  The operators of arithmetic are for natural
-numbers unless types say otherwise, as they are when HOL Light has loaded all of its files.
+numbers unless types say otherwise, since `int.ml` ends with `prioritize_num`.
 -/
 namespace HOL.Library
 open Lean
 
 run_cmd do
-  let load : HolM Unit := do
-    loadRealarith
-    prioritize_num
-  let st ← Lean.ofExcept load.exec
+  let st ← Lean.ofExcept loadInt.exec
   -- the only axioms are those of HOL Light, literally as in `HOL/Spec/Standard.lean`
   let axs := st.theory.decls.reverse.filterMap fun
     | .newAxiom φ => some φ

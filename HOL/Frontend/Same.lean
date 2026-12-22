@@ -31,6 +31,11 @@ instance {β : Type} [BEq β] : BEq (Std.TreeMap (Nat × Nat) β rowCmp) := ⟨f
 deriving instance BEq for SmtQuant
 deriving instance BEq for DistinctGroup
 deriving instance BEq for Distinctness
+deriving instance BEq for IntSyntax
+deriving instance BEq for SmtArithType
+deriving instance BEq for SmtArith
+/-- a cache -/
+instance : BEq SmtMemo := ⟨fun _ _ => true⟩
 instance : BEq ThmTable := ⟨fun a b => a.ths == b.ths⟩
 
 namespace Compute

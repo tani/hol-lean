@@ -327,8 +327,12 @@ hol_step do
     REWRITE_TAC [REAL_ADD_RINV, REAL_ADD_LID])
   save_table "REAL_INT_ADD_CONV" pths.toArray
 
-def REAL_INT_ADD_CONV.general : TermConv := fun tm => withFailure "REAL_INT_ADD_CONV" do
-  let pths ← thm_table "REAL_INT_ADD_CONV"
+/-- The addition of constants that are not opposite, in a table with the six lemmas above: for the
+reals here and for the integers in `Int.lean`, with the constants `--`, `&` and `+` and a
+recognizer for integer constants. -/
+def CalcInt.ADD_CONV (name : String) (neg_tm amp_tm add_tm : Term) (is_const : Term → Bool) :
+    TermConv := fun tm => withFailure name do
+  let pths ← thm_table name
   let nadd (m n : Term) : HolM Thm := do
     NUM_ADD_CONV (← mk_binop (.const "+" (.fn num (.fn num num))) m n)
   let AMP (th : HolM Thm) : HolM Thm := AP_TERM amp_tm th
@@ -337,7 +341,7 @@ def REAL_INT_ADD_CONV.general : TermConv := fun tm => withFailure "REAL_INT_ADD_
   let inst (m n : Term) (i : Nat) : HolM Thm :=
     INST [(m, Term.var "m" num), (n, Term.var "n" num)] pths[i - 1]!
   let (l, r) ← dest_binop add_tm tm
-  if !is_realintconst l || !is_realintconst r then fail
+  if !is_const l || !is_const r then fail
   if (← rator l) == neg_tm then
     let m ← rand (← rand l)
     if (← rator r) == neg_tm then
@@ -370,7 +374,8 @@ def REAL_INT_ADD_CONV.general : TermConv := fun tm => withFailure "REAL_INT_ADD_
       TRANS (inst m n 6) (AMP (nadd m n))
 
 def REAL_INT_ADD_CONV : TermConv := fun tm => do
-  (← FROZEN_REWRITE_CONV "REAL_INT_ADD_CONV" I ORELSEC REAL_INT_ADD_CONV.general) tm
+  (← FROZEN_REWRITE_CONV "REAL_INT_ADD_CONV" I ORELSEC
+    ADD_CONV "REAL_INT_ADD_CONV" neg_tm amp_tm add_tm is_realintconst) tm
 
 hol_step freeze_net "REAL_INT_SUB_CONV" [real_sub]
 

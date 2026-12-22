@@ -2229,6 +2229,14 @@ def SMT_PRESIMP_CONV [BasicConvs] : TermConv := fun tm => do
   let tm' ← rand (concl th)
   if hasTermCond tm' then TRANS th (conds tm') else return th
 
+/-- Run the search, and forget the results kept by the solver for arithmetic. -/
+private def forgetting {α : Type} (x : HolM α) : HolM α := do
+  let r ← tryCatch x fun e => do
+    modify fun st => { st with smt_memo := {} }
+    throw e
+  modify fun st => { st with smt_memo := {} }
+  return r
+
 /-- The main rule, with a given limit on the clauses that may be added during the search
 (instances of quantified formulas and of lemmas, and what the theory solvers return); `SMT` is
 this with the limit `smt_max_instances`.  A small limit gives an attempt that either succeeds
@@ -2251,8 +2259,8 @@ def GEN_SMT [b : BasicConvs] (limit : Nat) (ths : List (HolM Thm)) (tm : HolM Te
     -- the terms in it
     return if concl th' == tTm && (find_term? is_abs (concl th)).isNone then th else th'
   let goal ← CONV_RULE SMT_PRESIMP_CONV (ASSUME (mk_neg tm))
-  modify fun st => { st with smt_branches := 0 }
-  let (th, skolems) ← Sat.run fun σ r => do
+  modify fun st => { st with smt_branches := 0, smt_memo := {} }
+  let (th, skolems) ← forgetting <| Sat.run fun σ r => do
     let st ← smt_create r limit
     st.lemmas.set s.smt_lemmas
     st.fresh.set (ths.foldr (fun (th : Thm) n => max n (genvar_index (concl th :: hyp th)))

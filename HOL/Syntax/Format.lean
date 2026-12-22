@@ -79,29 +79,29 @@ def sizes (toks : Array Tok) : Array (Option (Nat × Nat)) := Id.run do
   return out
 
 structure State where
-  /-- position on the line -/
-  col : Nat := 0
-  indent : Nat := 0
+  /-- position on the line, counted from the indentation, even if that is negative -/
+  col : Int := 0
+  indent : Int := 0
   atStart : Bool := true
   /-- open boxes: how they are broken (`none`: they fit), and the indentation -/
   boxes : List (Option Box × Int) := []
   out : String := ""
 
 def newline (margin : Nat) (s : State) (indent : Int) : State :=
-  let i := min (margin - 10) indent.toNat
-  { s with out := (s.out.push '\n').pushn ' ' i, col := i, indent := i, atStart := true }
+  let i := min ((margin : Int) - 10) indent
+  { s with out := (s.out.push '\n').pushn ' ' i.toNat, col := i, indent := i, atStart := true }
 
 /-- Print one token of the given size (`none`: more than a line). -/
 def step (margin : Nat) (s : State) (t : Tok) (size : Option Nat) : State :=
   let tooBig := match size with
     | none => true
-    | some n => (n + s.col : Nat) > margin
+    | some n => n + s.col > margin
   match t with
   | .text x =>
     if x.isEmpty then s else { s with out := s.out ++ x, col := s.col + x.length, atStart := false }
   | .cls => { s with boxes := s.boxes.drop 1 }
   | .opn b ind =>
-    let s := if s.col > margin - 10 then
+    let s := if s.col > (margin : Int) - 10 then
         -- a box cannot be opened that far to the right
         match s.boxes with
         | (some .h, _) :: _ | (none, _) :: _ | [] => s
@@ -109,7 +109,7 @@ def step (margin : Nat) (s : State) (t : Tok) (size : Option Nat) : State :=
       else s
     let tooBig := match size with
       | none => true
-      | some n => (n + s.col : Nat) > margin
+      | some n => n + s.col > margin
     { s with boxes := (if tooBig || b == .v then some b else none, s.col + ind) :: s.boxes }
   | .brk n off =>
     let same : State := { s with out := s.out.pushn ' ' n, col := s.col + n }
@@ -141,7 +141,7 @@ def layout (toks : Array Tok) (margin : Nat := 78) : String := Id.run do
       let size := match t with
         | .text _ | .cls => some t.length
         | _ => sz[j]!.bind fun (n, k) => if k ≤ i then some n else none
-      if size.isNone && right - left + s.col < margin then break
+      if size.isNone && (right - left : Nat) + s.col < margin then break
       s := step margin s t size
       left := left + t.length
       front := j + 1

@@ -3,8 +3,11 @@ def with_stats (x : HolM String) : HolM String := do
   modify fun st => { st with sat_stats := [] }
   let r ← tryCatch x fun s => return "failure " ++ s
   return r ++ " " ++ toString (← get).sat_stats
-def smt [BasicConvs] (ths : List (HolM Thm)) (tm : HolM Term) : HolM String := with_stats (sthm (SMT ths tm))
-def smtl [BasicConvs] (n : Nat) (ths : List (HolM Thm)) (tm : HolM Term) : HolM String :=
+def smt [BasicConvs] (ths : List (HolM Thm)) (tm : HolM Term) : HolM String := do
+  let tm ← tm
+  with_stats (sthm (SMT ths tm))
+def smtl [BasicConvs] (n : Nat) (ths : List (HolM Thm)) (tm : HolM Term) : HolM String := do
+  let tm ← tm
   with_stats (sthm (GEN_SMT n ths tm))
 def smtd [BasicConvs] (n : Nat) (ths : List (HolM Thm)) (tm : HolM Term) : HolM String := do
   let d := (← get).smt_depth

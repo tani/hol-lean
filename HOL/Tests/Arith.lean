@@ -139,7 +139,7 @@ run_meta do
   for (n, l) in [(("ADD_SYM" : String), `add_sym), ("EQ_ADD_LCANCEL", `eq_add_lcancel),
       ("LE_LT", `le_lt), ("num_WOP", `num_wop), ("EXP_ADD", `exp_add), ("SUB_ADD", `sub_add)] do
     let some th := st.theorems[n]? | throwError n
-    exportThm th (fun n => st.theorems[n]?) (`HOL.Tests.Arith ++ l)
+    exportThm th st.stored? (`HOL.Tests.Arith ++ l)
 
 /-- info: HOL.Tests.Arith.add_sym (m n : Nat) : m + n = n + m -/
 #guard_msgs in #check add_sym

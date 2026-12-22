@@ -819,6 +819,19 @@ def frozen_net (name : String) : HolM ConvNet := do
 def FROZEN_REWRITE_CONV (name : String) (cnvl : Conv → Conv) : Conv := do
   cnvl (REWRITES_CONV (← frozen_net name))
 
+/-- The same for a net of conversions, given by names in the current instance of `BasicConvs`,
+together with the basic net: `REWRITES_CONV (itlist (uncurry net_of_conv) l (basic_net()))`.
+It is used by `FROZEN_CONV`. -/
+def freeze_convs [BasicConvs] (name : String) (l : List (String × HolM Term)) : HolM Unit := do
+  l.forM (check_conv ·.1)
+  let net ← itlistM (fun (s, pat) net => return enterGconv [] (← pat, (2, .named s)) net) l
+    (← basic_net)
+  modify fun st => { st with the_nets := st.the_nets.insert name net.net }
+
+/-- `REWRITES_CONV` for a net stored by `freeze_convs`. -/
+def FROZEN_CONV [b : BasicConvs] (name : String) : Conv := do
+  return REWRITES_CONV { ← frozen_net name with basic := b }
+
 def GEN_REWRITE_CONV (cnvl : Conv → Conv) (thl : List (HolM Thm)) : Conv :=
   GENERAL_REWRITE_CONV false cnvl (pure empty_convnet) thl
 

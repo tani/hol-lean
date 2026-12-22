@@ -27,6 +27,7 @@ instance {β : Type} [BEq β] : BEq (Std.TreeMap String β) := ⟨fun a b => a.t
 instance : BEq Theory := ⟨fun a b => a.size == b.size && (a.isSuffix b).decide⟩
 
 deriving instance BEq for SmtQuant
+instance : BEq ThmTable := ⟨fun a b => a.ths == b.ths⟩
 
 namespace Compute
 /-! Sets of rewrites: the theorem of a rewrite determines the rest of it. -/

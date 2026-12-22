@@ -56,6 +56,11 @@ import HOL.Proof.Compute
 import HOL.Proof.Nums
 import HOL.Proof.Recursion
 import HOL.Proof.Arith
+import HOL.Proof.Wf
+import HOL.Proof.WTerm
+import HOL.Proof.Calc_num
+import HOL.Proof.Normalizer
+import HOL.Proof.Grobner
 import HOL.Frontend.State
 import HOL.Frontend.Syntax
 import HOL.Frontend.Commands

@@ -26,7 +26,10 @@ structure Entry where
   theory : Theory
   /-- new theorems by name -/
   theorems : Array (String × Thm)
-  /-- The state at the end of the module, without the theorems, if anything else changed. -/
+  /-- new or changed tables of lemmas (`ThmTable`) -/
+  tables : Array (String × ThmTable) := #[]
+  /-- The state at the end of the module, without the theorems and tables, if anything else
+  changed. -/
   rest : Option HolState
   deriving Inhabited
 
@@ -69,7 +72,13 @@ def merge (es : Array Entry) : Except String HolState := do
               throw s!"incompatible HOL Light states: different theorems with the name {n} {
                 ""}are in the imported modules {e'.module} and {e.module}"
           thms := thms.insert n (th.liftTo T (h'.trans h), e)
-  return { base with theorems := thms.foldl (fun m n (th, _) => m.insert n th) {} }
+  let mut tables : Std.TreeMap String ThmTable := {}
+  for e in es do
+    for (n, t) in e.tables do
+      tables := tables.insert n { t with ths := ← t.ths.mapM (·.lift T) }
+  return { base with
+    theorems := thms.foldl (fun m n (th, _) => m.insert n th) {}
+    thm_tables := tables }
 
 /-- The entry of a finished module. -/
 def Session.toEntry (s : Session) (module : Name) : Option Entry := do
@@ -80,10 +89,13 @@ def Session.toEntry (s : Session) (module : Name) : Option Entry := do
     match th.lift st.theory with
     | .ok th => new.push (n, th)
     | .error _ => new
+  let tables := if s.changed then
+      st.thm_tables.toArray.filter fun (n, t) => old.thm_tables[n]? != some t
+    else #[]
   if new.isEmpty && !s.changed then none else
   return {
-    module, ancestors := s.ancestors, theory := st.theory, theorems := new
-    rest := if s.changed then some { st with theorems := {} } else none }
+    module, ancestors := s.ancestors, theory := st.theory, theorems := new, tables
+    rest := if s.changed then some { st with theorems := {}, thm_tables := {} } else none }
 
 initialize sessionExt : PersistentEnvExtension Entry Session Session ←
   registerPersistentEnvExtension {

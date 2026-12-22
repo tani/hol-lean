@@ -289,7 +289,7 @@ def goalText (st : HolState) (g : Goal) : String :=
 /-- A HOL proof of `hyps ⊢ goal`, turned into a Lean proof. -/
 def transport (st : HolState) (th : Thm) (s : ToHol.State) (hyps : List (HOL.Term × Expr)) :
     MetaM Expr := do
-  let stored := fun n : String => st.theorems[n]?
+  let stored := st.stored?
   let name ← mkAuxDeclName `_hol_light
   let (rawName, args) ← Export.runTrans th.thy stored (fun n => stored (Export.tyWitnessName n)) name do
     modify fun s => { s with localPrefix? := some (name ++ `thm) }

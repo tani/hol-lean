@@ -120,7 +120,7 @@ def phraseCore (names : List String) (start stop : Nat) (x : HolM (List Thm)) :
         let text := ((string_of_term ax).eval st).toOption.getD ""
         logWarningAt ref m!"the axiom {text} is not one of HOL Light's three; {
           ""}the consistency proof does not cover the theory any more"
-      try Export.exportDecls st.theory fun n => st.theorems[n]?
+      try Export.exportDecls st.theory st.stored?
       catch e => logWarningAt ref m!"no Lean counterparts for the new declarations: {e.toMessageData}"
 
 def phrase0 (start stop : Nat) (x : HolM Unit) := phraseCore [] start stop (do x; return [])
@@ -283,7 +283,7 @@ elab_rules : command
     let declName ← fullName l
     liftTermElabM do
       -- the proof is translated for the stored theorem, once for all uses
-      withRef n <| Export.exportThm (th.store name) (fun n => st.theorems[n]?) declName
+      withRef n <| Export.exportThm (th.store name) st.stored? declName
       addDeclarationRangesFromSyntax declName (← getRef) l
       if let some doc := _doc then addDocString declName (mkNullNode) doc
       Term.addTermInfo' l (mkConst declName) (isBinder := true)

@@ -174,7 +174,7 @@ run_meta do
   let goal := hol!`(?x:A. P x /\ Q x) ==> (?x. Q x) /\ (?x. P x)`
   let .ok th := (prove (goal, tac)).eval st | throwError "prove"
   let env ← getEnv
-  exportThm th (fun n => st.theorems[n]?) `test
+  exportThm th st.stored? `test
   let t ← Meta.inferType (.const `test [])
   setEnv env
   logInfo m!"{t}"

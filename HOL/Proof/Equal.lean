@@ -26,6 +26,8 @@ abbrev TermConv := Term → HolM Thm
 abbrev Conv := HolM TermConv
 
 instance : Coe TermConv Conv := ⟨pure⟩
+/-- Rules that prove a term, such as `TAUT`, are conversions too: `CONV_TAC TAUT`. -/
+instance : Coe (HolM Term → HolM Thm) Conv := ⟨fun rule => pure fun tm => rule (pure tm)⟩
 
 /-- `conv tm` -/
 def apply_conv (conv : Conv) (tm : HolM Term) : HolM Thm := do

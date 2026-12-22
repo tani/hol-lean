@@ -32,6 +32,10 @@
 | `nums.ml` | `HOL/Proof/Nums.lean` | complete |
 | `recursion.ml` | `HOL/Proof/Recursion.lean` | complete |
 | `arith.ml` | `HOL/Proof/Arith.lean` | complete |
+| `wf.ml` | `HOL/Proof/Wf.lean` | complete |
+| `calc_num.ml` | `HOL/Proof/Calc_num.lean`, rules for well typed terms in `HOL/Proof/WTerm.lean` | complete, the same steps of calculation, see below |
+| `normalizer.ml` | `HOL/Proof/Normalizer.lean` | complete |
+| `grobner.ml` | `HOL/Proof/Grobner.lean` | complete, the same search |
 
 ## Conventions
 
@@ -47,7 +51,8 @@
   runs the steps before it. `loadBool` runs everything up to `tactics.ml`,
   `loadTrivia` everything up to `trivia.ml`, `loadArith` everything up to `arith.ml` (it calls
   `loadCanon`, `loadMeson`, `loadQuot`, `loadImpconv`, `loadSat`, `loadSmt`, `loadPair`, `loadCompute`,
-  `loadNums` and `loadArithMl`). The single steps with their names are in
+  `loadNums` and `loadArithMl`), and `loadGrobner` everything up to `grobner.ml` (`loadArith`, `loadWf`,
+  `loadCalcNum`, `loadNormalizer` and `loadGrobnerMl`). The single steps with their names are in
   the list `f.steps`.
 * Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the
   state as `"RULE.pth"`.
@@ -61,6 +66,8 @@
   application. Failures of the two are caught at the same places as upstream. Apply a
   conversion with `(← conv) tm` or `apply_conv conv tm`; write one as
   `return fun tm => ...`.
+* A rule that proves a term (`TAUT`, `NUM_RING`) is coerced to a conversion, so that
+  `CONV_TAC NUM_RING` is as upstream.
 * `THEN`, `THENL`, `ORELSE`, `THENC`, `ORELSEC`, `THEN_TCL`, `ORELSE_TCL` are infix operators
   of one precedence, associating to the left, as with `pa_j`. The functions are `then_`,
   `thenc_` etc. ML's `o` is `∘`, and `by` is `by_`.
@@ -74,6 +81,13 @@
   the rewriter needs this argument too, to see conversions that are declared later.
 * A conversion that upstream builds once from some theorems, before it is applied, is kept
   as a net in the state: `hol_step freeze_net "NAME" [ths]`, `FROZEN_REWRITE_CONV "NAME" TOP_DEPTH_CONV`.
+  The same for conversions with patterns: `freeze_convs "NAME" [("MY_CONV", pattern)]`, `FROZEN_CONV "NAME"`.
+* Lemmas that a rule uses at every step of a long calculation are in an array in the state:
+  `save_table "NAME" ths`, `thm_table "NAME"` (`HolState.thm_tables`). Proof objects refer to the lemma
+  number `i` as `"NAME#i"`. `HolState.stored?` finds theorems by name and those of tables.
+* Programs that take large terms apart and instantiate a theorem at each step use the rules
+  of `HOL/Proof/WTerm.lean`. These are the rules of the kernel for terms with a proof that they are
+  well typed; the usual ones check the types of the terms again, node by node.
 * `new_definition` is that of `pair.ml` with paired arguments. Its simpler predecessor of
   `drule.ml` is `Drule.new_definition`; files before `pair.ml` say `open Drule (new_definition)`.
 * `new_type_definition` and `new_basic_type_definition` store the theorem they get, as
@@ -188,10 +202,24 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   `monitoring` and `stoppers` are the fields `compute_monitoring` and `compute_stoppers`, lists of names
   of constants. `listItems` lists the constants in the order in which they were added, and
   not those that only occurred in terms reduced.
+  `rws_of` and the reference `auto_import_definitions`, which nothing uses, do not exist.
 * `nums.ml`: `num_tydef`, a pair upstream, is `num_tydef_1` and `num_tydef_2`. The first
   versions of `NOT_SUC`, `num_INDUCTION` and `num_Axiom`, about `_0`, are `NOT_SUC_0` etc.
   `mk_numeral` and `dest_numeral` use `Nat`, so `mk_small_numeral` and `dest_small_numeral`
   are the same functions.
+* `calc_num.ml`: the lemmas inside the big definition are theorems with names like
+  `NUM_SHIFT_CONV.pth_0`; its 2048 clauses for sums of two digits to the base 16 and other lemmas
+  are the table "NUM". The functions inside it, such as `NUM_SQUARE_RULE`, are in the namespace
+  `HOL.NUM` and work on `WTerm`s. Upstream's `Match_failure` for terms that are no numerals is a
+  failure. `num_red_conv_list` has names of conversions (see `BasicConvs`), and
+  `num_compute_add_convs` returns the new `Compset`.
+* `normalizer.ml`: `SEMIRING_NORMALIZERS_CONV` makes its 38 theorems each time it is run. For a
+  conversion that is used often, keep them: `save_table "NAME" (← Normalizer.thms sth rth)` and
+  `Normalizer.lift (← thm_table "NAME") ops Normalizer.POLYNOMIAL_CONV`, as `NUM_NORMALIZE_CONV` does.
+  The conversions given for constants must not fail on constants.
+* `grobner.ml`: the 13 parameters of `RING` are a structure, `RingParms`, with upstream's names;
+  numbers are of the type `Rat` of Lean. The theory of the algorithm is in the namespace
+  `HOL.Grobner`. The progress that upstream always prints is reported only if `verbose` is set.
 * Theorems local to a phrase (`let COND_CONG = ... in extend_basic_congs`) are stored
   as `"basic_congs.COND_CONG"` etc.
 
@@ -215,16 +243,25 @@ search, which are the same; also quotient types, the hooks of `smt.ml` and `Comp
 `test/impconv` compares the goals after implicational rewriting, on hand written and on random
 cases. Cases that do not terminate upstream are left out.
 
+`test/calc` compares the statements of all theorems from `wf.ml` to `grobner.ml`, the conversions for
+numerals and polynomials, and `NUM_RING` with the sizes of the basis at each step, on hand written
+and on random cases.
+
 ## Loading time
 
 `loadArith` (634 theorems) takes about 17 s in the interpreter and 1.2 s compiled, of which
-`arith.ml` 13 s and 0.9 s. Hence `precompileModules = true` is set in `lakefile.toml`.
+`arith.ml` 13 s and 0.9 s. Hence `precompileModules = true` is set in `lakefile.toml`. The files after
+it take, compiled: `wf.ml` 0.7 s, `calc_num.ml` 0.5 s, `normalizer.ml` 0.1 s, `grobner.ml` 0.1 s.
 
-`HOL/Library/Core.lean` runs it once, in the build. Its `.olean` file has 5.9 MB, with all proof
+A product of two numbers of 1000 digits takes `NUM_MULT_CONV` 0.9 s, one of 170 digits 0.07 s;
+upstream, in OCaml's bytecode, takes 1.3 s and 0.1 s.
+
+`HOL/Library/Core.lean` runs `loadGrobner` once, in the build. Its `.olean` file has 11 MB, with all proof
 objects. A file that imports it gets the state in about 2.5 ms, also in the interpreter.
 A module that adds a few theorems or definitions stores about 0.05 to 0.5 MB.
 
-`HOL/Library/Export.lean` translates all theorems to Lean in 16 s (35 MB, mostly proofs).
+`HOL/Library/Export.lean` translates all theorems to Lean in 31 s (55 MB, mostly proofs).
 
-A build of everything from scratch takes 2 min 25 s on 4 cores, including tests. Files checked
+A build of everything from scratch took 2 min 25 s on 4 cores, including tests, when the port
+ended with `arith.ml`. Files checked
 with `lake env lean FILE` run in the interpreter; `lake lean FILE` uses the compiled code.

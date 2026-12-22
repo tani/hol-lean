@@ -1,4 +1,5 @@
 import HOL.Proof.Equal
+import HOL.Proof.WTerm
 /-
 Boolean theory including (intuitionistic) definitions of logical connectives:
 `bool.ml` of HOL Light (John Harrison, University of Cambridge Computer Laboratory;
@@ -49,6 +50,9 @@ private abbrev t : Term := .var "t" .bool
 private abbrev P : Term := .var "P" .bool
 private abbrev Q : Term := .var "Q" .bool
 private abbrev R : Term := .var "R" .bool
+-- the same as variables for `WTerm.INST`
+private abbrev pv : String × Ty := ("p", .bool)
+private abbrev qv : String × Ty := ("q", .bool)
 /-- `P:A->bool` -/
 private abbrev PA : Term := .var "P" (.fn aty .bool)
 /-- `x:A` -/
@@ -72,7 +76,7 @@ hol_thm EQT_INTRO.pth := do
 
 def EQT_INTRO (th : HolM Thm) : HolM Thm := do
   let th ← th
-  EQ_MP (INST [(concl th, t)] EQT_INTRO.pth) th
+  EQ_MP (WTerm.INST [(← WTerm.concl (← get).theory th, ("t", .bool))] (← EQT_INTRO.pth)) th
 
 /-! ### Rules for /\ -/
 
@@ -104,7 +108,8 @@ hol_thm CONJ.pth := do
 def CONJ (th1 th2 : HolM Thm) : HolM Thm := do
   let th1 ← th1
   let th2 ← th2
-  let th ← INST [(concl th1, p), (concl th2, q)] CONJ.pth
+  let T := (← get).theory
+  let th ← WTerm.INST [(← WTerm.concl T th1, pv), (← WTerm.concl T th2, qv)] (← CONJ.pth)
   EQ_MP (EQ_MP (DEDUCT_ANTISYM_RULE th1 th) th1) th2
 
 hol_thm CONJUNCT1.pth := do
@@ -114,8 +119,10 @@ hol_thm CONJUNCT1.pth := do
 def CONJUNCT1 (th : HolM Thm) : HolM Thm := do
   let th ← th
   withFailure "CONJUNCT1" do
-    let (l, r) ← dest_conj (concl th)
-    EQ_MP (DEDUCT_ANTISYM_RULE th (INST [(l, P), (r, Q)] CONJUNCT1.pth)) th
+    let _ ← dest_conj (concl th)
+    let (l, r) ← (← WTerm.concl (← get).theory th).args2
+    EQ_MP (DEDUCT_ANTISYM_RULE th
+      (WTerm.INST [(l, ("P", .bool)), (r, ("Q", .bool))] (← CONJUNCT1.pth))) th
 
 hol_thm CONJUNCT2.pth := do
   let th3 ← EQ_MP (applyDef AND_DEF P Q) (ASSUME (mk_conj (P, Q)))
@@ -124,8 +131,10 @@ hol_thm CONJUNCT2.pth := do
 def CONJUNCT2 (th : HolM Thm) : HolM Thm := do
   let th ← th
   withFailure "CONJUNCT2" do
-    let (l, r) ← dest_conj (concl th)
-    EQ_MP (DEDUCT_ANTISYM_RULE th (INST [(l, P), (r, Q)] CONJUNCT2.pth)) th
+    let _ ← dest_conj (concl th)
+    let (l, r) ← (← WTerm.concl (← get).theory th).args2
+    EQ_MP (DEDUCT_ANTISYM_RULE th
+      (WTerm.INST [(l, ("P", .bool)), (r, ("Q", .bool))] (← CONJUNCT2.pth))) th
 
 def CONJ_PAIR (th : HolM Thm) : HolM (Thm × Thm) := do
   let th ← th
@@ -156,9 +165,10 @@ hol_thm MP.rth := do
 def MP (ith th : HolM Thm) : HolM Thm := do
   let ith ← ith
   let th ← th
-  let (ant, con) ← dest_imp (concl ith)
-  if aconv ant (concl th) then
-    EQ_MP (EQ_MP (DEDUCT_ANTISYM_RULE th (INST [(ant, p), (con, q)] MP.rth)) th) ith
+  let _ ← dest_imp (concl ith)
+  let (ant, con) ← (← WTerm.concl (← get).theory ith).args2
+  if aconv ant.tm (concl th) then
+    EQ_MP (EQ_MP (DEDUCT_ANTISYM_RULE th (WTerm.INST [(ant, pv), (con, qv)] (← MP.rth))) th) ith
   else failwith "MP: theorems do not agree"
 
 hol_thm DISCH.pth := SYM (BETA_RULE (AP_THM (AP_THM IMP_DEF p) q))

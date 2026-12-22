@@ -3,7 +3,7 @@ import HOL.Export.Num
 /-
 Export of HOL theorems as native Lean theorems.
 
-    run_cmd exportThmCmd th (fun n => state.theorems[n]?) `add_comm
+    run_cmd exportThmCmd th state.stored? `add_comm
 
 declares the Lean theorem `add_comm`.  HOL types and constants with a counterpart in
 Lean are registered with `hol_map_type` and `hol_map_const` (`HOL/Export/Ext.lean`,

@@ -335,9 +335,29 @@ def type_matchList? : List Ty → List Ty → TyInst → Option TyInst
   | a :: l, b :: m, sofar => (type_matchList? l m sofar).bind (type_match? a b)
   | _, _, _ => none
 end
+/-- The message with which `type_match` fails: the type is taken apart before the comparison. -/
+partial def type_match_error (vty cty : Ty) (sofar : TyInst) : Except String TyInst :=
+  let args : Ty → List Ty
+    | .fn a b => [a, b]
+    | .app _ l => l
+    | _ => []
+  match vty, cty with
+  | .var _, _ => match type_match? vty cty sofar with
+    | some i => .ok i
+    | none => .error "type_match"
+  | _, .var _ => .error "dest_type: type variable not a constructor"
+  | _, _ =>
+    let same : Bool := match vty, cty with
+      | .bool, .bool | .fn .., .fn .. => true
+      | .app c _, .app d _ => c == d
+      | _, _ => false
+    if same then ((args vty).zip (args cty)).foldrM (fun (a, b) s => type_match_error a b s) sofar
+    else .error "type_match"
 /-- `type_match vty cty sofar`: extend `sofar` so that it maps `vty` to `cty`. -/
 def type_match (vty cty : Ty) (sofar : TyInst) : HolM TyInst :=
-  getOrFail "type_match" (type_match? vty cty sofar)
+  match type_match? vty cty sofar with
+  | some i => return i
+  | none => type_match_error vty cty sofar
 
 /-- Conventional matching version of `mk_const`. -/
 def mk_mconst : String × Ty → HolM Term

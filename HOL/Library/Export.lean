@@ -18,7 +18,7 @@ def isPublic (n : String) : Bool := n.all fun c => c.isAlphanum || c == '_' || c
 set_option maxHeartbeats 0 in
 run_meta do
   let st ← Frontend.getHol
-  let stored := fun n => st.theorems[n]?
+  let stored := st.stored?
   exportDecls st.theory stored
   let l := st.theorems.toList.filter fun (n, th) => isPublic n && (hyp th).isEmpty
   exportThms st.theory (l.map fun (n, th) => (th.store n, `HOL.Native ++ .mkSimple n)) stored

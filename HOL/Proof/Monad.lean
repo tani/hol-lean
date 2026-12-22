@@ -18,6 +18,15 @@ of upstream.
 -/
 namespace HOL
 
+/-- Theorems that a rule needs at every step, in an array, so that they need not be looked up
+by name.  The theorem with the number `i` of the table `T` is `"T#i"` in proof objects. -/
+structure ThmTable where
+  /-- the theorems with their proof objects -/
+  full : Array Thm
+  /-- the theorems with references as proof objects -/
+  ths : Array Thm
+  deriving Inhabited
+
 /-- The `prefix`/`infix`/`binder` status and the other global references of upstream. -/
 structure HolState where
   -- `fusion.ml`
@@ -63,6 +72,8 @@ structure HolState where
   -- Stores of later files
   /-- Theorems that are ML toplevel values upstream, by name. -/
   theorems : Std.TreeMap String Thm := {}
+  /-- Tables of lemmas, by name. -/
+  thm_tables : Std.TreeMap String ThmTable := {}
   /-- `inductive_type_store` of `ind_types.ml`: for each type the number of its
   constructors, the induction theorem and the recursion theorem -/
   inductive_type_store : List (String × Nat × Thm × Thm) := []
@@ -402,6 +413,25 @@ def num_of_string (s : String) : Option Nat :=
   | l => go 10 l
 
 /-! ### The theorem store -/
+
+/-- The theorem that a proof object refers to by the given name. -/
+def HolState.stored? (st : HolState) (name : String) : Option Thm :=
+  match st.theorems[name]? with
+  | some th => some th
+  | none => match name.splitOn "#" with
+    | [t, i] => do (← st.thm_tables[t]?).full[← i.toNat?]?
+    | _ => none
+
+/-- Store an array of lemmas; see `ThmTable`. -/
+def save_table (name : String) (ths : Array Thm) : HolM Unit :=
+  modify fun st => { st with thm_tables := st.thm_tables.insert name {
+    full := ths, ths := ths.mapIdx fun i th => th.store s!"{name}#{i}" } }
+
+/-- The lemmas stored by `save_table`.  They may belong to an earlier theory. -/
+def thm_table (name : String) : HolM (Array Thm) := do
+  match (← get).thm_tables[name]? with
+  | some t => return t.ths
+  | none => failwith s!"there is no table {name}"
 
 /-- Fetch a theorem that is an ML toplevel value upstream: `thm "AND_DEF"`.  It is
 returned as a theorem of the current theory, and its proof object is only the

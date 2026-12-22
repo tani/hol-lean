@@ -1,0 +1,250 @@
+# Cases in the format of test/tactics/cases.txt; also
+#   str|ring `tm`     NUM_RING: the theorem or the failure, and the numbers of basis elements and
+#                     critical pairs at each step; str|bring `tm` for the field with two elements
+#   conv|POLY_C|tm    the normalizer for :num with the opposite order of variables; also ADD_C etc.
+#   conv|BPOLY_C|tm   the normalizer for the field with two elements; also BADD_C etc.
+# --- wf.ml
+goal|WF ((<<):A->A->bool) ==> !x. P x|e DISCH_TAC|e(WF_INDUCT_TAC `MEASURE f`)
+goal|!m n:num. P m n|e(WF_INDUCT_TAC `m + n:num`)
+goal|!m n:num. P m n|e GEN_TAC|e(WF_INDUCT_TAC `n:num`)
+goal|!l:A k:num. Q l ==> R k l|e(WF_INDUCT_TAC `(f:A->num) l`)
+goal|p ==> P (n:num)|e DISCH_TAC|e(WF_INDUCT_TAC `n:num`)
+goal|p ==> P (n:num)|e DISCH_TAC|e(WF_INDUCT_TAC `x:A`)
+# --- calc_num.ml
+conv|NUM_EVEN_CONV|EVEN 0
+conv|NUM_EVEN_CONV|EVEN 1
+conv|NUM_EVEN_CONV|EVEN 6
+conv|NUM_ODD_CONV|ODD 0
+conv|NUM_ODD_CONV|ODD 7
+conv|NUM_ODD_CONV|ODD n
+conv|NUM_ODD_CONV|EVEN 2
+conv|NUM_SUC_CONV|SUC 0
+conv|NUM_SUC_CONV|SUC 15
+conv|NUM_SUC_CONV|SUC 340282366920938463463374607431768211455
+conv|NUM_SUC_CONV|SUC n
+conv|NUM_SUC_CONV|SUC (NUMERAL (BIT0 _0))
+conv|NUM_SUC_CONV|SUC (NUMERAL (BIT1 n))
+conv|NUM_ADD_CONV|0 + 0
+conv|NUM_ADD_CONV|15 + 1
+conv|NUM_ADD_CONV|n + 1
+conv|NUM_ADD_CONV|1 * 2
+conv|NUM_ADD_CONV|NUMERAL (BIT0 _0) + 1
+conv|NUM_ADD_CONV|NUMERAL (BIT1 n) + 1
+conv|NUM_ADD_CONV|16777215 + 1
+conv|NUM_MULT_CONV|0 * 7
+conv|NUM_MULT_CONV|7 * 0
+conv|NUM_MULT_CONV|1 * 123456789
+conv|NUM_MULT_CONV|123456789 * 1
+conv|NUM_MULT_CONV|1023 * 1023
+conv|NUM_MULT_CONV|1023 * 1025
+conv|NUM_MULT_CONV|x * 2
+conv|NUM_MULT_CONV|1 + 2
+conv|NUM_MULT_CONV|1267650600228229401496703205376 * 1267650600228229401496703205375
+conv|NUM_EXP_CONV|0 EXP 0
+conv|NUM_EXP_CONV|0 EXP 5
+conv|NUM_EXP_CONV|1 EXP 100
+conv|NUM_EXP_CONV|2 EXP 1000
+conv|NUM_EXP_CONV|3 EXP 700
+conv|NUM_EXP_CONV|7 EXP 1100
+conv|NUM_EXP_CONV|2 EXP n
+conv|NUM_EXP_CONV|2 EXP NUMERAL (BIT0 _0)
+conv|NUM_LT_CONV|0 < 0
+conv|NUM_LT_CONV|0 < 1
+conv|NUM_LT_CONV|1 < 0
+conv|NUM_LT_CONV|n < 1
+conv|NUM_LT_CONV|0 <= 1
+conv|NUM_LT_CONV|1000000 < 1000001
+conv|NUM_LE_CONV|0 <= 0
+conv|NUM_LE_CONV|0 <= 1
+conv|NUM_LE_CONV|1 <= 0
+conv|NUM_LE_CONV|n <= n
+conv|NUM_EQ_CONV|12 = 12
+conv|NUM_EQ_CONV|12 = 13
+conv|NUM_EQ_CONV|13 = 12
+conv|NUM_EQ_CONV|n = n:num
+conv|NUM_EQ_CONV|T = F
+conv|NUM_GT_CONV|3 > 2
+conv|NUM_GT_CONV|3 < 2
+conv|NUM_GE_CONV|3 >= n
+conv|NUM_GE_CONV|3 >= 3
+conv|NUM_PRE_CONV|PRE 0
+conv|NUM_PRE_CONV|PRE 1
+conv|NUM_PRE_CONV|PRE 256
+conv|NUM_PRE_CONV|PRE n
+conv|NUM_PRE_CONV|SUC 3
+conv|NUM_SUB_CONV|3 - 5
+conv|NUM_SUB_CONV|5 - 5
+conv|NUM_SUB_CONV|1000 - 1
+conv|NUM_SUB_CONV|n - n
+conv|NUM_DIV_CONV|7 DIV 0
+conv|NUM_DIV_CONV|0 DIV 7
+conv|NUM_DIV_CONV|100 DIV 7
+conv|NUM_DIV_CONV|100 MOD 7
+conv|NUM_DIV_CONV|n DIV 1
+conv|NUM_MOD_CONV|7 MOD 0
+conv|NUM_MOD_CONV|100 MOD 7
+conv|NUM_MOD_CONV|n MOD 1
+conv|NUM_FACT_CONV|FACT 0
+conv|NUM_FACT_CONV|FACT 1
+conv|NUM_FACT_CONV|FACT 40
+conv|NUM_FACT_CONV|FACT n
+conv|NUM_MAX_CONV|MAX 3 5
+conv|NUM_MAX_CONV|MAX 5 3
+conv|NUM_MAX_CONV|MIN 5 3
+conv|NUM_MAX_CONV|MAX n 3
+conv|NUM_MIN_CONV|MIN 5 3
+conv|NUM_MIN_CONV|MIN 3 3
+conv|NUM_REL_CONV|3 < 5
+conv|NUM_REL_CONV|3 > 5
+conv|NUM_REL_CONV|3 = 5
+conv|NUM_REL_CONV|3 + 5
+conv|NUM_REL_CONV|(\x. x) y : bool
+conv|NUM_REL_CONV|T /\ p
+conv|NUM_RED_CONV|2 + 3
+conv|NUM_RED_CONV|(2 + 3) * 4
+conv|NUM_RED_CONV|if T then x:A else y
+conv|NUM_REDUCE_CONV|(2 + 3) * 4 + x
+conv|NUM_REDUCE_CONV|if 2 + 3 < 4 * 7 then x + 0 else y
+conv|NUM_REDUCE_CONV|!x. x < 2 + 2 ==> (\y. y + 1 + 1) x = x
+conv|NUM_REDUCE_CONV|f (x:A) : B
+conv|NUM_REDUCE_CONV|(12345678901234567890 * 98765432109876543210 + 2 EXP 200) MOD 1000007 < 5 /\ EVEN 12 /\ PRE 5 = 4
+conv|NUM_COMPUTE_CONV|if 3 < 5 then 2 EXP 100 else x
+conv|NUM_COMPUTE_CONV|if x < 5 then 2 EXP 100 else x + 1 * 2
+conv|NUM_COMPUTE_CONV|let x = 2 + 3 in x * x
+conv|NUM_COMPUTE_CONV|\x. 2 + 3
+conv|NUM_COMPUTE_CONV|2 + 2 = 4 \/ x = y
+conv|NUM_COMPUTE_CONV|x = 1 * 2 \/ 2 + 2 = 4
+goal|p /\ 2 + 2 = 5 ==> q|e NUM_REDUCE_TAC
+goal|2 + 2 = 4|e NUM_REDUCE_TAC
+goal|2 + n = 5 * 2|e NUM_REDUCE_TAC
+conv|num_CONV|1
+conv|num_CONV|65536
+conv|num_CONV|0
+conv|num_CONV|n:num
+conv|EXPAND_CASES_CONV|!n. n < 0 ==> P n
+conv|EXPAND_CASES_CONV|!n. n < 1 ==> P n
+conv|EXPAND_CASES_CONV|!n. n < 12 ==> n * n < 200
+conv|EXPAND_CASES_CONV|!n. n < m ==> P n
+conv|EXPAND_CASES_CONV|!n. n <= 3 ==> P n
+conv|EXPAND_CASES_CONV|?n. n < 3 /\ P n
+conv|EXPAND_CASES_CONV THENC NUM_REDUCE_CONV|!n. n < 20 ==> n * n < 400
+conv|EXP_MOD_CONV|(3 EXP 1000000006) MOD 1000000007
+conv|EXP_MOD_CONV|(2 EXP 0) MOD 1
+conv|EXP_MOD_CONV|(2 EXP 0) MOD 0
+conv|EXP_MOD_CONV|(5 EXP 3) MOD 0
+conv|EXP_MOD_CONV|(n EXP 3) MOD 5
+conv|EXP_MOD_CONV|(3 + 3) MOD 5
+conv|EXP_MOD_CONV|(170141183460469231731687303715884105727 EXP 65537) MOD 57896044618658097711785492504343953926634992332820282019728792003956564819949
+str|smt [] `x = 7 MOD 2 ==> f x = f (1:num) : A`
+str|smt [] `~(3 = 4)`
+str|smt [] `f (2 + 2) = 4 /\ x = f 4 ==> ~(x = 5)`
+str|smt [] `x = 3 /\ y = 2 * x ==> y < 7`
+str|smt [] `x = 3 /\ y = 2 * x ==> y < 6`
+# --- normalizer.ml
+conv|NUM_NORMALIZE_CONV|x
+conv|NUM_NORMALIZE_CONV|3
+conv|NUM_NORMALIZE_CONV|3 + 4 * 5
+conv|NUM_NORMALIZE_CONV|(x + y) EXP 5
+conv|NUM_NORMALIZE_CONV|(x + 2 * y + 3) EXP 3 * (z + x)
+conv|NUM_NORMALIZE_CONV|x * 0 + 0 * y + 0
+conv|NUM_NORMALIZE_CONV|(x * y * 2) EXP 3 * (y * x EXP 2) EXP 2
+conv|NUM_NORMALIZE_CONV|(x EXP 2) EXP 3 * x EXP n * x
+conv|NUM_NORMALIZE_CONV|(x + 1) EXP 0 + (x + 1) EXP 1
+conv|NUM_NORMALIZE_CONV|SUC x + f (y + y) + (x + SUC x)
+conv|NUM_NORMALIZE_CONV|\x. x + x
+conv|NUM_NORMALIZE_CONV|x + 1 = 1 + x
+conv|NUM_NORMALIZE_CONV|(a + b + c + d) EXP 4
+conv|NUM_NORMALIZE_CONV|(3 * x + 7) * (5 * x EXP 2 + x + 1) + 2 EXP 3 * x
+conv|POLY_C|(x + 2 * y + 3) EXP 3 * (z + x)
+conv|ADD_C|(x + y) + (x + z)
+conv|ADD_C|(z + y) + (z + x)
+conv|ADD_C|x * y
+conv|MUL_C|(z + y) * (z + 1)
+conv|MUL_C|z + y
+conv|POW_C|(z + y) EXP 2
+conv|POW_C|(z * y) EXP 2
+conv|POW_C|z * y
+conv|POW_C|z:num
+conv|NEG_C|SUC x
+conv|NEG_C|x:num
+conv|SUB_C|x - y
+conv|BPOLY_C|XR (XMUL x y) (XNEG (XMUL y (XR x T)))
+conv|BPOLY_C|XPOW (XSUB (XR p q) (XNEG T)) 5
+conv|BPOLY_C|XNEG (XNEG (XPOW p 3))
+conv|BPOLY_C|XSUB p p
+conv|BPOLY_C|XINV p
+conv|BNEG_C|XNEG (XR x y)
+conv|BNEG_C|XR x y
+conv|BSUB_C|XSUB (XR x y) (XR x T)
+conv|BSUB_C|XR x y
+conv|BPOW_C|XPOW (XR p T) 3
+conv|BMUL_C|XMUL (XR p T) (XR q p)
+conv|BADD_C|XR (XR p T) (XR p q)
+# --- grobner.ml
+conv|NUM_SIMPLIFY_CONV|PRE x < y - z
+conv|NUM_SIMPLIFY_CONV|~(PRE x < y - z)
+conv|NUM_SIMPLIFY_CONV|!x. x DIV 3 = x MOD y ==> EVEN x
+conv|NUM_SIMPLIFY_CONV|(!x. PRE x = 0) ==> (?y. y - 1 = 2) \/ ODD (z - y)
+conv|NUM_SIMPLIFY_CONV|(p <=> PRE x = 0) ==> q
+conv|NUM_SIMPLIFY_CONV|~(!x:num. x - 1 = 2) /\ (?!x. PRE x = 1)
+conv|NUM_SIMPLIFY_CONV|(if x < y then x - 1 else 3) = _v1
+conv|NUM_SIMPLIFY_CONV|2 + 2 = 4
+conv|NUM_SIMPLIFY_CONV|f (\x. PRE x) = PRE y
+str|ring `T`
+str|ring `F`
+str|ring `2 + 2 = 4`
+str|ring `2 + 2 = 5`
+str|ring `x = y ==> y = x:num`
+str|ring `x + y = y + x:num`
+str|ring `(x + y) EXP 2 = x EXP 2 + 2 * x * y + y EXP 2`
+str|ring `(x + y) EXP 2 = x EXP 2 + 2 * x * y + y EXP 3`
+str|ring `x * y = 0 <=> x = 0 \/ y = 0`
+str|ring `!x y. x * y = 0 <=> x = 0 \/ y = 0`
+str|ring `?x. x = 0`
+str|ring `x EXP 2 = 0 ==> x = 0`
+str|ring `x EXP 5 = 0 ==> x * y = 0`
+str|ring `x + 3 = y /\ y = 7 ==> x = 4`
+str|ring `x + 3 = y /\ y = 7 ==> x = 5`
+str|ring `x = y + 1 /\ y = z * 2 ==> x * x = 4 * z * z + 4 * z + 1`
+str|ring `x EXP 2 + y EXP 2 = z /\ x = 3 /\ y = 4 ==> z = 25`
+str|ring `x EXP 3 = 1 /\ x EXP 2 = 1 ==> x = 1`
+str|ring `a * x + b * y = 1 /\ x = c * d /\ y = c * e ==> ?u. c * u = 1`
+str|ring `a * x + b * y = 1 /\ x = c * d /\ y = c * e ==> c * (a * d + b * e) = 1`
+str|ring `x * y = 1 /\ y * z = 1 ==> x = z`
+str|ring `x * y * z = 1 /\ x + y + z = 3 /\ x * y + y * z + z * x = 3 ==> x = 1`
+str|ring `EVEN x ==> EVEN (x * y)`
+str|ring `x DIV 2 = y ==> x = 2 * y + x MOD 2`
+str|ring `~(x = 0) ==> SUC (PRE x) = x`
+str|ring `(if x = 0 then y else y) = y:num`
+str|ring `p ==> x = x + 0`
+str|ring `P x \/ x = x + 0`
+str|ring `(!x. P x) ==> x = x:num`
+str|ring `(?x. x = 1 /\ y = x) ==> y = 1`
+str|ring `f x = 2 /\ f x + g y = 5 ==> g y = 3`
+str|tms (NUM_IDEAL [`x + y`; `x:num`] `y:num`)
+str|tms (NUM_IDEAL [`x:num`; `y:num`] `3 * x + 2 * x * y`)
+str|tms (NUM_IDEAL [`x:num`] `y:num`)
+str|tms (NUM_IDEAL [`x EXP 2 + y`; `x * y`] `y EXP 2`)
+str|tms (NUM_IDEAL [`x:num`; `y:num`; `z:num`] `x + z:num`)
+str|tms (NUM_IDEAL [`x + 1`] `(x + 1) * (y + z)`)
+str|tms (NUM_IDEAL [`2 * x`] `x:num`)
+str|tms (NUM_IDEAL [`2 * x`] `5 * x`)
+str|tms (NUM_IDEAL [`2 * x`; `3 * y`] `6 * x * y + 4 * x`)
+goal|(x + y) EXP 2 = x EXP 2 + 2 * x * y + y EXP 2|e(CONV_TAC(fun tm -> NUM_RING tm))
+goal|x = 2 * y ==> x EXP 2 = 4 * y EXP 2|e(CONV_TAC(fun tm -> NUM_RING tm))
+str|bring `XR x y = XR y x`
+str|bring `(XR x y = F) ==> (x = y)`
+str|bring `(XMUL x y = T) ==> (XMUL y (XPOW x 2) = x)`
+str|bring `(XSUB x y = z) /\ (XNEG y = w) ==> (XR x w = z)`
+str|bring `(x = y) /\ (y = z) ==> (XMUL x x = XMUL z z)`
+str|bring `~(x = y) /\ (XMUL x z = XMUL y z) ==> (z = F)`
+str|bring `(XMUL x y = F) ==> (x = F) \/ (y = F)`
+str|bring `(XR x y = T) /\ (XR y z = T) ==> (x = z)`
+str|bring `(x = XDIV y T) ==> (x = y)`
+str|bring `(x = XDIV y F) ==> (x = y)`
+str|bring `(x = XDIV y z) ==> (x = y)`
+str|bring `(XINV T = x) ==> (x = T)`
+str|bring `(x = y)`
+str|bring `(XMUL x y = XR x T) /\ (XMUL y y = T) /\ (XR x y = XMUL x x) ==> (x = T)`
+str|tms (BOOL_IDEAL [`XR x y`; `XMUL x y`] `XSUB (XPOW x 2) (XPOW y 2)`)
+str|tms (BOOL_IDEAL [`XR x y`; `XNEG y`] `XDIV x T`)

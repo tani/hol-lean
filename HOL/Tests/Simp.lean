@@ -220,7 +220,7 @@ open Lean Export in
 run_meta do
   let some th := st.theorems[("SKOLEM_THM" : String)]? | throwError "SKOLEM_THM"
   let env ← getEnv
-  exportThm th (fun n => st.theorems[n]?) `test
+  exportThm th st.stored? `test
   let t ← Meta.inferType (.const `test [])
   setEnv env
   logInfo m!"{t}"

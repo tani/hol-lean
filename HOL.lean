@@ -2,6 +2,7 @@ import HOL.Spec.Syntax
 import HOL.Spec.Theory
 import HOL.Spec.Standard
 import HOL.Meta.Typing
+import HOL.Meta.Inst
 import HOL.Semantics.Model
 import HOL.Semantics.Eval
 import HOL.Semantics.Inst
@@ -11,5 +12,7 @@ import HOL.Kernel.Order
 import HOL.Kernel.Subst
 import HOL.Kernel.Theory
 import HOL.Kernel.Thm
+import HOL.Kernel.CTerm
 import HOL.Kernel.Tests
+import HOL.Tests.Nonvacuous
 import HOL.Audit

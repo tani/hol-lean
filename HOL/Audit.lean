@@ -1,5 +1,5 @@
 import HOL.Semantics.Extension
-import HOL.Kernel.Thm
+import HOL.Kernel.CTerm
 /-
 Audit of the axioms.  The build fails if one of the results or rules below depends
 on anything but Lean's three standard axioms `propext`, `Classical.choice` and
@@ -32,6 +32,10 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.consistency_F
 
+/-- info: 'HOL.Theory.sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Theory.sound
+
 /-! ### Theorems of the kernel, and the functions making them outside the rules -/
 
 /-- info: 'HOL.Thm.sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
@@ -62,7 +66,23 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.Thm.store
 
-/-! ### The ten primitive rules -/
+/-- info: 'HOL.Thm.beta' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Thm.beta
+
+/-- info: 'HOL.Thm.abs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Thm.abs
+
+/-- info: 'HOL.Thm.inst' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Thm.inst
+
+/-- info: 'HOL.Thm.instType' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Thm.instType
+
+/-! ### The ten primitive rules, and their variants for a later theory -/
 
 /-- info: 'HOL.Kernel.REFL' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
@@ -103,6 +123,36 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 /-- info: 'HOL.Kernel.INST' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.Kernel.INST
+
+/-- info: 'HOL.Kernel.INST_IN' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Kernel.INST_IN
+
+/-- info: 'HOL.Kernel.INST_TYPE_IN' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Kernel.INST_TYPE_IN
+
+/-- info: 'HOL.Kernel.ABS_IN' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Kernel.ABS_IN
+
+/-! ### Certified terms -/
+
+/-- info: 'HOL.CTerm.REFL' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.CTerm.REFL
+
+/-- info: 'HOL.CTerm.ASSUME' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.CTerm.ASSUME
+
+/-- info: 'HOL.CTerm.BETA' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.CTerm.BETA
+
+/-- info: 'HOL.CTerm.INST' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.CTerm.INST
 
 /-! ### Extending a theory -/
 

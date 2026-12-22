@@ -1,4 +1,5 @@
 import HOL.Kernel.Order
+import HOL.Meta.Inst
 /-
 Substitution functions that keep the sharing of unchanged subterms, like those of
 `fusion.ml`, with proofs that they compute the functions of `HOL.Spec.Syntax`;
@@ -221,6 +222,47 @@ def freesU : Term → List Var
   | .comb s t => (freesU s).foldr (fun v l => if v ∈ l then l else v :: l) (freesU t)
   | .abs x ty t => (freesU t).filter fun v => decide (v ≠ (x, ty))
 
+/-! ### Type variables -/
+
+mutual
+/-- `τ.vars.foldr f acc`, without building the list. -/
+def foldrVars {β : Type} (f : String → β → β) : Ty → β → β
+  | .var v, acc => f v acc
+  | .bool, acc => acc
+  | .fn a b, acc => foldrVars f a (foldrVars f b acc)
+  | .app _ l, acc => foldrVarsList f l acc
+def foldrVarsList {β : Type} (f : String → β → β) : List Ty → β → β
+  | [], acc => acc
+  | a :: l, acc => foldrVars f a (foldrVarsList f l acc)
+end
+
+mutual
+theorem foldrVars_eq {β : Type} (f : String → β → β) :
+    ∀ (τ : Ty) (acc : β), foldrVars f τ acc = τ.vars.foldr f acc
+  | .var _, _ => rfl
+  | .bool, _ => rfl
+  | .fn a b, acc => by
+    rw [foldrVars, Ty.vars, List.foldr_append, foldrVars_eq f a, foldrVars_eq f b]
+  | .app _ l, acc => by rw [foldrVars, Ty.vars, foldrVarsList_eq f l]
+theorem foldrVarsList_eq {β : Type} (f : String → β → β) :
+    ∀ (l : List Ty) (acc : β), foldrVarsList f l acc = (Ty.varsList l).foldr f acc
+  | [], _ => rfl
+  | a :: l, acc => by
+    rw [foldrVarsList, Ty.varsList, List.foldr_append, foldrVars_eq f a, foldrVarsList_eq f l]
+end
+
+/-- `t.tyvars.foldr f acc`, without building the list: `Term.tyvars` appends lists, which
+takes quadratic time on applications to many arguments. -/
+def foldrTyvars {β : Type} (f : String → β → β) : Term → β → β
+  | .var _ ty, acc => foldrVars f ty acc
+  | .const _ ty, acc => foldrVars f ty acc
+  | .comb s t, acc => foldrTyvars f s (foldrTyvars f t acc)
+  | .abs _ ty t, acc => foldrVars f ty (foldrTyvars f t acc)
+
+theorem foldrTyvars_eq {β : Type} (f : String → β → β) (t : Term) (acc : β) :
+    foldrTyvars f t acc = t.tyvars.foldr f acc := by
+  induction t generalizing acc <;> simp_all [foldrTyvars, Term.tyvars, foldrVars_eq]
+
 /-! ### Term substitution -/
 
 /-- The term assigned to a variable, if there is one. -/
@@ -439,6 +481,36 @@ theorem inst_get? {i : TySubst} {t t' : Term} (h : (inst i t).get? t = some t') 
     · exact absurd rfl hi
     · rw [← instU_eq]
       cases e : instU i t.size [] t <;> rw [e] at h <;> simp_all [Upd.get?, Upd.toInst]
+
+/-- `inst` never signals a clash: they are all resolved at the binder causing them. -/
+theorem inst_total (i : TySubst) (t : Term) : (inst i t).get? t ≠ none := by
+  obtain ⟨t', h⟩ := Term.inst_total i t
+  unfold inst
+  unfold Term.inst at h
+  split
+  · simp [Upd.get?]
+  · next hi =>
+    split at h
+    · exact absurd rfl hi
+    · rw [← instU_eq] at h
+      cases e : instU i t.size [] t <;> rw [e] at h <;> simp_all [Upd.get?, Upd.toInst]
+
+/-- The updated value, if there was no clash. -/
+def Upd.val {α : Type} (a : α) (u : Upd α) (h : u.get? a ≠ none) : { b : α // u.get? a = some b } :=
+  match u with
+  | .same => ⟨a, rfl⟩
+  | .new b => ⟨b, rfl⟩
+  | .clash _ _ => absurd rfl h
+
+theorem termImage_total {f : Term → Upd Term} {l : List Term}
+    (h : ∀ x ∈ l, (f x).get? x ≠ none) : (termImage f l).get? l ≠ none := by
+  induction l with
+  | nil => simp [termImage, Upd.get?]
+  | cons a l ih =>
+    have h1 := h a (by simp)
+    have h2 := ih fun x hx => h x (by simp [hx])
+    rw [termImage]
+    cases hf : f a <;> cases ht : termImage f l <;> simp_all [Upd.get?]
 
 end Kernel
 end HOL

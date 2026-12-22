@@ -1,15 +1,18 @@
+import Std.Data.TreeMap
 import Std.Data.HashMap
 import HOL.Kernel.Subst
 /-
 Theories at run time: a well-formed list of declarations together with lookup
-tables, whose contents are proved to agree with the declarations.  Theories are
+tables, whose contents are proved to agree with the declarations.  The tables are
+search trees rather than hash tables, because the hash function of strings does not
+reduce in Lean's kernel.  Theories are
 persistent values; theorems refer to the theory in which they were proved, and
 `Theory.join` finds the larger one of two theories with a common history.
 -/
 namespace HOL
 open Term
 open Decls (WT Wf OkDecl)
-open Std (HashMap)
+open Std (TreeMap)
 
 namespace Kernel
 
@@ -21,10 +24,11 @@ namespace Kernel
   match a, b with
   | [], [] => isTrue rfl
   | c :: a, d :: b =>
-    if h : c = d then match declsEq a b with
+    match Decl.fastEq c d with
+    | isFalse h => isFalse (by simp [h])
+    | isTrue h => match declsEq a b with
       | isTrue h' => isTrue (by rw [h, h'])
       | isFalse h' => isFalse (by simp [h'])
-    else isFalse (by simp [h])
   | [], _ :: _ | _ :: _, [] => isFalse (by simp)
 
 /-- The earlier states of a theory, for logarithmic access: every node has the
@@ -89,11 +93,11 @@ end History
 /-! ### Lookup tables -/
 
 /-- Insert all entries of a list. -/
-def insertAll {β : Type} (m : HashMap String β) (l : List (String × β)) : HashMap String β :=
+def insertAll {β : Type} (m : TreeMap String β) (l : List (String × β)) : TreeMap String β :=
   l.foldl (fun m p => m.insert p.1 p.2) m
 
 theorem insertAll_spec {β : Type} {S : List (String × β)} (l : List (String × β)) :
-    ∀ {m : HashMap String β}, (∀ n b, m[n]? = some b ↔ (n, b) ∈ S) →
+    ∀ {m : TreeMap String β}, (∀ n b, m[n]? = some b ↔ (n, b) ∈ S) →
     (∀ p ∈ l, p.1 ∉ S.map Prod.fst) → (l.map Prod.fst).Nodup →
     ∀ n b, (insertAll m l)[n]? = some b ↔ (n, b) ∈ l ++ S := by
   induction l generalizing S with
@@ -106,7 +110,8 @@ theorem insertAll_spec {β : Type} {S : List (String × β)} (l : List (String �
     -- the table after the insertion of `(c, d)`
     have hm' : ∀ n b, (m.insert c d)[n]? = some b ↔ (n, b) ∈ (c, d) :: S := by
       intro n b
-      rw [HashMap.getElem?_insert]
+      rw [TreeMap.getElem?_insert]
+      simp only [Std.LawfulEqCmp.compare_eq_iff_eq]
       by_cases e : c = n
       · subst e
         have : (c, b) ∉ S := fun h => hc (List.mem_map_of_mem (f := Prod.fst) h)
@@ -133,10 +138,10 @@ structure Theory where
   size : Nat
   size_eq : size = decls.length
   /-- arities of the declared type constructors (`bool` and `fun` are built in) -/
-  types : HashMap String Nat
+  types : TreeMap String Nat
   types_spec : ∀ n k, types[n]? = some k ↔ (n, k) ∈ decls.tyConsts
   /-- generic types of the constants, including `=` -/
-  consts : HashMap String Ty
+  consts : TreeMap String Ty
   consts_spec : ∀ c σ, consts[c]? = some σ ↔ (c, σ) ∈ decls.tmConsts
   /-- earlier states, to compare theories -/
   history : History
@@ -323,27 +328,32 @@ def checkTy (T : Theory) (τ : Ty) : Except String { _u : Unit // T.decls.wfTy �
   if h : T.wfTy τ = true then .ok ⟨(), T.wfTy_eq τ ▸ h⟩
   else .error ((T.tyError τ).getD "mk_type")
 
-/-- Check that a constant has an instance of its generic type. -/
-def checkConst (T : Theory) (c : String) (ty : Ty) :
-    Except String { _u : Unit // WT T.decls (.const c ty) } :=
+/-- Find a type substitution that makes the type an instance of the generic type of
+the constant. -/
+def matchConst (T : Theory) (c : String) (ty : Ty) : Except String
+    { i : TySubst // ∃ σ, (c, σ) ∈ T.decls.tmConsts ∧ σ.subst i = ty } :=
   match h : T.consts[c]? with
   | none => .error "mk_const: not a constant name"
   | some σ => match Ty.fastEq σ ty with
-    | isTrue e => .ok ⟨(), by
-        have hc := (T.consts_spec c σ).1 h
-        have := WT.const (T := T.decls) [] hc (by rw [Ty.subst_nil]; exact T.wf.tmConst_wfTy hc)
-        rwa [Ty.subst_nil, e] at this⟩
+    | isTrue e => .ok ⟨[], σ, (T.consts_spec c σ).1 h, by rw [Ty.subst_nil, e]⟩
     | isFalse _ => match h' : tyMatch σ ty [] with
       | none => .error s!"mk_const: not an instance of the generic type of {c}"
-      | some i =>
-        if hi : i.all (fun p => T.wfTy p.1) = true then .ok ⟨(), by
-          have hc := (T.consts_spec c σ).1 h
-          have := WT.const (T := T.decls) i hc (Decls.wfTy_subst (fun p hp => by
-            rw [← T.wfTy_eq]; exact List.all_eq_true.1 hi p hp) (T.wf.tmConst_wfTy hc))
-          rwa [tyMatch_sound h'] at this⟩
-        else .error ((T.tyError ty).getD "mk_type")
+      | some i => .ok ⟨i, σ, (T.consts_spec c σ).1 h, tyMatch_sound h'⟩
 
-/-- Check that a term is well typed, and compute its type. -/
+/-- Check that a constant has an instance of its generic type. -/
+def checkConst (T : Theory) (c : String) (ty : Ty) :
+    Except String { _u : Unit // WT T.decls (.const c ty) } :=
+  match T.matchConst c ty with
+  | .error e => .error e
+  | .ok ⟨i, h⟩ =>
+    if hi : i.all (fun p => T.wfTy p.1) = true then .ok ⟨(), by
+      obtain ⟨σ, hc, rfl⟩ := h
+      exact .const i hc (Decls.wfTy_subst (fun p hp => by
+        rw [← T.wfTy_eq]; exact List.all_eq_true.1 hi p hp) (T.wf.tmConst_wfTy hc))⟩
+    else .error ((T.tyError ty).getD "mk_type")
+
+/-- Check that a term is well typed, and compute its type.  This walks the term, and
+the types in it, as trees; `check` below does the same faster if much is shared. -/
 def checkTerm (T : Theory) :
     (t : Term) → Except String { τ : Ty // WT T.decls t ∧ t.typeOf = τ }
   | .var x ty => match T.checkTy ty with
@@ -365,6 +375,191 @@ def checkTerm (T : Theory) :
     | .ok ⟨_, h⟩ => match T.checkTerm t with
       | .error e => .error e
       | .ok ⟨b, ht⟩ => .ok ⟨.fn ty b, .abs x h ht.1, by rw [typeOf, ht.2]⟩
+
+/-! ### Checking terms with shared subterms
+
+A term with `n` nodes in memory may be exponentially large as a tree.  The check
+below visits every node once: it records which types and terms have been checked
+already, by their addresses.  An address is only a hint.  An entry contains the
+object itself (which keeps the address from being used again) and the proof that its
+check succeeds, and it is used after a comparison of the two objects, which are then
+physically equal.
+
+Addresses can be read by the safe core function `withPtrAddr`, if the result is
+proved not to depend on them.  The results of the check are determined, being equal to those of
+`checkTerm`; the table is not, and is therefore kept in a `Squash`. -/
+
+/-- Types and terms that have been checked. -/
+structure Memo (T : Theory) where
+  types : Std.HashMap USize { τ : Ty // T.wfTy τ = true } := {}
+  terms : Std.HashMap USize { p : Term × Ty // ∃ h, T.checkTerm p.1 = .ok ⟨p.2, h⟩ } := {}
+
+namespace Memo
+variable {T : Theory} {α β : Type}
+
+/-- A computation returning a determined value and an undetermined table. -/
+abbrev Out (T : Theory) (α : Type) := Squash (Memo T × α)
+
+@[inline] def ret (m : Memo T) (a : α) : Out T α := Squash.mk (m, a)
+@[inline] def andThen (x : Out T α) (f : Memo T → α → Out T β) : Out T β :=
+  Squash.lift x fun p => f p.1 p.2
+@[inline] def run [Subsingleton α] (x : Memo T → Out T α) : α :=
+  Squash.lift (x {}) (·.2)
+
+/-- The result of `wfTy`. -/
+abbrev TyRes (T : Theory) (τ : Ty) := { b : Bool // b = T.wfTy τ }
+/-- The result of `checkTerm`. -/
+abbrev TmRes (T : Theory) (t : Term) :=
+  { r : Except String { τ : Ty // WT T.decls t ∧ t.typeOf = τ } // r = T.checkTerm t }
+
+instance {α : Type} {a : α} : Subsingleton { b : α // b = a } :=
+  ⟨fun x y => Subtype.ext (x.2.trans y.2.symm)⟩
+
+/-- Look up a type, or else check it with `k` and record it. -/
+@[inline] def memoTy (τ : Ty) (m : Memo T) (k : Unit → Out T (TyRes T τ)) : Out T (TyRes T τ) :=
+  withPtrAddr τ (fun u =>
+    let miss (_ : Unit) := andThen (k ()) fun m r =>
+      if h : r.1 = true then ret { m with types := m.types.insert u ⟨τ, r.2 ▸ h⟩ } r else ret m r
+    match m.types[u]? with
+    | some e => match Ty.fastEq e.1 τ with
+      | isTrue h => ret m ⟨true, (h ▸ e.2).symm⟩
+      | isFalse _ => miss ()
+    | none => miss ()) fun _ _ => Subsingleton.elim _ _
+
+/-- Look up a term, or else check it with `k` and record it. -/
+@[inline] def memoTm (t : Term) (m : Memo T) (k : Unit → Out T (TmRes T t)) : Out T (TmRes T t) :=
+  withPtrAddr t (fun u =>
+    let miss (_ : Unit) := andThen (k ()) fun m r => match r with
+      | ⟨.ok ⟨τ, h⟩, e⟩ =>
+        ret { m with terms := m.terms.insert u ⟨(t, τ), h, e.symm⟩ } ⟨.ok ⟨τ, h⟩, e⟩
+      | ⟨.error s, e⟩ => ret m ⟨.error s, e⟩
+    match m.terms[u]? with
+    | some ⟨(t', τ), e⟩ => match Term.fastEq t' t with
+      | isTrue h => ret m ⟨.ok ⟨τ, h ▸ e.1⟩, by
+          obtain ⟨w, e⟩ := e
+          have h : t' = t := h
+          subst h; exact e.symm⟩
+      | isFalse _ => miss ()
+    | none => miss ()) fun _ _ => Subsingleton.elim _ _
+
+mutual
+/-- `wfTy` -/
+def wfTy (τ : Ty) (m : Memo T) : Out T (TyRes T τ) :=
+  match τ with
+  | .var _ => ret m ⟨true, rfl⟩
+  | .bool => ret m ⟨true, by rw [Theory.wfTy]⟩
+  | .fn a b => memoTy (.fn a b) m fun _ =>
+    andThen (wfTy a m) fun m ra =>
+      if h : ra.1 = true then andThen (wfTy b m) fun m rb =>
+        ret m ⟨rb.1, by rw [Theory.wfTy, ← ra.2, h, Bool.true_and, rb.2]⟩
+      else ret m ⟨false, by rw [Theory.wfTy, ← ra.2, Bool.eq_false_iff.2 h, Bool.false_and]⟩
+  | .app c l => memoTy (.app c l) m fun _ =>
+    andThen (wfTyList l m) fun m r => ret m
+      ⟨(match T.types[c]? with
+        | some k => l.length == k
+        | none => false) && r.1, by rw [Theory.wfTy, r.2]⟩
+def wfTyList (l : List Ty) (m : Memo T) : Out T { b : Bool // b = T.wfTyList l } :=
+  match l with
+  | [] => ret m ⟨true, rfl⟩
+  | a :: l => andThen (wfTy a m) fun m ra => andThen (wfTyList l m) fun m rl =>
+    ret m ⟨ra.1 && rl.1, by rw [Theory.wfTyList, ra.2, rl.2]⟩
+end
+
+/-- Check the types of a type substitution. -/
+def wfTySubst (i : TySubst) (m : Memo T) :
+    Out T { b : Bool // b = i.all fun p => T.wfTy p.1 } :=
+  match i with
+  | [] => ret m ⟨true, rfl⟩
+  | p :: i => andThen (wfTy p.1 m) fun m r => andThen (wfTySubst i m) fun m r' =>
+    ret m ⟨r.1 && r'.1, by rw [List.all_cons, r.2, r'.2]⟩
+
+/-- `checkTerm` -/
+def checkTerm (t : Term) (m : Memo T) : Out T (TmRes T t) :=
+  match t with
+  | .var x ty => andThen (wfTy ty m) fun m r =>
+    if h : r.1 = true then ret m ⟨.ok ⟨ty, .var x (T.wfTy_eq ty ▸ r.2 ▸ h), rfl⟩, by
+        simp [Theory.checkTerm, checkTy, ← r.2, h]⟩
+    else ret m ⟨.error ((T.tyError ty).getD "mk_type"), by
+      simp [Theory.checkTerm, checkTy, ← r.2, h]⟩
+  | .const c ty => match h : T.matchConst c ty with
+    | .error e => ret m ⟨.error e, by simp [Theory.checkTerm, checkConst, h]⟩
+    | .ok ⟨i, hi⟩ => andThen (wfTySubst i m) fun m r =>
+      if h' : r.1 = true then ret m ⟨.ok ⟨ty, by
+          obtain ⟨σ, hc, rfl⟩ := hi
+          exact ⟨.const i hc (Decls.wfTy_subst (fun p hp => by
+            rw [← T.wfTy_eq]; exact List.all_eq_true.1 (r.2 ▸ h') p hp) (T.wf.tmConst_wfTy hc)),
+            rfl⟩⟩, by simp only [Theory.checkTerm, checkConst, h, ← r.2, h', ↓reduceDIte]⟩
+      else ret m ⟨.error ((T.tyError ty).getD "mk_type"), by
+        simp only [Theory.checkTerm, checkConst, h, ← r.2, h', Bool.false_eq_true, ↓reduceDIte]⟩
+  | .comb s t => memoTm (.comb s t) m fun _ => andThen (checkTerm s m) fun m r => match r with
+    | ⟨.error e, h⟩ => ret m ⟨.error e, by rw [Theory.checkTerm, ← h]⟩
+    | ⟨.ok ⟨.fn a b, hs⟩, h⟩ => andThen (checkTerm t m) fun m r => match r with
+      | ⟨.error e, h'⟩ => ret m ⟨.error e, by rw [Theory.checkTerm, ← h]; simp only [← h']⟩
+      | ⟨.ok ⟨a', ht⟩, h'⟩ => match e : Ty.fastEq a a' with
+        | isTrue he => ret m ⟨.ok ⟨b, .comb hs.1 ht.1 hs.2 (he ▸ ht.2), by rw [typeOf, hs.2]⟩, by
+          rw [Theory.checkTerm, ← h]; simp only [← h', e]⟩
+        | isFalse _ => ret m ⟨.error "mk_comb: types do not agree", by
+          rw [Theory.checkTerm, ← h]; simp only [← h', e]⟩
+    | ⟨.ok ⟨.var _, _⟩, h⟩ | ⟨.ok ⟨.bool, _⟩, h⟩ | ⟨.ok ⟨.app _ _, _⟩, h⟩ =>
+      ret m ⟨.error "mk_comb: types do not agree", by rw [Theory.checkTerm, ← h]⟩
+  | .abs x ty t => memoTm (.abs x ty t) m fun _ => andThen (wfTy ty m) fun m r =>
+    if h : r.1 = true then andThen (checkTerm t m) fun m r' => match r' with
+      | ⟨.error e, h'⟩ => ret m ⟨.error e, by
+          simp only [Theory.checkTerm, checkTy, ← r.2, h, ← h', ↓reduceDIte]⟩
+      | ⟨.ok ⟨b, ht⟩, h'⟩ =>
+        ret m ⟨.ok ⟨.fn ty b, .abs x (T.wfTy_eq ty ▸ r.2 ▸ h) ht.1, by rw [typeOf, ht.2]⟩, by
+          simp only [Theory.checkTerm, checkTy, ← r.2, h, ← h', ↓reduceDIte]⟩
+    else ret m ⟨.error ((T.tyError ty).getD "mk_type"), by
+      simp only [Theory.checkTerm, checkTy, ← r.2, h, Bool.false_eq_true, ↓reduceDIte]⟩
+
+end Memo
+
+mutual
+/-- Subtract the size of a type, as a tree, from `n`; stops when nothing is left. -/
+def tyBudget : Ty → Nat → Nat
+  | _, 0 => 0
+  | .var _, n+1 => n
+  | .bool, n+1 => n
+  | .fn a b, n+1 => tyBudget b (tyBudget a n)
+  | .app _ l, n+1 => tyBudgetList l n
+def tyBudgetList : List Ty → Nat → Nat
+  | _, 0 => 0
+  | [], n+1 => n
+  | a :: l, n+1 => tyBudgetList l (tyBudget a n)
+end
+/-- Subtract the size of a term, as a tree and with its types, from `n`. -/
+def budget : Term → Nat → Nat
+  | _, 0 => 0
+  | .var _ ty, n+1 => tyBudget ty n
+  | .const _ ty, n+1 => tyBudget ty n
+  | .comb s t, n+1 => budget t (budget s n)
+  | .abs _ ty t, n+1 => budget t (tyBudget ty n)
+
+/-- `checkTerm`, for use at run time.  The time is linear in the number of distinct nodes
+of the term (and of its types).  The table is only used for terms above a certain size:
+without sharing it doubles the time, and small terms can be checked in Lean's kernel
+without it.  (Two equal types that are not physically equal are still compared as trees.) -/
+def check (T : Theory) (t : Term) : Except String { τ : Ty // WT T.decls t ∧ t.typeOf = τ } :=
+  if budget t 500 = 0 then (Memo.run (Memo.checkTerm (T := T) t)).1 else T.checkTerm t
+
+theorem check_eq (T : Theory) (t : Term) : T.check t = T.checkTerm t := by
+  unfold check; split
+  · exact (Memo.run (Memo.checkTerm (T := T) t)).2
+  · rfl
+
+/-- `checkTy`, for use at run time; see `check`. -/
+def checkType (T : Theory) (τ : Ty) : Except String { _u : Unit // T.decls.wfTy τ = true } :=
+  if tyBudget τ 500 = 0 then
+    let r := Memo.run (Memo.wfTy (T := T) τ)
+    if h : r.1 = true then .ok ⟨(), by rw [← T.wfTy_eq, ← r.2, h]⟩
+    else .error ((T.tyError τ).getD "mk_type")
+  else T.checkTy τ
+
+theorem checkType_eq (T : Theory) (τ : Ty) : T.checkType τ = T.checkTy τ := by
+  unfold checkType; split
+  · have e := (Memo.run (Memo.wfTy (T := T) τ)).2
+    simp only [checkTy, ← e]
+  · rfl
 
 end Theory
 end HOL

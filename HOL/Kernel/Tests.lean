@@ -1,4 +1,4 @@
-import HOL.Kernel.Thm
+import HOL.Kernel.CTerm
 /-
 Tests of the kernel: every rule, the resulting sequents, and the rejected cases.
 -/
@@ -93,7 +93,8 @@ def eqn (s t : Term) : Except String Thm := ASSUME T₀ (mkEq s t)
 #guard fails (do ABS ("x", A) (← eqn x y)) "ABS"
 -- ... but a variable of the same name and another type is not
 #guard (do ABS ("x", B) (← eqn x y)).isOk
-#guard fails (do ABS ("x", .app "ind" []) (← eqn x y)) "mk_type: type ind has not been defined"
+#guard fails (do ABS ("x", .app "ind" []) (← eqn x y))
+  "mk_type: type ind has not been defined (in the theory of the theorem; ABS_IN takes a later theory)"
 #guard fails (do ABS ("x", A) (← ASSUME T₀ p)) "ABS"
 
 #guard proves (BETA T₀ (.comb (.abs "x" A (.comb f x)) x)) []
@@ -151,7 +152,8 @@ def eqn (s t : Term) : Except String Thm := ASSUME T₀ (mkEq s t)
   [mkEq (.var "x" .bool) (.var "y" .bool)] (mkEq (.var "x" .bool) (.var "y" .bool))
 #guard proves (do INST_TYPE [(B, "A"), (A, "B")] (← REFL T₀ (.abs "x" A (.var "y" B)))) []
   (mkEq (.abs "x" B (.var "y" A)) (.abs "x" B (.var "y" A)))
-#guard fails (do INST_TYPE [(.app "ind" [], "A")] (← eqn x y)) "mk_type: type ind has not been defined"
+#guard fails (do INST_TYPE [(.app "ind" [], "A")] (← eqn x y))
+  "mk_type: type ind has not been defined (in the theory of the theorem; INST_TYPE_IN takes a later theory)"
 -- clash: with A := bool the free x : bool would be captured in \x:A. x:bool
 #guard proves (do INST_TYPE [(.bool, "A")] (← REFL T₀ (.abs "x" A (.var "x" .bool)))) []
   (mkEq (.abs "x'" .bool (.var "x" .bool)) (.abs "x'" .bool (.var "x" .bool)))
@@ -314,11 +316,106 @@ def tryType (n abs rep : String) : Except String (Theory × Thm × Thm) := do
     let T := Ts.back!
     return Ts.all fun a => (T.history.find a.size) == a.decls : Except String Bool) matches .ok true
 
+/-! ### Theorems of an older theory with new symbols -/
+
+abbrev ind : Ty := .app "ind" []
+/-- `T₀` with the type `ind` and the constant `c : bool`. -/
+def later : Except String Theory := do newConstant (← newType T₀ "ind" 0) "c" .bool
+
+#guard fails (do INST [(.const "c" .bool, ("p", .bool))] (← ASSUME T₀ p))
+  "mk_const: not a constant name (in the theory of the theorem; INST_IN takes a later theory)"
+#guard proves (do INST_IN (← later) [(.const "c" .bool, ("p", .bool))] (← ASSUME T₀ p))
+  [.const "c" .bool] (.const "c" .bool)
+#guard proves (do INST_TYPE_IN (← later) [(ind, "A")] (← REFL T₀ x)) []
+  (mkEq (.var "x" ind) (.var "x" ind))
+#guard proves (do ABS_IN (← later) ("z", ind) (← REFL T₀ x)) []
+  (mkEq (.abs "z" ind x) (.abs "z" ind x))
+#guard fails (do INST_IN T₀ [] (← ASSUME (← later) p))
+  "INST_IN: the given theory does not extend the theory of the theorem"
+-- the result is a theorem of the given theory, also for the empty substitution
+#guard (do return (← INST_IN (← later) [] (← ASSUME T₀ p)).thy.size : Except String Nat) matches .ok 2
+
+/-! ### Large terms with shared subterms -/
+
+/-- `n` nodes, but `2 ^ n` as a tree. -/
+def dag : Nat → Term
+  | 0 => .var "x" A
+  | n+1 => let t := dag n; .comb (.comb (.var "f" (.fn A (.fn A A))) t) t
+/-- The same for types. -/
+def dagTy : Nat → Ty
+  | 0 => A
+  | n+1 => let a := dagTy n; .fn a a
+
+/-- Ends in a type error, or an unknown constant. -/
+def badDag (t : Term) : Nat → Term
+  | 0 => t
+  | n+1 => let t := badDag t n; .comb (.comb (.var "f" (.fn A (.fn A A))) t) t
+
+#guard (REFL T₀ (dag 200)).isOk
+#guard (REFL T₀ (.var "x" (dagTy 200))).isOk
+#guard (BETA T₀ (.comb (.abs "x" A (dag 200)) x)).isOk
+#guard (ASSUME T₀ (.comb (.var "P" (.fn A .bool)) (dag 200))).isOk
+#guard (do INST [(dag 200, ("y", A))] (← REFL T₀ y)).isOk
+#guard (do INST_TYPE [(dagTy 200, "A")] (← REFL T₀ (.const "=" (.fn A (.fn A .bool))))).isOk
+#guard fails (REFL T₀ (badDag p 200)) "mk_comb: types do not agree"
+#guard fails (REFL T₀ (badDag (.const "c" A) 200)) "mk_const: not a constant name"
+-- equality, α-equivalence and the order skip shared subterms, also below binders
+#guard (let t := dag 200; aconv (.abs "z" A t) (.abs "z" A t))
+#guard (let t := dag 200; alphaorder (.comb (.comb f t) x) (.comb (.comb f t) y)) = .lt
+#guard (do let th ← REFL T₀ (dag 200); return th.equals th : Except String Bool) matches .ok true
+
+/-- `c x x x ...` -/
+def spine (c : String) (n : Nat) : Term := n.fold (fun _ _ t => .comb t x) (.const c A)
+-- one pass, though the difference is at the bottom
+#guard alphaorder (spine "a" 20000) (spine "b" 20000) = .lt
+#guard alphaorder (spine "b" 20000) (spine "a" 20000) = .gt
+
+-- the check with a table agrees with the plain one, also on small terms
+#guard [x, p, .comb f x, .comb f p, .comb x y, .abs "x" A (.comb f x), eqConst A, eqConst ind,
+    .const "c" A, .const "=" A, .abs "x" ind x, .comb (eqConst A) x, dag 5, badDag p 5].all fun t =>
+  match (Theory.Memo.run (Theory.Memo.checkTerm (T := T₀) t)).1, T₀.checkTerm t with
+  | .ok a, .ok b => a.1 == b.1
+  | .error a, .error b => a == b
+  | _, _ => false
+
+/-! ### Certified terms -/
+
+#guard proves (do
+    let f ← CTerm.var T₀ "f" (.fn A A)
+    let x ← CTerm.var T₀ "x" A
+    return (← f.comb x).REFL) [] (mkEq (.comb f x) (.comb f x))
+#guard fails (do (← CTerm.check T₀ f).comb (← CTerm.check T₀ p)) "mk_comb: types do not agree"
+#guard proves (do
+    let b ← (← CTerm.check T₀ (.comb f x)).abs "x" A
+    (← b.comb (← CTerm.var T₀ "x" A)).BETA) []
+  (mkEq (.comb (.abs "x" A (.comb f x)) x) (.comb f x))
+#guard proves (do
+    let T ← later
+    CTerm.INST [(← CTerm.const T "c" .bool, ("p", .bool))] (← ASSUME T₀ p))
+  [.const "c" .bool] (.const "c" .bool)
+#guard fails (do CTerm.INST [(← CTerm.check T₀ x, ("p", .bool))] (← ASSUME T₀ p))
+  "vsubst: Bad substitution list"
+#guard fails (do (← CTerm.check T₀ x).ASSUME) "ASSUME: not a proposition"
+#guard proves (do
+    let (s, _) ← (CTerm.ofConcl (← eqn p q)).destComb
+    let (_, l) ← s.destComb
+    l.ASSUME) [p] p
+
 /-! ### Reduction in Lean's own kernel
 
-The rules reduce in the kernel, as long as no name has to be looked up: the hash
-function of strings, and with it `Std.HashMap String`, is opaque there. -/
+The rules, declarations and lookups all reduce in the kernel; see also
+`HOL.Tests.Nonvacuous`.  (The exception are terms with more than 500 nodes, whose check
+uses a hash table of addresses.) -/
 
+-- declare a constant and look it up
+example : (do
+    let T ← newConstant (← newType T₀ "ind" 0) "c" (.fn A ind)
+    REFL T (.comb (.const "c" (.fn .bool ind)) p) : Except String Thm).isOk = true := by
+  decide +kernel
+example : (do
+    let T ← newConstant T₀ "c" .bool
+    return (T.consts["c"]?, T.consts["d"]?) : Except String _).toOption =
+      some (some .bool, none) := by decide +kernel
 example : (do
     let a ← ASSUME T₀ p
     let e ← DEDUCT_ANTISYM_RULE a a
@@ -336,5 +433,11 @@ example (th : Thm) (h : th.thy.decls.standard = true) (hh : th.hyps = []) :
     ∃ M : Interp, Model th.thy.decls M ∧ Valid M [] th.concl := by
   have ⟨M, hM, hv⟩ := th.sound h
   exact ⟨M, hM, hh ▸ hv⟩
+
+/-- Any two theorems of a standard theory and a theory below it hold in a common model. -/
+example (th th' : Thm) (h : th'.thy.decls.standard = true) (hs : th.thy.decls <:+ th'.thy.decls) :
+    ∃ M : Interp, Valid M th.hyps th.concl ∧ Valid M th'.hyps th'.concl :=
+  have ⟨M, _, hv⟩ := th'.thy.sound h
+  ⟨M, hv th hs, hv th' (List.suffix_refl _)⟩
 
 end HOL.Kernel.Tests

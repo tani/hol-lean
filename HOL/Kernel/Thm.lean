@@ -7,6 +7,19 @@ irrelevant) proof that it is derivable in its theory; the ten primitive rules of
 Names, argument order, error messages and the resulting sequents follow
 upstream.  In addition the rules that take terms or types from the caller check
 them against a theory, since raw syntax is not an abstract type here.
+
+Cost of these checks.  Upstream's terms are well typed by construction; here `REFL`,
+`ASSUME`, `BETA`, `INST` and `new_axiom` etc. visit every distinct node of the terms
+given to them (`Theory.check`, `Theory.checkType`), on each call.  The functions `Thm.refl`, `Thm.assume`,
+`Thm.beta`, `Thm.inst`, `Thm.instType` and `Thm.abs` take proofs instead and check
+nothing; `HOL.Kernel.CTerm` packs terms with such proofs.  Substitution, instantiation
+and comparisons of equal terms which are not physically equal work on terms as trees,
+as upstream.
+
+A rule with one premise and further terms or types (`INST`, `INST_TYPE`, `ABS`) checks
+them in the theory of the premise.  The variants `INST_IN`, `INST_TYPE_IN` and `ABS_IN`
+first move the premise to the given, usually the current, theory; since theorems are
+kept across later declarations, these are the ones to use in derived rules.
 -/
 namespace HOL
 open Term
@@ -206,7 +219,11 @@ namespace Thm
 def dest (th : Thm) : List Term × Term := (th.hyps, th.concl)
 
 /-- `equals_thm` -/
-def equals (th th' : Thm) : Bool := decide (th.concl = th'.concl) && decide (th.hyps = th'.hyps)
+def equals (th th' : Thm) : Bool :=
+  @decide _ (Term.fastEq th.concl th'.concl) && @decide _ (Term.fastEqList th.hyps th'.hyps)
+
+theorem equals_iff {th th' : Thm} : equals th th' = true ↔ th.dest = th'.dest := by
+  simp [equals, dest, and_comm]
 
 theorem concl_wt (th : Thm) : WT th.thy.decls th.concl ∧ th.concl.typeOf = .bool :=
   (th.valid.wt th.thy.wf).1
@@ -226,12 +243,12 @@ def lift (th : Thm) (T : Theory) : Except String Thm :=
 /-- Replace the proof object by a reference to a stored theorem. -/
 def store (name : String) (th : Thm) : Thm := { th with prf := .stored name }
 
-/-- **Soundness for users.**  A theorem holds in every model of its theory. -/
+/-- A theorem holds in every model of its theory. -/
 theorem sound' (th : Thm) {M : Interp} (hM : Model th.thy.decls M) :
     Valid M th.hyps th.concl := soundness th.thy.wf hM th.valid
 
-/-- A theorem of a theory extending HOL Light only by definitions holds in a
-model of that theory; that there is one needs no assumption. -/
+/-- A theorem of a standard theory holds in some model of that theory.  This is the
+instance of `Theory.sound` for a single theorem. -/
 theorem sound (th : Thm) (h : th.thy.decls.standard = true) :
     ∃ M, Model th.thy.decls M ∧ Valid M th.hyps th.concl :=
   have ⟨M, hM⟩ := standard_has_model th.thy.wf h
@@ -253,7 +270,63 @@ def assume (T : Theory) (t : Term) (h : WT T.decls t ∧ t.typeOf = .bool) : Thm
   prf := .assume t
   valid := .assume h.1 h.2
 
+/-- `BETA` for a well-typed redex `(\x. t) x`, without any check. -/
+def beta (T : Theory) (x : String) (ty : Ty) (t : Term) (b : Ty) (hty : T.decls.wfTy ty = true)
+    (h : WT T.decls t ∧ t.typeOf = b) : Thm where
+  thy := T
+  hyps := []
+  concl := .comb (.comb (eqConst b) (.comb (.abs x ty t) (.var x ty))) t
+  prf := .beta (.comb (.abs x ty t) (.var x ty))
+  valid := by
+    have d := Derives.beta (x := x) hty h.1
+    rwa [mkEq, typeOf, typeOf, h.2] at d
+
+/-- `ABS` for a well-formed type, without checking the type.  It still fails if the theorem
+is not an equation or if the variable is free in a hypothesis. -/
+def abs (x : String) (ty : Ty) (th : Thm) (hty : th.thy.decls.wfTy ty = true) : Except String Thm :=
+  match th with
+  | ⟨T, asl, .comb (.comb (.const "=" (.fn a _)) l) r, p, d⟩ =>
+    if h : asl.any (vfreeIn (x, ty)) = false then .ok {
+      thy := T
+      hyps := asl
+      concl := .comb (.comb (eqConst (.fn ty a)) (.abs x ty l)) (.abs x ty r)
+      prf := .abs x ty p
+      valid := abs_valid T.wf hty d h }
+    else .error "ABS"
+  | _ => .error "ABS"
+
+/-- `INST` for a substitution already known to be well typed, without any check. -/
+def inst (θ : TmSubst) (th : Thm) (h : OkSubst th.thy.decls θ) : Thm :=
+  let asl := Upd.val th.hyps (termImage (substU θ) th.hyps)
+    (termImage_total fun x _ => by simp [substU_get?])
+  { thy := th.thy
+    hyps := asl.1
+    concl := (vsubst? θ th.concl).getD th.concl
+    prf := .inst θ th.prf
+    valid := inst_valid th.thy.wf h th.valid asl.2 }
+
+/-- `INST_TYPE` for well-formed types, without any check.  It always succeeds, see
+`Term.inst_total`. -/
+def instType (i : TySubst) (th : Thm) (h : OkTySubst th.thy.decls i) : Thm :=
+  let asl := Upd.val th.hyps (termImage (Kernel.inst i) th.hyps)
+    (termImage_total fun x _ => inst_total i x)
+  let c := Upd.val th.concl (Kernel.inst i th.concl) (inst_total i _)
+  { thy := th.thy
+    hyps := asl.1
+    concl := c.1
+    prf := .instType i th.prf
+    valid := instType_valid th.thy.wf h th.valid asl.2 c.2 }
+
 end Thm
+
+/-- **Soundness for users.**  If the only axioms of a theory are the three of HOL Light, in
+their intended context, then the theory has a model in which all its theorems, and those of
+the theories it extends, hold together.  That there is a model needs no assumption. -/
+theorem Theory.sound (T : Theory) (h : T.decls.standard = true) :
+    ∃ M, Model T.decls M ∧
+      ∀ th : Thm, th.thy.decls <:+ T.decls → Valid M th.hyps th.concl :=
+  have ⟨M, hM⟩ := standard_has_model T.wf h
+  ⟨M, hM, fun th hth => soundness T.wf hM (th.valid.mono hth)⟩
 
 /-! ### The primitive rules -/
 
@@ -268,7 +341,7 @@ namespace Kernel
 
 /-- `⊢ t = t` -/
 def REFL (T : Theory) (tm : Term) : Except String Thm :=
-  match T.checkTerm tm with
+  match T.check tm with
   | .error e => .error e
   | .ok ⟨ty, h⟩ => .ok (.refl T tm ty h)
 
@@ -309,45 +382,45 @@ def MK_COMB (th₁ th₂ : Thm) : Except String Thm :=
     ⟨_, _, .comb (.comb (.const "=" _) _) _, _, _⟩ => .error "MK_COMB: types do not agree"
   | _, _ => .error "MK_COMB: not both equations"
 
-/-- From `Γ ⊢ l = r` infer `Γ ⊢ (\x. l) = (\x. r)`, if `x` is not free in `Γ`. -/
+/-- Explain an unknown symbol in the argument of a rule that uses the theory of the theorem. -/
+def olderTheory (rule e : String) : String :=
+  if e.startsWith "mk_const: not a constant name" || e.endsWith "has not been defined" then
+    s!"{e} (in the theory of the theorem; {rule}_IN takes a later theory)"
+  else e
+
+/-- Move the premise of a rule to the given theory. -/
+@[inline] def inTheory (rule : String) (T : Theory) (th : Thm)
+    (k : (th : Thm) → Except String Thm) : Except String Thm :=
+  match th.thy.isSuffix T with
+  | isTrue h => k (th.liftTo T h)
+  | isFalse _ => .error s!"{rule}_IN: the given theory does not extend the theory of the theorem"
+
+/-- From `Γ ⊢ l = r` infer `Γ ⊢ (\x. l) = (\x. r)`, if `x` is not free in `Γ`.  The type of `x`
+is checked in the theory of the theorem; see `ABS_IN`. -/
 def ABS (v : String × Ty) (th : Thm) : Except String Thm :=
-  match th with
-  | ⟨T, asl, .comb (.comb (.const "=" (.fn a _)) l) r, p, d⟩ =>
-    match T.checkTy v.2 with
-    | .error e => .error e
-    | .ok ⟨_, hty⟩ =>
-      if h : asl.any (vfreeIn (v.1, v.2)) = false then .ok {
-        thy := T
-        hyps := asl
-        concl := .comb (.comb (eqConst (.fn v.2 a)) (.abs v.1 v.2 l)) (.abs v.1 v.2 r)
-        prf := .abs v.1 v.2 p
-        valid := abs_valid T.wf hty d h }
-      else .error "ABS"
-  | _ => .error "ABS"
+  match th.thy.checkType v.2 with
+  | .error e => .error (olderTheory "ABS" e)
+  | .ok ⟨_, hty⟩ => th.abs v.1 v.2 hty
+
+/-- `ABS` in a theory extending that of the theorem. -/
+def ABS_IN (T : Theory) (v : String × Ty) (th : Thm) : Except String Thm :=
+  inTheory "ABS" T th (ABS v)
 
 /-- `⊢ (\x. t) x = t` -/
 def BETA (T : Theory) (tm : Term) : Except String Thm :=
   match tm with
   | .comb (.abs x ty bod) (.var y ty') =>
-    if h : varEq (y, ty') (x, ty) = true then
-      match T.checkTy ty, T.checkTerm bod with
+    if varEq (y, ty') (x, ty) = true then
+      match T.checkType ty, T.check bod with
       | .error e, _ => .error e
       | _, .error e => .error e
-      | .ok ⟨_, hty⟩, .ok ⟨b, hb⟩ => .ok {
-        thy := T
-        hyps := []
-        concl := .comb (.comb (eqConst b) (.comb (.abs x ty bod) (.var y ty'))) bod
-        prf := .beta (.comb (.abs x ty bod) (.var y ty'))
-        valid := by
-          cases varEq_iff.1 h
-          have d := Derives.beta (x := x) hty hb.1
-          rwa [mkEq, typeOf, typeOf, hb.2] at d }
+      | .ok ⟨_, hty⟩, .ok ⟨b, hb⟩ => .ok (.beta T x ty bod b hty hb)
     else .error "BETA: not a trivial beta-redex"
   | _ => .error "BETA: not a trivial beta-redex"
 
 /-- `p ⊢ p` -/
 def ASSUME (T : Theory) (tm : Term) : Except String Thm :=
-  match T.checkTerm tm with
+  match T.check tm with
   | .error e => .error e
   | .ok ⟨.bool, h⟩ => .ok (.assume T tm h)
   | .ok _ => .error "ASSUME: not a proposition"
@@ -383,7 +456,7 @@ def DEDUCT_ANTISYM_RULE (th₁ th₂ : Thm) : Except String Thm :=
 def checkTySubst (T : Theory) :
     (i : TySubst) → Except String { _u : Unit // OkTySubst T.decls i }
   | [] => .ok ⟨(), by simp [OkTySubst]⟩
-  | (t, v) :: i => match T.checkTy t, checkTySubst T i with
+  | (t, v) :: i => match T.checkType t, checkTySubst T i with
     | .error e, _ => .error e
     | _, .error e => .error e
     | .ok ⟨_, h⟩, .ok ⟨_, h'⟩ => .ok ⟨(), by
@@ -396,7 +469,7 @@ def checkTySubst (T : Theory) :
 def checkTmSubst (T : Theory) :
     (θ : TmSubst) → Except String { _u : Unit // OkSubst T.decls θ }
   | [] => .ok ⟨(), by simp [OkSubst]⟩
-  | (t, (x, ty)) :: θ => match T.checkTerm t with
+  | (t, (x, ty)) :: θ => match T.check t with
     | .error e => .error e
     | .ok ⟨ty', h⟩ => match Ty.fastEq ty' ty with
       | isFalse _ => .error "vsubst: Bad substitution list"
@@ -408,38 +481,29 @@ def checkTmSubst (T : Theory) :
             | head => exact ⟨h.1, h.2.trans e⟩
             | tail _ hp => exact h' p hp⟩
 
-/-- Instantiate type variables; the pairs are `(new type, name of the variable)`. -/
+/-- Instantiate type variables; the pairs are `(new type, name of the variable)`.  The types
+are checked in the theory of the theorem; see `INST_TYPE_IN`. -/
 def INST_TYPE (theta : TySubst) (th : Thm) : Except String Thm :=
   if theta.isEmpty then .ok th else
   match checkTySubst th.thy theta with
-  | .error e => .error e
-  | .ok ⟨_, h⟩ =>
-    match hΓ : (termImage (inst theta) th.hyps).get? th.hyps,
-        hφ : (inst theta th.concl).get? th.concl with
-    | some asl, some c => .ok {
-      thy := th.thy
-      hyps := asl
-      concl := c
-      prf := .instType theta th.prf
-      valid := instType_valid th.thy.wf h th.valid hΓ hφ }
-    -- cannot happen: clashes with binders are resolved inside `inst`
-    | _, _ => .error "INST_TYPE: clash"
+  | .error e => .error (olderTheory "INST_TYPE" e)
+  | .ok ⟨_, h⟩ => .ok (th.instType theta h)
 
-/-- Instantiate free variables; the pairs are `(new term, variable)`. -/
+/-- `INST_TYPE` in a theory extending that of the theorem. -/
+def INST_TYPE_IN (T : Theory) (theta : TySubst) (th : Thm) : Except String Thm :=
+  inTheory "INST_TYPE" T th (INST_TYPE theta)
+
+/-- Instantiate free variables; the pairs are `(new term, variable)`.  The terms are checked
+in the theory of the theorem; see `INST_IN`. -/
 def INST (theta : TmSubst) (th : Thm) : Except String Thm :=
   if theta.isEmpty then .ok th else
   match checkTmSubst th.thy theta with
-  | .error e => .error e
-  | .ok ⟨_, h⟩ =>
-    match hΓ : (termImage (substU theta) th.hyps).get? th.hyps with
-    | some asl => .ok {
-      thy := th.thy
-      hyps := asl
-      concl := (vsubst? theta th.concl).getD th.concl
-      prf := .inst theta th.prf
-      valid := inst_valid th.thy.wf h th.valid hΓ }
-    -- cannot happen: `substU` never signals a clash
-    | none => .error "INST"
+  | .error e => .error (olderTheory "INST" e)
+  | .ok ⟨_, h⟩ => .ok (th.inst theta h)
+
+/-- `INST` in a theory extending that of the theorem. -/
+def INST_IN (T : Theory) (theta : TmSubst) (th : Thm) : Except String Thm :=
+  inTheory "INST" T th (INST theta)
 
 /-! ### Declarations -/
 
@@ -453,7 +517,7 @@ def newType (T : Theory) (name : String) (arity : Nat) : Except String Theory :=
 
 /-- `new_constant(name, ty)` -/
 def newConstant (T : Theory) (name : String) (ty : Ty) : Except String Theory :=
-  match T.checkTy ty with
+  match T.checkType ty with
   | .error e => .error e
   | .ok ⟨_, hty⟩ => match h : T.consts[name]? with
     | some _ => .error s!"new_constant: constant {name} has already been declared"
@@ -461,7 +525,7 @@ def newConstant (T : Theory) (name : String) (ty : Ty) : Except String Theory :=
 
 /-- `new_axiom tm` -/
 def newAxiom (T : Theory) (tm : Term) : Except String (Theory × Thm) :=
-  match T.checkTerm tm with
+  match T.check tm with
   | .error e => .error e
   | .ok ⟨.bool, h⟩ =>
     let T' := T.extend (.newAxiom tm) h
@@ -472,45 +536,6 @@ def newAxiom (T : Theory) (tm : Term) : Except String (Theory × Thm) :=
       prf := .ax tm
       valid := .ax (by simp [T', Theory.extend, Decls.axioms, Decl.axioms]) })
   | .ok _ => .error "new_axiom: Not a proposition"
-
-/-- `new_basic_definition`: from `c = r`, with `c` a *variable*, define the
-constant `c` and return `⊢ c = r`. -/
-def newBasicDefinition (T : Theory) (tm : Term) : Except String (Theory × Thm) :=
-  match tm with
-  | .comb (.comb (.const "=" _) (.var cname ty)) r =>
-    match T.checkTerm tm, T.checkTerm r with
-    | .error e, _ => .error e
-    | _, .error e => .error e
-    | .ok _, .ok ⟨rty, hr⟩ =>
-      match Ty.fastEq rty ty with
-      | isFalse _ => .error "new_basic_definition" -- cannot happen: `tm` is well typed
-      | isTrue ht =>
-      if h₁ : freesin [] r = false then
-        .error ("new_definition: term not closed: " ++
-          String.intercalate ", " ((freesU r).map Prod.fst))
-      else
-      let tvs := ty.vars
-      if h₂ : r.tyvars.all (fun a => decide (a ∈ tvs)) = false then
-        .error "new_definition: Type variables not reflected in constant"
-      else match h₃ : T.consts[cname]? with
-      | some _ => .error s!"new_constant: constant {cname} has already been declared"
-      | none =>
-        have hrt : r.typeOf = ty := hr.2.trans ht
-        let T' := T.extend (.constDef cname r) ⟨hr.1, Theory.tmConsts_none h₃,
-          closed_of_freesin (Bool.not_eq_false _ ▸ h₁), fun a ha => by
-            have := List.all_eq_true.1 ((Bool.not_eq_false _).mp h₂) a ha
-            rw [hrt]; exact of_decide_eq_true this⟩
-        .ok (T', {
-          thy := T'
-          hyps := []
-          concl := .comb (.comb (eqConst ty) (.const cname ty)) r
-          prf := .definition cname
-          valid := .ax (by
-            subst hrt
-            simp [T', Theory.extend, Decls.axioms, Decl.axioms, mkEq, typeOf]) })
-  | .comb (.comb (.const "=" _) (.const cname _)) _ =>
-    .error s!"new_basic_definition: '{cname}' is already defined"
-  | _ => .error "new_basic_definition"
 
 /-- Insertion into a strictly sorted list of names. -/
 def insertName (a : String) : List String → List String
@@ -559,21 +584,63 @@ theorem sorted_insertName {a : String} {l : List String} (h : Sorted l) :
 
 /-- The type variables of a term, sorted and without repetitions:
 `sort (<=) (type_vars_in_term tm)`. -/
-def sortedTyvars (t : Term) : List String := t.tyvars.foldr insertName []
+def sortedTyvars (t : Term) : List String := foldrTyvars insertName t []
 
 theorem sortedTyvars_nodup (t : Term) : (sortedTyvars t).Nodup := by
   have h : Sorted (sortedTyvars t) := by
-    unfold sortedTyvars
+    rw [sortedTyvars, foldrTyvars_eq]
     induction t.tyvars with
     | nil => exact .nil
     | cons a l ih => exact sorted_insertName ih
   exact h.imp fun h e => by subst e; simp at h
 
 theorem mem_sortedTyvars {t : Term} {a : String} : a ∈ sortedTyvars t ↔ a ∈ t.tyvars := by
-  unfold sortedTyvars
+  rw [sortedTyvars, foldrTyvars_eq]
   induction t.tyvars with
   | nil => simp
   | cons b l ih => simp [mem_insertName, ih]
+
+theorem mem_sortedVars {τ : Ty} {a : String} : a ∈ foldrVars insertName τ [] ↔ a ∈ τ.vars := by
+  rw [foldrVars_eq]
+  induction τ.vars with
+  | nil => simp
+  | cons b l ih => simp [mem_insertName, ih]
+
+/-- `new_basic_definition`: from `c = r`, with `c` a *variable*, define the
+constant `c` and return `⊢ c = r`. -/
+def newBasicDefinition (T : Theory) (tm : Term) : Except String (Theory × Thm) :=
+  match tm with
+  | .comb (.comb (.const "=" ty') (.var cname ty)) r =>
+    match T.check (.comb (.comb (.const "=" ty') (.var cname ty)) r) with
+    | .error e => .error e
+    | .ok ⟨_, h⟩ =>
+      if h₁ : freesin [] r = false then
+        .error ("new_definition: term not closed: " ++
+          String.intercalate ", " ((freesU r).map Prod.fst))
+      else
+      let tvs := foldrVars insertName ty []
+      if h₂ : (sortedTyvars r).all (fun a => decide (a ∈ tvs)) = false then
+        .error "new_definition: Type variables not reflected in constant"
+      else match h₃ : T.consts[cname]? with
+      | some _ => .error s!"new_constant: constant {cname} has already been declared"
+      | none =>
+        have hr := eq_shape T.wf h.1
+        have hrt : r.typeOf = ty := hr.2.1
+        let T' := T.extend (.constDef cname r) ⟨hr.2.2.2, Theory.tmConsts_none h₃,
+          closed_of_freesin (Bool.not_eq_false _ ▸ h₁), fun a ha => by
+            have := List.all_eq_true.1 ((Bool.not_eq_false _).mp h₂) a (mem_sortedTyvars.2 ha)
+            rw [hrt]; exact mem_sortedVars.1 (of_decide_eq_true this)⟩
+        .ok (T', {
+          thy := T'
+          hyps := []
+          concl := .comb (.comb (eqConst ty) (.const cname ty)) r
+          prf := .definition cname
+          valid := .ax (by
+            subst hrt
+            simp [T', Theory.extend, Decls.axioms, Decl.axioms, mkEq, typeOf]) })
+  | .comb (.comb (.const "=" _) (.const cname _)) _ =>
+    .error s!"new_basic_definition: '{cname}' is already defined"
+  | _ => .error "new_basic_definition"
 
 /-- `new_basic_type_definition tyname (absname, repname) th`: from `th : ⊢ P x`
 define a type in bijection with `P`, and return

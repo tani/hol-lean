@@ -82,14 +82,19 @@ def allowed : List (Term × List Decl) :=
     (infinityAx, [defT, defAnd, defImp, defAll, defEx, defF, defNot, defOneOne, defOnto, declInd]) ]
 
 /-- A declaration is standard if it is not an axiom, or is one of the three
-axioms of HOL Light, stated in the intended context. -/
+axioms of HOL Light, stated in the intended context (`T` contains the declarations listed
+for it in `allowed`). -/
 def okDecl (T : Decls) : Decl → Bool
   | .newAxiom φ => allowed.any fun p => decide (p.1 = φ) && p.2.all fun d => decide (d ∈ T)
   | _ => true
 
 end Std
 
-/-- Theories built from definitions and the three axioms of HOL Light only. -/
+/-- Theories whose only axioms are the three of HOL Light, stated in the intended context.
+This restricts nothing but `new_axiom`: besides definitions and type definitions, any
+undefined constants (`new_constant`) and types (`new_type`) are permitted.  Without axioms
+about them these are harmless, being interpreted arbitrarily.  The declarations of `@` and
+`ind` are of this kind. -/
 def Decls.standard : Decls → Bool
   | [] => true
   | d :: T => Std.okDecl T d && Decls.standard T

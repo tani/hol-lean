@@ -4,7 +4,9 @@ The total orders on types and terms of `fusion.ml` (`compare`, `orda`), and the
 operations on hypothesis lists that are built on them.
 
 Pointer equality is only used through the safe core function `withPtrEq`, whose
-callers must prove that the shortcut does not change the result.
+callers must prove that the shortcut does not change the result.  With it, shared
+subterms are skipped where upstream tests with `==`; two terms that are equal but
+not shared are compared as trees, as upstream.
 -/
 namespace HOL
 
@@ -39,6 +41,20 @@ mutual
       | isTrue h' => isTrue (h ▸ h' ▸ rfl)
   | [], _ :: _ | _ :: _, [] => isFalse (by simp)
 end
+
+/-- Compare two values, given the result `x` that a comparison should have.  If the
+values are physically equal this is `.eq` at once; otherwise `k` is run, and only
+once, since thunks keep their value.  `withPtrEq` is an argument for the reason given
+at `withPtrEqDecEq`. -/
+@[inline] def withPtrEqOrd {α : Type}
+    (withPtrEq : (a b : α) → (k : Unit → Bool) → (h : a = b → k () = true) → Bool)
+    (hw : ∀ a b k h, withPtrEq a b k h = k ())
+    (a b : α) {x : Ordering} (hx : a = b → x = .eq) (k : Thunk { o : Ordering // o = x }) :
+    { o : Ordering // o = x } :=
+  if h : withPtrEq a b (fun _ => k.get.1.isEq) (fun e => by
+      rw [k.get.2, hx e]; rfl) = true
+  then ⟨.eq, by rw [hw, k.get.2, Ordering.isEq_iff_eq_eq] at h; exact h.symm⟩
+  else k.get
 
 -- Within the kernel files all comparisons of types use the shortcut.
 attribute [local instance 10000] Ty.fastEq
@@ -100,6 +116,92 @@ theorem Ty.cmpList_eq : ∀ a b : List Ty, Ty.cmpList a b = .eq ↔ a = b
     have h2 := Ty.cmpList_eq l m
     unfold Ty.cmpList; split <;> simp_all
 end
+
+mutual
+/-- `Ty.cmp`, with a pointer equality shortcut. -/
+def Ty.cmpPtr (a b : Ty) : { o : Ordering // o = Ty.cmp a b } :=
+  withPtrEqOrd withPtrEq (fun _ _ _ _ => rfl) a b (Ty.cmp_eq _ _).2 <| Thunk.mk fun _ =>
+  match a, b with
+  | .fn a b, .fn c d => match Ty.cmpPtr a c with
+    | ⟨.eq, h⟩ => ⟨(Ty.cmpPtr b d).1, by rw [(Ty.cmpPtr b d).2, Ty.cmp, ← h]⟩
+    | ⟨.lt, h⟩ => ⟨.lt, by rw [Ty.cmp, ← h]⟩
+    | ⟨.gt, h⟩ => ⟨.gt, by rw [Ty.cmp, ← h]⟩
+  | .app c l, .app d m => match h : compare c d with
+    | .eq => ⟨(Ty.cmpPtrList l m).1, by rw [(Ty.cmpPtrList l m).2, Ty.cmp, h]⟩
+    | .lt => ⟨.lt, by rw [Ty.cmp, h]⟩
+    | .gt => ⟨.gt, by rw [Ty.cmp, h]⟩
+  | a, b => ⟨Ty.cmp a b, rfl⟩
+def Ty.cmpPtrList : (l m : List Ty) → { o : Ordering // o = Ty.cmpList l m }
+  | a :: l, b :: m => match Ty.cmpPtr a b with
+    | ⟨.eq, h⟩ => ⟨(Ty.cmpPtrList l m).1, by rw [(Ty.cmpPtrList l m).2, Ty.cmpList, ← h]⟩
+    | ⟨.lt, h⟩ => ⟨.lt, by rw [Ty.cmpList, ← h]⟩
+    | ⟨.gt, h⟩ => ⟨.gt, by rw [Ty.cmpList, ← h]⟩
+  | l, m => ⟨Ty.cmpList l m, rfl⟩
+end
+
+/-! ### Equality of terms and declarations, with a pointer equality shortcut -/
+
+/-- Decidable equality of terms; returns at once on physically equal subterms. -/
+@[instance_reducible] def Term.fastEq (a b : Term) : Decidable (a = b) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) a b fun _ =>
+  match a, b with
+  | .var x a, .var y b | .const x a, .const y b =>
+    if h : x = y then match Ty.fastEq a b with
+      | isTrue h' => isTrue (h ▸ h' ▸ rfl)
+      | isFalse h' => isFalse (by simp [h'])
+    else isFalse (by simp [h])
+  | .comb s t, .comb s' t' => match Term.fastEq s s' with
+    | isFalse h => isFalse (by simp [h])
+    | isTrue h => match Term.fastEq t t' with
+      | isFalse h' => isFalse (by simp [h'])
+      | isTrue h' => isTrue (h ▸ h' ▸ rfl)
+  | .abs x a t, .abs y b t' =>
+    if h : x = y then match Ty.fastEq a b with
+      | isFalse h' => isFalse (by simp [h'])
+      | isTrue h' => match Term.fastEq t t' with
+        | isFalse h'' => isFalse (by simp [h''])
+        | isTrue h'' => isTrue (h ▸ h' ▸ h'' ▸ rfl)
+    else isFalse (by simp [h])
+  | .var _ _, .const _ _ | .var _ _, .comb _ _ | .var _ _, .abs _ _ _
+  | .const _ _, .var _ _ | .const _ _, .comb _ _ | .const _ _, .abs _ _ _
+  | .comb _ _, .var _ _ | .comb _ _, .const _ _ | .comb _ _, .abs _ _ _
+  | .abs _ _ _, .var _ _ | .abs _ _ _, .const _ _ | .abs _ _ _, .comb _ _ => isFalse (by simp)
+
+/-- `Term.fastEq` on lists, with the shortcut at every tail. -/
+@[instance_reducible] def Term.fastEqList (l m : List Term) : Decidable (l = m) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) l m fun _ =>
+  match l, m with
+  | [], [] => isTrue rfl
+  | a :: l, b :: m => match Term.fastEq a b with
+    | isFalse h => isFalse (by simp [h])
+    | isTrue h => match Term.fastEqList l m with
+      | isFalse h' => isFalse (by simp [h'])
+      | isTrue h' => isTrue (h ▸ h' ▸ rfl)
+  | [], _ :: _ | _ :: _, [] => isFalse (by simp)
+
+/-- Decidable equality of declarations, with the shortcut. -/
+@[instance_reducible] def Decl.fastEq (c d : Decl) : Decidable (c = d) :=
+  withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) c d fun _ =>
+  match c, d with
+  | .newConst n a, .newConst m b => if h : n = m then match Ty.fastEq a b with
+      | isTrue h' => isTrue (h ▸ h' ▸ rfl)
+      | isFalse h' => isFalse (by simp [h'])
+    else isFalse (by simp [h])
+  | .newAxiom s, .newAxiom t => match Term.fastEq s t with
+    | isTrue h => isTrue (h ▸ rfl)
+    | isFalse h => isFalse (by simp [h])
+  | .constDef n s, .constDef m t => if h : n = m then match Term.fastEq s t with
+      | isTrue h' => isTrue (h ▸ h' ▸ rfl)
+      | isFalse h' => isFalse (by simp [h'])
+    else isFalse (by simp [h])
+  | .typeDef n a r vs P x, .typeDef n' a' r' vs' P' x' =>
+    if h : n = n' ∧ a = a' ∧ r = r' ∧ vs = vs' then
+      match Term.fastEq P P', Term.fastEq x x' with
+      | isTrue h1, isTrue h2 => isTrue (by simp [h, h1, h2])
+      | isFalse h1, _ => isFalse (by simp [h1])
+      | _, isFalse h2 => isFalse (by simp [h2])
+    else isFalse (by simp only [Decl.typeDef.injEq]; exact fun e => h ⟨e.1, e.2.1, e.2.2.1, e.2.2.2.1⟩)
+  | c, d => instDecidableEqDecl c d
 
 namespace Kernel
 open Term
@@ -370,65 +472,62 @@ def aconv (s t : Term) : Bool :=
 theorem aconv_iff {s t : Term} : aconv s t = true ↔ Alpha s t :=
   (aconvEnv [] true (fun _ _ h => nomatch h) s t).2
 
-/-- The order of two terms that are not α-equivalent.  The first difference is
-located with `aconvEnv`, so that shared subterms are skipped. -/
-def ordaDiff (env : Env) (r : Bool) (hr : r = true → env.Refl) : Term → Term → Ordering
-  | .comb s t, .comb s' t' =>
-    if (aconvEnv env r hr s s').1 = true then ordaDiff env r hr t t' else ordaDiff env r hr s s'
-  | .abs x a t, .abs y b t' =>
-    if h : a = b then
-      ordaDiff (((x, a), (y, b)) :: env) (r && decide (x = y)) (by
-        simp only [Bool.and_eq_true, decide_eq_true_iff]
-        intro ⟨h1, h2⟩ p hp
-        cases hp with
-        | head => simp [h, h2]
-        | tail _ hp => exact hr h1 p hp) t t'
-    else Ty.cmp a b
-  | s, t => ordaSpec env s t
+/-- `cmpVar`, with a pointer equality shortcut on types. -/
+def cmpVarPtr (v w : Var) : { o : Ordering // o = cmpVar v w } :=
+  match h : compare v.1 w.1 with
+  | .eq => ⟨(Ty.cmpPtr v.2 w.2).1, by rw [(Ty.cmpPtr v.2 w.2).2, cmpVar, h]⟩
+  | .lt => ⟨.lt, by rw [cmpVar, h]⟩
+  | .gt => ⟨.gt, by rw [cmpVar, h]⟩
 
-theorem ordaDiff_eq (env : Env) (r : Bool) (hr) (s t : Term) :
-    ordaDiff env r hr s t = ordaSpec env s t := by
-  induction s generalizing env r t with
-  | var x a => cases t <;> rfl
-  | const x a => cases t <;> rfl
-  | comb f x ihf ihx =>
-    cases t
-    case comb g y =>
-      unfold ordaDiff ordaSpec
-      split
-      · next h =>
-        rw [(ordaSpec_eq _ _ _).2 ((aconvEnv env r hr f g).2.1 h)]
-        exact ihx ..
-      · next h =>
-        rw [ihf]
-        split
-        · next h' => exact absurd ((aconvEnv env r hr f g).2.2 ((ordaSpec_eq _ _ _).1 h')) h
-        · rfl
-    all_goals rfl
-  | abs x a s ih =>
-    cases t
-    case abs y b t =>
-      unfold ordaDiff ordaSpec
-      split
-      · next h =>
-        rw [(Ty.cmp_eq a b).2 h]
-        exact ih ..
-      · next h =>
-        split
-        · next h' => exact absurd ((Ty.cmp_eq a b).1 h') h
-        · rfl
-    all_goals rfl
+/-- `ordav`, with a pointer equality shortcut on types. -/
+def ordavPtr : (env : Env) → (v w : Var) → { o : Ordering // o = ordav env v w }
+  | [], v, w => cmpVarPtr v w
+  | (a, b) :: env, v, w =>
+    if h : v = a then if h' : w = b then ⟨.eq, by simp [ordav, h, h']⟩
+      else ⟨.lt, by simp [ordav, h, h']⟩
+    else if h' : w = b then ⟨.gt, by simp [ordav, h, h']⟩
+    else ⟨(ordavPtr env v w).1, by simp [ordav, h, h', (ordavPtr env v w).2]⟩
+
+/-- `orda`, in one pass over the two terms.  Physically equal subterms are skipped as
+long as the environment (tracked by `r`) relates identical binders. -/
+def ordaPtr (env : Env) (r : Bool) (hr : r = true → env.Refl) (s t : Term) :
+    { o : Ordering // o = ordaSpec env s t } :=
+  -- The actual comparison, delayed.
+  let k : Thunk { o : Ordering // o = ordaSpec env s t } := Thunk.mk fun _ =>
+    match s, t with
+    | .var x a, .var y b => ⟨(ordavPtr env (x, a) (y, b)).1, (ordavPtr env (x, a) (y, b)).2⟩
+    | .const x a, .const y b => ⟨(cmpVarPtr (x, a) (y, b)).1, (cmpVarPtr (x, a) (y, b)).2⟩
+    | .comb s t, .comb s' t' => match ordaPtr env r hr s s' with
+      | ⟨.eq, h⟩ => ⟨(ordaPtr env r hr t t').1, by rw [(ordaPtr env r hr t t').2, ordaSpec, ← h]⟩
+      | ⟨.lt, h⟩ => ⟨.lt, by rw [ordaSpec, ← h]⟩
+      | ⟨.gt, h⟩ => ⟨.gt, by rw [ordaSpec, ← h]⟩
+    | .abs x a t, .abs y b t' => match Ty.cmpPtr a b with
+      | ⟨.eq, h⟩ =>
+        let c := ordaPtr (((x, a), (y, b)) :: env) (r && decide (x = y)) (by
+          simp only [Bool.and_eq_true, decide_eq_true_iff]
+          intro ⟨h1, h2⟩ p hp
+          cases hp with
+          | head => simp [(Ty.cmp_eq a b).1 h.symm, h2]
+          | tail _ hp => exact hr h1 p hp) t t'
+        ⟨c.1, by rw [c.2, ordaSpec, ← h]⟩
+      | ⟨.lt, h⟩ => ⟨.lt, by rw [ordaSpec, ← h]⟩
+      | ⟨.gt, h⟩ => ⟨.gt, by rw [ordaSpec, ← h]⟩
+    | .var _ _, .const _ _ | .comb _ _, .var _ _ | .comb _ _, .const _ _
+    | .abs _ _ _, .var _ _ | .abs _ _ _, .const _ _ | .abs _ _ _, .comb _ _ => ⟨.gt, by
+      simp only [ordaSpec]⟩
+    | .const _ _, .var _ _ | .var _ _, .comb _ _ | .var _ _, .abs _ _ _
+    | .const _ _, .comb _ _ | .const _ _, .abs _ _ _ | .comb _ _, .abs _ _ _ => ⟨.lt, by simp only [ordaSpec]⟩
+  if h : r = true then
+    withPtrEqOrd withPtrEq (fun _ _ _ _ => rfl) s t
+      (fun e => (ordaSpec_eq _ _ _).2 (e ▸ alphaEnv_refl (hr h) s)) k
+  else k.get
 
 /-- `alphaorder`: the total order on terms modulo α-equivalence. -/
-def alphaorder (s t : Term) : Ordering :=
-  if aconv s t = true then .eq else ordaDiff [] true (fun _ _ h => nomatch h) s t
+def alphaorder (s t : Term) : Ordering := (ordaPtr [] true (fun _ _ h => nomatch h) s t).1
 
 /-- `alphaorder` is upstream's `orda []`. -/
-theorem alphaorder_eq_spec (s t : Term) : alphaorder s t = ordaSpec [] s t := by
-  unfold alphaorder
-  split
-  · next h => exact ((ordaSpec_eq _ _ _).2 (aconv_iff.1 h)).symm
-  · exact ordaDiff_eq ..
+theorem alphaorder_eq_spec (s t : Term) : alphaorder s t = ordaSpec [] s t :=
+  (ordaPtr [] true _ s t).2
 
 theorem alphaorder_eq {s t : Term} : alphaorder s t = .eq ↔ Alpha s t := by
   rw [alphaorder_eq_spec]; exact ordaSpec_eq ..

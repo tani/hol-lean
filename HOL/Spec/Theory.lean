@@ -142,7 +142,10 @@ def OkDecl (T : Decls) : Decl → Prop
       (∀ v, freeIn v P = false) ∧ vs.Nodup ∧ (∀ a, a ∈ vs ↔ a ∈ P.tyvars) ∧
       Derives T [] (.comb P x)
 
-/-- Well-formed theories: those the kernel can reach. -/
+/-- Well-formed theories.  All theories that the kernel can reach are well formed (it
+cannot build others: see `Theory.wf`).  The converse does not hold literally: for example,
+the kernel lists the type variables of a type definition in sorted order, while `OkDecl`
+accepts any order. -/
 inductive Wf : Decls → Prop
   | nil : Wf []
   | cons {d T} : Wf T → OkDecl T d → Wf (d :: T)

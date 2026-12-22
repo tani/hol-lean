@@ -9,8 +9,8 @@ translation of their HOL proofs, down to HOL Light's axioms and definitions, for
 
 Constants without a counterpart in Lean are defined there as `HOL.Const.«name»`.
 
-The theorems of `real.ml`, `calc_rat.ml`, `int.ml` and `sets.ml` are left out for now: the proofs by
-`REAL_ARITH` contain formulas so large that the translation of all of them takes more than 13 GB of
+The theorems of `real.ml`, `calc_rat.ml`, `int.ml`, `sets.ml` and `iterate.ml` are left out for now: the
+proofs by `REAL_ARITH` contain formulas so large that the translation of all of them takes more than 13 GB of
 memory.  Single ones can be exported with `hol_export`.
 
 Exports in later files, and the tactic `hol_light`, use the theorems translated here.

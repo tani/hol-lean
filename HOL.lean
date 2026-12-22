@@ -88,6 +88,9 @@ import HOL.Proof.Sets
 import HOL.Proof.Sets_card
 import HOL.Proof.Sets_prod
 import HOL.Proof.Sets_sup
+import HOL.Proof.Iterate
+import HOL.Proof.Iterate_nsum
+import HOL.Proof.Iterate_sum
 import HOL.Frontend.State
 import HOL.Frontend.Syntax
 import HOL.Frontend.Commands

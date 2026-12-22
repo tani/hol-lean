@@ -1,0 +1,187 @@
+# Cases in the format of test/tactics/cases.txt; also
+#   str|tm `tm`         a term, printed, and its structure with all types
+#   str|setr `tm`       SET_RULE, with statistics of the search of SMT
+#   str|smt [..] `tm`   SMT, with statistics of the search
+str|all_types()
+str|all_constants()
+str|genvars()
+str|lemmas()
+str|theories()
+str|defs()
+str|mono()
+str|show_congs()
+# --- reading and printing
+str|tm `m..n`
+str|tm `0..n`
+str|tm `0..5`
+str|tm `1 .. n`
+str|tm `0 ..5`
+str|tm `0.. 5`
+str|tm `m..n..p`
+str|tm `(m..n)..p`
+str|tm `(..)`
+str|tm `(..) 1`
+str|tm `(..) 1 2 3`
+str|tm `m.. n+1`
+str|tm `(m+1)..n`
+str|tm `m+1..n+1`
+str|tm `1..n UNION 2..k`
+str|tm `m..n INTER s`
+str|tm `m..n = {}`
+str|tm `i IN 1..n`
+str|tm `i IN 1..n /\ j IN 1..i`
+str|tm `SUC m..SUC n`
+str|tm `m - 1..n * 2`
+str|tm `1...n`
+str|tm `1.n`
+str|tm `m..`
+str|tm `..n`
+str|tm `{x | x IN 1..3}`
+str|tm `{1..3, 2..4}`
+str|tm `\i. i..n`
+str|tm `1..n x`
+str|tm `f (1..n)`
+str|tm `f 1..n`
+str|tm `T..n`
+str|tm `&1..n`
+str|tm `nsum (1..n) (\i. i * i)`
+str|tm `nsum(1..n)(\i. nsum(1..i) (\j. i + j))`
+str|tm `sum (1..n) (\i. &i pow 2)`
+str|tm `sum {x | P x} f + &1`
+str|tm `sum (1..n) f * sum (1..n) g`
+str|tm `iterate (+) (1..n) SUC`
+str|tm `iterate op (s:A->bool) f = neutral op`
+str|tm `iterato dom neut op (<=) k f`
+str|tm `product (1..n) (\i. &i)`
+str|tm `nproduct (1..n) (\i. i)`
+str|tm `iproduct (1..n) (\i. &i)`
+str|tm `isum (1..n) (\i. &i)`
+str|tm `polynomial_function (\x. x pow 2 + &1)`
+str|tm `monoidal ((+):num->num->num)`
+str|tm `support (+) f s`
+str|tm `sum (1..n) (\i. i)`
+str|tm `nsum (1..n) (\i. &i)`
+str|tm `nsum 3 f`
+str|tm `sum(1..2) (\i. aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa i * bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb i) + sum(1..200000) (\i. cccccccccccccccccccccccccccccccc i)`
+# --- NUMSEG_CONV
+thm|by_conv (NUMSEG_CONV) `1..3`
+thm|by_conv (NUMSEG_CONV) `0..0`
+thm|by_conv (NUMSEG_CONV) `5..5`
+thm|by_conv (NUMSEG_CONV) `5..4`
+thm|by_conv (NUMSEG_CONV) `5..0`
+thm|by_conv (NUMSEG_CONV) `0..12`
+thm|by_conv (NUMSEG_CONV) `98..103`
+thm|by_conv (NUMSEG_CONV) `m..3`
+thm|by_conv (NUMSEG_CONV) `1..n`
+thm|by_conv (NUMSEG_CONV) `1..(1+1)`
+thm|by_conv (NUMSEG_CONV) `SUC 0..1`
+thm|by_conv (NUMSEG_CONV) `1 + 2`
+thm|by_conv (NUMSEG_CONV) `(..) 1`
+thm|by_conv (NUMSEG_CONV) `x:num`
+thm|by_conv (NUMSEG_CONV) `1..3 = {}`
+thm|by_conv (NUMSEG_CONV) `(op:num->num->num->bool) 1 2`
+conv|ONCE_DEPTH_CONV NUMSEG_CONV|x IN 1..3 /\ y IN 2..5
+conv|ONCE_DEPTH_CONV NUMSEG_CONV THENC REWRITE_CONV[IN_INSERT; NOT_IN_EMPTY]|x IN 1..3
+conv|NUMSEG_CONV THENC SIMP_CONV[ARITH]|0..4
+prove|CARD(1..4) = 4|REWRITE_TAC[CARD_NUMSEG] THEN ARITH_TAC
+prove|CARD(1..4) = 4|CONV_TAC(ONCE_DEPTH_CONV NUMSEG_CONV) THEN SIMP_TAC[CARD_CLAUSES; FINITE_INSERT; FINITE_EMPTY; IN_INSERT; NOT_IN_EMPTY; ARITH]
+# --- EXPAND_NSUM_CONV
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (1..3) f`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (1..3) (\i. i * i)`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (0..0) (\i. i)`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (2..1) (\i. i)`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (0..15) SUC`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (0..2) (\i. nsum (0..i) (\j. i + j))`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (0..2) (\i. m)`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (0..2) (\m. m + n)`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (0..2) f x`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (0..n) f`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (m..2) f`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (SUC 0..2) f`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum {0,1} f`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum s f`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum`
+thm|by_conv (EXPAND_NSUM_CONV) `nsum (0..2)`
+thm|by_conv (EXPAND_NSUM_CONV) `sum (0..2) f`
+thm|by_conv (EXPAND_NSUM_CONV) `(nsum:(num->bool)->(num->num)->num) s f`
+thm|by_conv (EXPAND_NSUM_CONV) `(sss:(num->bool)->(num->num)->num) (1..2) f`
+thm|by_conv (EXPAND_NSUM_CONV) `x + 1`
+thm|by_conv (EXPAND_NSUM_CONV) `f x`
+thm|by_conv (EXPAND_NSUM_CONV) `x:num`
+thm|by_conv (EXPAND_NSUM_CONV) `\x. x + 1`
+conv|ONCE_DEPTH_CONV EXPAND_NSUM_CONV THENC NUM_REDUCE_CONV|nsum (1..10) (\i. i EXP 2) = 385
+conv|TOP_DEPTH_CONV EXPAND_NSUM_CONV THENC NUM_REDUCE_CONV|nsum (1..5) (\i. nsum (1..5) (\j. i * j))
+# --- EXPAND_SUM_CONV
+thm|by_conv (EXPAND_SUM_CONV) `sum (1..3) f`
+thm|by_conv (EXPAND_SUM_CONV) `sum (1..3) (\i. &i * x)`
+thm|by_conv (EXPAND_SUM_CONV) `sum (0..0) (\i. &i)`
+thm|by_conv (EXPAND_SUM_CONV) `sum (2..1) (\i. &i)`
+thm|by_conv (EXPAND_SUM_CONV) `sum (0..15) (&)`
+thm|by_conv (EXPAND_SUM_CONV) `sum (0..2) (\i. sum (0..i) (\j. &i + &j))`
+thm|by_conv (EXPAND_SUM_CONV) `sum (0..2) (\i. m)`
+thm|by_conv (EXPAND_SUM_CONV) `sum (0..n) f`
+thm|by_conv (EXPAND_SUM_CONV) `sum (m..2) f`
+thm|by_conv (EXPAND_SUM_CONV) `sum {&0,&1} f`
+thm|by_conv (EXPAND_SUM_CONV) `sum s f`
+thm|by_conv (EXPAND_SUM_CONV) `sum`
+thm|by_conv (EXPAND_SUM_CONV) `sum (0..2)`
+thm|by_conv (EXPAND_SUM_CONV) `nsum (0..2) f`
+thm|by_conv (EXPAND_SUM_CONV) `x + &1`
+thm|by_conv (EXPAND_SUM_CONV) `f x`
+thm|by_conv (EXPAND_SUM_CONV) `x:real`
+conv|ONCE_DEPTH_CONV EXPAND_SUM_CONV THENC REAL_RAT_REDUCE_CONV|sum (1..10) (\i. inv(&i)) = &7381 / &2520
+conv|ONCE_DEPTH_CONV EXPAND_SUM_CONV THENC REAL_POLY_CONV|sum (0..3) (\i. x pow i) * (x - &1)
+# --- rewriting under sums, with the congruences
+conv|SIMP_CONV[ARITH_RULE `i <= 5 ==> i < 6`]|nsum (1..5) (\i. if i < 6 then i else 0)
+conv|SIMP_CONV[ARITH_RULE `i <= 5 ==> i < 6`]|sum (1..5) (\i. if i < 6 then &i else &0)
+conv|SIMP_CONV[]|nsum (1..5) (\i. if i <= 5 then i else 0)
+conv|SIMP_CONV[]|sum (1..5) (\i. if 1 <= i then &i else &0)
+conv|SIMP_CONV[]|nsum (1..5) (\i. if i <= 6 then i else 0)
+conv|SIMP_CONV[]|nsum s (\i. if (i:A) IN s then f i else 0)
+conv|SIMP_CONV[]|sum s (\i. if (i:A) IN s then f i else &0)
+conv|SIMP_CONV[NSUM_CONST; FINITE_NUMSEG; CARD_NUMSEG]|nsum (m..n) (\i. 3)
+conv|SIMP_CONV[SUM_CONST; FINITE_NUMSEG; CARD_NUMSEG]|sum (m..n) (\i. c)
+conv|SIMP_CONV[SUM_CONST_NUMSEG; ADD_SUB]|sum (1..n) (\i. c)
+conv|SIMP_CONV[FINITE_NUMSEG; FINITE_RESTRICT]|FINITE {i | i IN 1..n /\ P i}
+conv|REWRITE_CONV[]|nsum s (\i. f i)
+conv|SIMP_CONV[]|nsum s (\i. f i)
+conv|SIMP_CONV[]|sum (1..n) f
+conv|SIMP_CONV[SUB_ADD]|nsum (1..n) (\i. i - 1 + 1)
+conv|SIMP_CONV[SUB_ADD]|sum (1..n) (\i. &(i - 1 + 1))
+conv|SIMP_CONV[SUB_ADD]|\i. sum (1..n) (\j. &(j - 1 + 1) + &(i - 1 + 1))
+str|goal1 `(!i. i IN s ==> f i = 0) ==> nsum s (\i. f i + g i) = nsum s g` ((DISCH_TAC THEN ASM_SIMP_TAC[ADD_CLAUSES]))
+str|goal1 `(!i. i IN s ==> f i = &0) ==> sum s (\i. f i + g i) = x` ((DISCH_TAC THEN ASM_SIMP_TAC[REAL_ADD_LID]))
+thm|by_conv (SIMP_CONV[LE_0]) `nsum {x | x < 3} (\i. if i < 3 then 1 else 2)`
+thm|by_conv (SIMP_CONV[LE_0]) `sum {x | x < 3 /\ EVEN x} (\i. if EVEN i then &1 else &2)`
+thm|by_conv (SIMP_CONV[ITERATE_CLAUSES; MONOIDAL_ADD; FINITE_INSERT; FINITE_EMPTY; NEUTRAL_ADD; IN_INSERT; NOT_IN_EMPTY; ARITH]) `iterate (+) {1,2} (\i. i)`
+thm|by_conv (REWRITE_CONV[NSUM_CLAUSES_NUMSEG; ARITH]) `nsum (1..3) (\i. i)`
+thm|by_conv (ONCE_DEPTH_CONV num_CONV THENC REWRITE_CONV[SUM_CLAUSES_NUMSEG; ARITH]) `sum (1..2) (\i. &i)`
+thm|by_conv (GEN_REWRITE_CONV I [SPEC `1` SUM_OFFSET]) `sum (0+1..n+1) f`
+thm|by_conv (REWR_CONV SUM_SWAP_NUMSEG) `sum (1..m) (\i. sum (1..n) (\j. f i j))`
+thm|by_conv (REWR_CONV (GSYM SUM_LMUL)) `c * sum (1..m) f`
+thm|by_conv (REWR_CONV SUM_LMUL) `sum s (\x. y * f x)`
+thm|by_conv (REWR_CONV SUM_LMUL) `sum s (\x. f x * y)`
+thm|by_conv (REWR_CONV SUM_ADD_NUMSEG) `sum (1..n) (\i. &i + &1)`
+thm|by_conv (REWR_CONV SUM_DIFFS) `sum (1..n) (\k. f k - f (k + 1))`
+thm|by_conv (SIMP_CONV[SUM_IMAGE; SUC_INJ]) `sum (IMAGE SUC s) f`
+thm|by_conv (SIMP_CONV[NSUM_IMAGE; SUC_INJ]) `nsum (IMAGE SUC s) f`
+# --- proofs
+prove|!n. nsum(1..n) (\i. i) = (n * (n + 1)) DIV 2|INDUCT_TAC THEN ASM_REWRITE_TAC[NSUM_CLAUSES_NUMSEG] THEN ARITH_TAC
+prove|!n. nsum(1..n) (\i. i EXP 2) = (n * (n + 1) * (2 * n + 1)) DIV 6|INDUCT_TAC THEN ASM_REWRITE_TAC[NSUM_CLAUSES_NUMSEG; ARITH_RULE `1 <= SUC n`; ARITH_EQ] THEN ARITH_TAC
+prove|!n. sum(1..n) (\i. &i) = (&n * (&n + &1)) / &2|INDUCT_TAC THEN ASM_REWRITE_TAC[SUM_CLAUSES_NUMSEG; ARITH_EQ; ARITH_RULE `1 <= SUC n`; GSYM REAL_OF_NUM_SUC] THEN REAL_ARITH_TAC
+goal|!x n. ~(x = &1) ==> sum(0..n) (\i. x pow i) = (&1 - x pow (n + 1)) / (&1 - x)|e GEN_TAC|e INDUCT_TAC|e (ASM_SIMP_TAC[SUM_CLAUSES_NUMSEG; LE_0])
+goal|!s. FINITE s ==> sum s (\x:A. &1) = &(CARD s)|e (MATCH_MP_TAC FINITE_INDUCT_STRONG)|e (SIMP_TAC[SUM_CLAUSES; CARD_CLAUSES])
+goal|sum (1..n) f = sum (1..n) g|e (MATCH_MP_TAC SUM_EQ_NUMSEG)
+goal|nsum (s:A->bool) f = nsum s g|e (MATCH_MP_TAC NSUM_EQ)|e (REPEAT STRIP_TAC)
+goal|sum (s:A->bool) f <= sum s g|e (MATCH_MP_TAC SUM_LE)|e CONJ_TAC
+prove|FINITE s /\ (!x:A. x IN s ==> &0 <= f x) ==> &0 <= sum s f|MESON_TAC[SUM_POS_LE]
+prove|FINITE s /\ (!x:A. x IN s ==> f x <= g x) ==> sum s f <= sum s g|METIS_TAC[SUM_LE]
+prove|FINITE (s:A->bool) /\ FINITE t /\ DISJOINT s t ==> nsum (s UNION t) f = nsum s f + nsum t f|IMP_REWRITE_TAC[NSUM_UNION]
+prove|FINITE (s:A->bool) ==> sum s (\x. f x + g x) = sum s g + sum s f|SIMP_TAC[SUM_ADD; REAL_ADD_SYM]
+prove|polynomial_function (\x. x pow 2 + &3 * x)|SIMP_TAC[POLYNOMIAL_FUNCTION_ADD; POLYNOMIAL_FUNCTION_POW; POLYNOMIAL_FUNCTION_LMUL; POLYNOMIAL_FUNCTION_ID]
+prove|polynomial_function (\x. abs x)|SIMP_TAC[POLYNOMIAL_FUNCTION_ADD; POLYNOMIAL_FUNCTION_POW; POLYNOMIAL_FUNCTION_LMUL; POLYNOMIAL_FUNCTION_ID]
+thm|MATCH_MP REAL_POLYFUN_ROOTBOUND (ASSUME `~(!i. i IN 0..n ==> c i = &0)`)
+thm|MATCH_MP ITERATE_EQ MONOIDAL_ADD
+thm|REWRITE_RULE[GSYM nsum; NEUTRAL_ADD] (MATCH_MP ITERATE_DELTA MONOIDAL_ADD)
+thm|ISPECL [`\x y:num. x <= y`; `f:A->num`] NSUM_RELATED
+thm|ISPEC `f:num->num` SUM_EQ

@@ -47,6 +47,7 @@
 | `calc_rat.ml` | `HOL/Proof/Calc_rat.lean`; from `extend_smt_values` on, linear arithmetic for `SMT`, `HOL/Proof/Smt_arith.lean` | complete, the same search, see below |
 | `int.ml` | `HOL/Proof/Int.lean` (up to `INT_RING`), `HOL/Proof/Int_divides.lean` (`div`, `rem`, divisibility, up to `INTEGER_RULE`), `HOL/Proof/Int_num.lean` (from `num_of_int` on: `ARITH_RULE`, `INT_ARITH`, `NUMBER_RULE`, primes, `zpow`) | complete, see below |
 | `sets.ml` | `HOL/Proof/Sets.lean` (up to `SET_TAC` and images), `HOL/Proof/Sets_card.lean` (finite sets, cardinality), `HOL/Proof/Sets_prod.lean` (products, function spaces, lists), `HOL/Proof/Sets_sup.lean` (the rest) | complete, see below |
+| `iterate.ml` | `HOL/Proof/Iterate.lean` (segments `m..n`, `iterate`, `iterato`), `HOL/Proof/Iterate_nsum.lean` (`nproduct`, `iproduct`, `product`, `isum`, `nsum`), `HOL/Proof/Iterate_sum.lean` (`sum`, polynomial functions) | complete, see below |
 
 ## Conventions
 
@@ -70,7 +71,8 @@
   `loadCalcInt` and `loadRealarithMl`), `loadReal` everything up to `real.ml`, `loadCalcRat` everything up to
   `calc_rat.ml` (`loadReal`, `loadCalcRatMl` and `loadSmtArith`), and `loadInt` everything up to `int.ml`
   (`loadCalcRat`, `loadIntRingMl`, `loadIntDividesMl` and `loadIntNumMl`), and `loadSets` everything up to
-  `sets.ml` (`loadInt`, `loadSetsMl`, `loadSetsCardMl`, `loadSetsProdMl` and `loadSetsSupMl`). The single steps with their names are in
+  `sets.ml` (`loadInt`, `loadSetsMl`, `loadSetsCardMl`, `loadSetsProdMl` and `loadSetsSupMl`), and `loadIterate` everything up to
+  `iterate.ml` (`loadSets`, `loadIterateMl`, `loadIterateNsumMl` and `loadIterateSumMl`). The single steps with their names are in
   the list `f.steps`.
 * Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the
   state as `"RULE.pth"`.
@@ -143,7 +145,7 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
 * All theorems without hypotheses whose names are ML identifiers are exported as
   `HOL.Native.«NAME»` in `HOL/Library/Export.lean`, up to `realarith.ml`. This is done in groups, in the
   modules `HOL/Library/Export/Arith.lean`, `Lists.lean` and `Reals.lean`; the last two are built in parallel.
-  Those of `real.ml`, `calc_rat.ml`, `int.ml` and `sets.ml` are not exported yet: `REAL_ARITH` eliminates `abs`, `max` and `min` by large formulas, which
+  Those of `real.ml`, `calc_rat.ml`, `int.ml`, `sets.ml` and `iterate.ml` are not exported yet: `REAL_ARITH` eliminates `abs`, `max` and `min` by large formulas, which
   the auxiliary theorems of the translation copy: `REAL_ABS_0` gives 1114 of these, with statements of up to
   78000 nodes (without sharing). One such theorem takes up to 10 s, and `REAL_ABS_LE_SQRT` 80 s; all together
   take more than 13 GB of memory. `hol_export` exports single ones.
@@ -348,6 +350,10 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   (`time prove`). All statements and proof scripts are those of upstream. Quirks of upstream are kept:
   in the theorems of `new_inductive_set` only the constants are written with `IN`, not the variable of the
   induction theorem, and the printer shows `GSPEC (\v. ?x. SETSPEC v (P v) x)` as `{x | P v}`.
+* `iterate.ml`: all statements and proof scripts are those of upstream. The congruences for `nsum` and `sum`,
+  without a name upstream, are the theorems `basic_congs.NSUM_CONG` and `basic_congs.SUM_CONG`, conjunctions of
+  three. `EXPAND_NSUM_CONV` and `EXPAND_SUM_CONV`, twice the same code upstream, share the function
+  `EXPAND_NSUM_CONV.expand`.
 * Theorems local to a phrase (`let COND_CONG = ... in extend_basic_congs`) are stored
   as `"basic_congs.COND_CONG"` etc.
 
@@ -400,6 +406,10 @@ and `SET_TAC` on hand written and random problems and on problems from upstream'
 new lemmas, with statistics of the search, which are the same, `HAS_SIZE_CONV`, and inductive definitions
 of sets.
 
+`test/iterate` compares the statements of all theorems of `iterate.ml`, reading and printing of `m..n` and of
+sums, also on terms from upstream's libraries, `NUMSEG_CONV`, `EXPAND_NSUM_CONV`, `EXPAND_SUM_CONV`, and
+rewriting under sums with the new congruences, on hand written and on random cases.
+
 `test/metis` compares `METIS` and `METIS_TAC` on Pelletier's problems, on others with equations,
 theorems and assumptions, and on random ones; after each case also the counters of clauses
 and variables, and for a part of them the whole refutation, which are the same; and the functions
@@ -415,7 +425,8 @@ that take upstream more than half a second are left out.
 `arith.ml` 13 s and 0.9 s. Hence `precompileModules = true` is set in `lakefile.toml`. The files after
 it take, compiled: `wf.ml` 0.7 s, `calc_num.ml` 0.5 s, `normalizer.ml` 0.1 s, `grobner.ml` 0.1 s, `ind_types.ml` 0.15 s,
 `lists.ml` 0.8 s (upstream 1.3 s), `realax.ml` 0.45 s (1.8 s), `calc_int.ml` 0.1 s (0.4 s), `realarith.ml` 0.55 s (0.8 s),
-`real.ml` 1.3 s, `calc_rat.ml` 0.25 s, `int.ml` 1.25 s, `sets.ml` 4.9 s (upstream 10.9 s). The whole of `loadSets` (2835 theorems) takes about 12 s.
+`real.ml` 1.3 s, `calc_rat.ml` 0.25 s, `int.ml` 1.25 s, `sets.ml` 4.9 s (upstream 10.9 s),
+`iterate.ml` 3.4 s (upstream 7.7 s). The whole of `loadIterate` (3184 theorems) takes about 15 s.
 
 `define_type` takes a few milliseconds for a small type and about 0.3 s for mutually recursive ones with
 nested types. The largest in upstream's sources, `Source_text` of `Examples/rectypes.ml`, takes 25 s;
@@ -444,7 +455,7 @@ libraries together with random ones, some of them false:
 | `REAL_FIELD` | 219 | 1.99 s | 1.94 s |
 | `REAL_RING` | 155 | 0.42 s | 0.55 s |
 
-`HOL/Library/Core.lean` runs `loadSets` once, in the build. Its `.olean` file has 54 MB, with all proof
+`HOL/Library/Core.lean` runs `loadIterate` once, in the build. Its `.olean` file has 64 MB, with all proof
 objects. A file that imports it gets the state in about 2.5 ms, also in the interpreter.
 A module that adds a few theorems or definitions stores about 0.05 to 0.5 MB.
 

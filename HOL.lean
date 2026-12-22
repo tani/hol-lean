@@ -68,6 +68,7 @@ import HOL.Proof.Recursion
 import HOL.Proof.Arith
 import HOL.Proof.Wf
 import HOL.Proof.WTerm
+import HOL.Proof.Lib
 import HOL.Proof.Calc_num
 import HOL.Proof.Normalizer
 import HOL.Proof.Grobner
@@ -91,6 +92,8 @@ import HOL.Proof.Sets_sup
 import HOL.Proof.Iterate
 import HOL.Proof.Iterate_nsum
 import HOL.Proof.Iterate_sum
+import HOL.Proof.Cart
+import HOL.Proof.Define
 import HOL.Frontend.State
 import HOL.Frontend.Syntax
 import HOL.Frontend.Commands

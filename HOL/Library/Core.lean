@@ -1,15 +1,16 @@
 import HOL.Frontend.State
-import HOL.Proof.Iterate_sum
+import HOL.Proof.Define
 /-
-The theories of HOL Light up to `iterate.ml`.  They are loaded once, when this file is built;
-the resulting state is in its `.olean` file.  The operators of arithmetic are for natural
+All theories of the core of HOL Light, i.e. all files that its `hol_lib.ml` loads, in that order; the
+last is `define.ml`.  They are loaded once, when this file is built; the
+resulting state is in its `.olean` file.  The operators of arithmetic are for natural
 numbers unless types say otherwise, since `iterate.ml` ends with `prioritize_num`.
 -/
 namespace HOL.Library
 open Lean
 
 run_cmd do
-  let st ← Lean.ofExcept loadIterate.exec
+  let st ← Lean.ofExcept loadDefine.exec
   -- the only axioms are those of HOL Light, literally as in `HOL/Spec/Standard.lean`
   let axs := st.theory.decls.reverse.filterMap fun
     | .newAxiom φ => some φ

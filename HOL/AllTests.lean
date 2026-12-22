@@ -19,6 +19,7 @@ import HOL.Tests.Real
 import HOL.Tests.Int
 import HOL.Tests.Sets
 import HOL.Tests.Iterate
+import HOL.Tests.Define
 import HOL.Audit
 /-
 All tests, except for those that extend the state of HOL Light in ways that exclude each other:

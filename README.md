@@ -8,7 +8,7 @@
 2. 核の規則が健全であること、および HOL Light の標準の公理が無矛盾であることを Lean で証明する。
 3. HOL で証明した定理を、`∀ m n : Nat, m + n = n + m` のような Lean 自身の言葉による定理に変換し、Lean のカーネルに検査させる。
 
-現在移植が済んでいるのは、HOL Light の中核のうち `iterate.ml` の終わりまでです。HOL Light 全体ではありません。範囲は「移植の状況」と [PORTING.md](PORTING.md) を見てください。
+現在移植が済んでいるのは、HOL Light の中核(`hol_lib.ml` が読み込むファイルすべて、`define.ml` まで)です。`Library/` や `Multivariate/` などのライブラリはまだありません。範囲は「移植の状況」と [PORTING.md](PORTING.md) を見てください。
 
 ## 使い方
 
@@ -41,6 +41,7 @@ example (P Q : Prop) : (P ∧ Q) → (Q ∧ P) := by
 | `` hol_new_recursive_definition NAME num_RECURSION : `...` `` | 再帰による定義 |
 | `` hol_new_inductive_definition (A, B, C) : `...` `` | 帰納的定義(規則、帰納法、場合分けの三定理) |
 | `hol_let NAME := e`、`hol_let (A, B) := e` など | ML の `let NAME = e;;`(`e` は定理) |
+| `` hol_let NAME := define `f x = ...` `` | 一般の再帰による定義。停止性は `define` が証明する |
 | `hol_do e` | 状態だけを変える ML の式。例: `hol_do parse_as_infix ("<+>", (16, "right"))` |
 | `` hol_check `tm` ``、`` hol_check `:ty` `` | 項とその型、または型を表示する |
 | `hol_thm NAME`、`hol_eval e` | 定理、または式の値を表示する |
@@ -104,7 +105,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 | `HOL/Meta`、`HOL/Semantics` | 代入などの補題、モデル、健全性、標準モデル |
 | `HOL/Kernel` | 理論 `Theory`、定理 `Thm`、十の基本規則 |
 | `HOL/Syntax` | 項の操作、構文解析、型推論、表示 |
-| `HOL/Proof` | 状態 `HolState` とモナド `HolM`、導出規則、タクティク、書き換え、MESON、SAT/SMT、数値と多項式の計算、帰納的な型の定義、実数の構成、線形算術、有理数と整数の計算、整除と gcd、集合、有限和、`iterate.ml` までの理論 |
+| `HOL/Proof` | 状態 `HolState` とモナド `HolM`、導出規則、タクティク、書き換え、MESON、SAT/SMT、数値と多項式の計算、帰納的な型の定義、実数の構成、線形算術、有理数と整数の計算、整除と gcd、集合、有限和、有限次元の直積 `A^N`、一般の再帰による定義 `define` |
 | `HOL/Export` | HOL の証明から Lean の証明への翻訳、定数と型の対応 |
 | `HOL/Frontend` | 状態の保存(`State`)、構文(`Syntax`)、コマンド(`Commands`)、タクティク `hol_light`(`Tactic`) |
 | `HOL/Library` | 理論を読み込んだ状態(`Core`)と、その `realarith.ml` までの定理の Lean 版 `HOL.Native.*`(`Export`) |
@@ -119,7 +120,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 lake build
 ```
 
-4 コアの計算機で、何もない状態から約 2 分 25 秒でした(`arith` まで移植した時点)。`realarith.ml` までの定理の Lean への書き出し(`HOL/Library/Export.lean`)には約 70 秒かかります。`real.ml`、`calc_rat.ml`、`int.ml`、`sets.ml`、`iterate.ml` の定理は、メモリを使いすぎるため、まだ一括では書き出していません(`hol_export` で個別に書き出せます)。理論の読み込みはビルド時に一度だけ行われ、`import HOL` したファイルで最初に状態を使うときにかかるのは約 2.5 ミリ秒です。
+4 コアの計算機で、何もない状態から約 2 分 25 秒でした(`arith` まで移植した時点)。`realarith.ml` までの定理の Lean への書き出し(`HOL/Library/Export.lean`)には約 70 秒かかります。`real.ml`、`calc_rat.ml`、`int.ml`、`sets.ml`、`iterate.ml`、`cart.ml`、`define.ml` の定理は、メモリを使いすぎるため、まだ一括では書き出していません(`hol_export` で個別に書き出せます)。理論の読み込みはビルド時に一度だけ行われ、`import HOL` したファイルで最初に状態を使うときにかかるのは約 2.5 ミリ秒です。
 
 本家との比較には、ビルド済みの HOL Light が別に必要です。`test/*/README.md` を見てください。
 
@@ -127,10 +128,10 @@ lake build
 
 | | 本家のファイル |
 |---|---|
-| 移植済み(一部の省略あり) | `fusion` `basics` `nets` `printer` `preterm` `parser` `equal` `bool` `drule` `tactics` `itab` `simp` `theorems` `ind_defs` `class` `trivia` `canon` `meson` `firstorder` `metis` `thecops` `quot` `impconv` `sat` `smt` `pair` `compute` `nums` `recursion` `arith` `wf` `calc_num` `normalizer` `grobner` `ind_types` `lists` `realax` `calc_int` `realarith` `real` `calc_rat` `int` `sets` `iterate`、`lib` の一部 |
-| 未移植 | `iterate` より後のすべて: `cart`、`define` など、および `Library/`、`Multivariate/` など |
+| 移植済み(一部の省略あり) | `fusion` `basics` `nets` `printer` `preterm` `parser` `equal` `bool` `drule` `tactics` `itab` `simp` `theorems` `ind_defs` `class` `trivia` `canon` `meson` `firstorder` `metis` `thecops` `quot` `impconv` `sat` `smt` `pair` `compute` `nums` `recursion` `arith` `wf` `calc_num` `normalizer` `grobner` `ind_types` `lists` `realax` `calc_int` `realarith` `real` `calc_rat` `int` `sets` `iterate` `cart` `define` `lib` |
+| 未移植 | `hol_lib.ml` が読み込まないすべて: `Library/`、`Multivariate/`、`Examples/`、`100/` など |
 
-`ARITH_TAC`、`INT_ARITH_TAC`、`REAL_ARITH_TAC`、`REAL_FIELD`、`INTEGER_TAC`、`NUMBER_TAC`、`SET_TAC` は使えます。`define` などはまだ使えません。省略と相違の一覧は [PORTING.md](PORTING.md) にあります。
+`ARITH_TAC`、`INT_ARITH_TAC`、`REAL_ARITH_TAC`、`REAL_FIELD`、`INTEGER_TAC`、`NUMBER_TAC`、`SET_TAC`、`define` などが使えます。省略と相違の一覧は [PORTING.md](PORTING.md) にあります。
 
 ## ライセンス
 

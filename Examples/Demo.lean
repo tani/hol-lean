@@ -70,6 +70,13 @@ hol_prove LEAVES_NZ : `!t:(A)tree. ~(leaves t = 0)` by
   MATCH_MP_TAC tree_INDUCT THEN REWRITE_TAC[LEAVES; ADD_EQ_0; ONE; NOT_SUC] THEN
   MESON_TAC[]
 
+-- a function by general recursion, whose termination `define` proves
+hol_let FIB := define `fib 0 = 0 /\ fib 1 = 1 /\ !n. fib (n + 2) = fib (n + 1) + fib n`
+
+hol_prove FIB_POS : `!n. 0 < fib (n + 1)` by
+  MATCH_MP_TAC num_INDUCTION THEN REWRITE_TAC[ADD_CLAUSES; FIB; ADD1; ARITH] THEN
+  REWRITE_TAC[ARITH_RULE `(n + 1) + 1 = n + 2`; FIB] THEN ARITH_TAC
+
 /-! ## 5. HOL Light as a tactic for Lean goals -/
 
 example (P Q : Prop) : (P ∧ Q) → (Q ∧ P) := by

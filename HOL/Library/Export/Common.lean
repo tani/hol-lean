@@ -31,7 +31,8 @@ def notExported : List Name :=
   [`HOL.Proof.Real, `HOL.Proof.Calc_rat, `HOL.Proof.Smt_arith,
    `HOL.Proof.Int, `HOL.Proof.Int_divides, `HOL.Proof.Int_num,
    `HOL.Proof.Sets, `HOL.Proof.Sets_card, `HOL.Proof.Sets_prod, `HOL.Proof.Sets_sup,
-   `HOL.Proof.Iterate, `HOL.Proof.Iterate_nsum, `HOL.Proof.Iterate_sum]
+   `HOL.Proof.Iterate, `HOL.Proof.Iterate_nsum, `HOL.Proof.Iterate_sum,
+   `HOL.Proof.Cart, `HOL.Proof.Define]
 
 /-- The theorems of a group with their names; `""` is the first group. -/
 def theoremsOf (group : String) : MetaM (List (String × Thm)) := do

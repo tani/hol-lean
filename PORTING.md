@@ -2,7 +2,7 @@
 
 | upstream file | here | status |
 |---|---|---|
-| `lib.ml` | `HOL/Proof/Monad.lean` | partly, see below |
+| `lib.ml` | `HOL/Proof/Monad.lean`, what the core does not need in `HOL/Proof/Lib.lean` (namespace `HOL.Lib`) | complete except for timing and files, see below |
 | `fusion.ml` | `HOL/Spec`, `HOL/Kernel`, syntax operations in `HOL/Syntax/Basics.lean`, rules and declarations in `HolM` in `HOL/Proof/Fusion.lean` | complete |
 | `basics.ml` | `HOL/Syntax/Basics.lean` | complete, see below |
 | `nets.ml` | `HOL/Syntax/Nets.lean`, the type in `HOL/Proof/ConvNet.lean` | complete, see below |
@@ -48,6 +48,11 @@
 | `int.ml` | `HOL/Proof/Int.lean` (up to `INT_RING`), `HOL/Proof/Int_divides.lean` (`div`, `rem`, divisibility, up to `INTEGER_RULE`), `HOL/Proof/Int_num.lean` (from `num_of_int` on: `ARITH_RULE`, `INT_ARITH`, `NUMBER_RULE`, primes, `zpow`) | complete, see below |
 | `sets.ml` | `HOL/Proof/Sets.lean` (up to `SET_TAC` and images), `HOL/Proof/Sets_card.lean` (finite sets, cardinality), `HOL/Proof/Sets_prod.lean` (products, function spaces, lists), `HOL/Proof/Sets_sup.lean` (the rest) | complete, see below |
 | `iterate.ml` | `HOL/Proof/Iterate.lean` (segments `m..n`, `iterate`, `iterato`), `HOL/Proof/Iterate_nsum.lean` (`nproduct`, `iproduct`, `product`, `isum`, `nsum`), `HOL/Proof/Iterate_sum.lean` (`sum`, polynomial functions) | complete, see below |
+| `cart.ml` | `HOL/Proof/Cart.lean` | complete, see below |
+| `define.ml` | `HOL/Proof/Define.lean`, also `check_axioms` of `hol_lib.ml` | complete, see below |
+
+These are all files that `hol_lib.ml` loads, that is, the core of HOL Light. `HOL/Library/Core.lean` loads them in
+the order of upstream. No proof script differs from upstream's.
 
 ## Conventions
 
@@ -72,7 +77,8 @@
   `calc_rat.ml` (`loadReal`, `loadCalcRatMl` and `loadSmtArith`), and `loadInt` everything up to `int.ml`
   (`loadCalcRat`, `loadIntRingMl`, `loadIntDividesMl` and `loadIntNumMl`), and `loadSets` everything up to
   `sets.ml` (`loadInt`, `loadSetsMl`, `loadSetsCardMl`, `loadSetsProdMl` and `loadSetsSupMl`), and `loadIterate` everything up to
-  `iterate.ml` (`loadSets`, `loadIterateMl`, `loadIterateNsumMl` and `loadIterateSumMl`). The single steps with their names are in
+  `iterate.ml` (`loadSets`, `loadIterateMl`, `loadIterateNsumMl` and `loadIterateSumMl`), `loadCart` everything up to `cart.ml`, and `loadDefine` everything
+  up to `define.ml`, the whole core. The single steps with their names are in
   the list `f.steps`.
 * Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the
   state as `"RULE.pth"`.
@@ -158,9 +164,10 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
 
 ## Omissions and differences
 
-* `lib.ml`: only the list functions, `assoc` etc., `splitlist` etc. and
-  `num_of_string`. Missing: finite partial functions (use `Std.TreeMap`), sorting and
-  other functions provided by Lean (except `sort`), timing, files, `qmap`, `allpairs`, `gcd`.
+* `lib.ml`: the functions in `HOL/Proof/Lib.lean`, many of which have a name that Lean uses too, are in the
+  namespace `HOL.Lib`. They compare with the instance of `Ord`, not with a polymorphic `compare`. Finite
+  partial functions are `Std.TreeMap`; so `foldl`, `foldr` and `choose` go through the arguments in ascending
+  order, upstream in the order of hash values. No timing (`time`) and no files.
 * `basics.ml`: `atoms` returns the atoms in reverse order of occurrence; upstream's
   order depends on hash values. `genvar_index` cannot overflow.
 * `nets.ml`: `enter` and `merge_nets` take the comparison of the stored elements as
@@ -354,8 +361,91 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   without a name upstream, are the theorems `basic_congs.NSUM_CONG` and `basic_congs.SUM_CONG`, conjunctions of
   three. `EXPAND_NSUM_CONV` and `EXPAND_SUM_CONV`, twice the same code upstream, share the function
   `EXPAND_NSUM_CONV.expand`.
+* `cart.ml`: all statements and proof scripts are those of upstream. The theorems before `new_type_definition`, without
+  a name upstream, are `finite_sum_tybij.th`, `finite_diff_tybij.th` and `finite_prod_tybij.th`; those inside
+  `DIMINDEX_CONV` and `HAS_SIZE_DIMINDEX_RULE` are `DIMINDEX_CONV.pth0` etc.
+* `define.ml`: all statements and proof scripts are those of upstream. What upstream hides in the phrases for
+  `instantiate_casewise_recursion` and `prove_general_recursive_function_exists` is in the namespace `HOL.RecDef`.
+  The rewriting in `GUESS_ORDERING_TAC` is prepared once, when the file is loaded. The list of definitions that `define` looks
+  through for a repeated definition is `the_pair_definitions`, shared with `pair.ml`, as upstream.
 * Theorems local to a phrase (`let COND_CONG = ... in extend_basic_congs`) are stored
   as `"basic_congs.COND_CONG"` etc.
+
+## Names without a counterpart
+
+`test/names` compares the names that the files of upstream bind at toplevel, also in modules, with the
+declarations of the Lean modules in the status table. A theorem must be stored under its name. Another name
+must exist in the namespace `HOL`, in another namespace of the modules for the file, or as a field of
+`HolState`; so the test finds what was forgotten, but not what behaves differently. The names that are left
+are these, and the test fails if one is missing here or listed without need.
+
+* `system.ml`: `*`: OCaml's library for large and rational numbers (`Num`, `Big_int`), in place of which stand `Nat`,
+  `Int` and `Rat`.
+* `lib.ml`: `forall`, `exists`, `--`, `|>`, `o`: `Lib.forall_`, `Lib.exists_`, `Lib.range`, and Lean's `|>` and `∘`.
+* `lib.ml`: `f_f_`, `|->`, `|=>`, `repeat`: `F_F`, which OCaml spells so, `Lib.update` and `Lib.single` with upstream's
+  notation, and `repeatM`, since `repeat` is a keyword of Lean.
+* `lib.ml`: `num_0`, `num_1`, `num_2`, `num_10`: numerals of Lean.
+* `lib.ml`: `time`, `report_timing`: `HolM` has no clock.
+* `lib.ml`: `strings_of_file`, `string_of_file`, `file_of_string`: `HolM` has no input and output; Lean has `IO.FS`.
+* `lib.ml`: `pp_print_fpf`, `print_fpf`: they print `<func>`.
+* `nets.ml`: `I_map.*`, `Si_map.*`, `Intkey.*`, `Sikey.*`: instances of OCaml's functor `Map`; here `Std.TreeMap`.
+* `printer.ml`: `pp_print_*`, `print_type`, `print_qtype`, `print_qterm`, `print_to_string`: printing to a formatter of
+  OCaml; `string_of_type`, `string_of_term` and `string_of_thm` return strings.
+* `printer.ml`: `printer_color_*`: there are no colours.
+* `printer.ml`: `install_user_printer`, `delete_user_printer`, `try_user_printer`, `install_user_color_printer`,
+  `delete_user_color_printer`, `try_user_color_printer`: the state has no functions in it.
+* `parser.ml`: `install_parser`, `delete_parser`, `installed_parsers`, `try_user_parser`: as for the printers.
+* `parser.ml`: `++`, `|||`, `>>`, `a`, `some`, `fix`, `nothing`, `finished`, `atleast`, `elistof`, `leftbin`, `rightbin`: the
+  combinators; the parser is written with the operations of a monad instead.
+* `parser.ml`: `parse_pretype`, `comment_token`: inside the parser; the comment token is fixed.
+* `equal.ml`: `CACHE_CONV`: needs a mutable cache in a closure.
+* `tactics.ml`: `by`: a keyword of Lean; `by_`.
+* `tactics.ml`: `current_goalstack`: the state of `GoalM`.
+* `tactics.ml`: `pp_print_*`, `print_goal`, `print_goalstack`, `print_goal_hyp_max_boxes`, `PRINT_COLORED_GOAL_TAC`: as for
+  `printer.ml`; `string_of_goal` and `string_of_goalstack` return strings.
+* `meson.ml`: `Meson.reset_vars`, `Meson.reset_consts`, `Meson.clear_contrapos_cache`: the stores are made anew for each
+  search.
+* `meson.ml`: `Meson.fol_of_form`, `Meson.hol_of_atom`: in the namespace `Mapping`, which `firstorder.ml` has too.
+* `meson.ml`: `Meson.assoc_int`, `Meson.assocd_int`, `Meson.rev_assoc_int`, `Meson.fol_term_eq`, `Meson.fol_terms_eq`:
+  comparison without the slow polymorphic `compare`; instances of `BEq` here.
+* `meson.ml`: `Meson.no_inst`, `Meson.fol_free_in`, `Meson.fol_subst_bump`, `Meson.rules_within`: helpers of the search, which
+  has an array for the instantiation.
+* `firstorder.ml`: `Mapping.reset_vars`, `Mapping.reset_consts`, `Mapping.mk_hol_of_var`, `Mapping.hol_of_const`: the stores
+  are the state of the monad `MapM`.
+* `firstorder.ml`: `Utils.List.*`, `Utils.%`, `Utils.%>`, `Utils.const`, `Utils.>>=`: OCaml's module `List`, composition and
+  constant functions.
+* `metis.ml`: `Metis_debug.*`, `Metis.PRINT_TAC`, `Metis.PRINT_ID_TAC`, `Metis_unify.verb`, `Metis_reconstruct2.string_of_*`:
+  for debugging.
+* `metis.ml`: `Metis.split_limit`: the field `metis_split_limit`.
+* `metis.ml`: `Metis_generate.metis_name`, `Metis_mapping.reset_consts`, `Metis_mapping.fol_of_const`,
+  `Metis_mapping.preterm_of_const`: the stores of the translation are the state of its monad.
+* `metis.ml`: `Metis_prover.Pmap.*`, `Metis_prover.Pset.*`, `Metis_prover.Intmap.*`, `Metis_prover.Stringmap.*`,
+  `Metis_prover.Intset.*`, `Metis_prover.*.Map.*`, `Metis_prover.*.Set.*`, `Metis_prover.*.Set_map.*`,
+  `Metis_prover.*.Set_set.*`, `Metis_prover.*.Ma.*`, `Metis_prover.*.Se.*`: trees; here `Std.TreeMap` and, for sets of literals,
+  `Metis_prover.Pset` with the functions that are used.
+* `metis.ml`: `Metis_prover.Word.*`, `Metis_prover.Option.*`, `Metis_prover.Mlist.*`, `Metis_prover.Useful.*`,
+  `Metis_prover.Heap.*`, `Metis_prover.Name.*`: general functions, for which Lean has its own or which nothing uses.
+* `metis.ml`: `Metis_prover.Term.*`, `Metis_prover.Formula.*`, `Metis_prover.Rule.flip`: not used by the prover, or local
+  to one function; symbols are not printed.
+* `metis.ml`: `Metis_prover.Model.*Name`, `Metis_prover.Model.*Fn`, `Metis_prover.Model.*Rel`, `Metis_prover.Model.*N`,
+  `Metis_prover.Model.minMaxInterval`, `Metis_prover.Model.emptyFunctions`, `Metis_prover.Model.emptyRelations`,
+  `Metis_prover.Model.baseFix`, `Metis_prover.Model.fixMap`, `Metis_prover.Model.randomResult`, `Metis_prover.Model.msize`,
+  `Metis_prover.Model.psize`: parts of the values `modularFixed`, `setFixed`, `defaultFixed` etc., which are written there.
+* `metis.ml`: `Metis_prover.Term_net.*`, `Metis_prover.Subsume.*`, `Metis_prover.Knuth_bendix_order.*`,
+  `Metis_prover.Rewrite.*`, `Metis_prover.Clause.*`, `Metis_prover.Active.*`, `Metis_prover.Waiting.*`: access to fields and
+  local functions of the function that follows them.
+* `thecops.ml`: `Database.db`, `Ncdatabase.db`: the databases are values.
+* `thecops.ml`: `Print.pp_nl`: printing with a new line.
+* `sat.ml`: `sat_definitions`: a list of theorems, stored one by one as `sat_definitions.0.0` etc.
+* `sat.ml`: `sat_grow`: makes an array longer; arrays of Lean grow.
+* `smt.ml`: `smt_time`, `smt_times`: `HolM` has no clock.
+* `nums.ml`: `num_tydef`: a pair; `num_tydef_1` and `num_tydef_2`.
+* `ind_types.ml`: `recspace_tydef`: `recspace_tydef_1` and `recspace_tydef_2`.
+* `realax.ml`: `hreal_tybij`, `real_tybij`: `hreal_tybij_1`, `hreal_tybij_2`, `real_tybij_1` and `real_tybij_2`.
+
+## Comparison with upstream
+
+`test/names` compares the names of the toplevel, see above.
 
 `test/syntax` compares parser and printer with a running upstream HOL Light, on hand
 written cases and on all theorems of its core.
@@ -410,6 +500,10 @@ of sets.
 sums, also on terms from upstream's libraries, `NUMSEG_CONV`, `EXPAND_NSUM_CONV`, `EXPAND_SUM_CONV`, and
 rewriting under sums with the new congruences, on hand written and on random cases.
 
+`test/define` compares the statements of all theorems of `cart.ml` and `define.ml`, reading and printing of
+Cartesian powers, `DIMINDEX_CONV`, and `define` with the theorem or failure on hand written and random recursive
+definitions and on all recursive definitions of upstream's libraries that can be read there.
+
 `test/metis` compares `METIS` and `METIS_TAC` on Pelletier's problems, on others with equations,
 theorems and assumptions, and on random ones; after each case also the counters of clauses
 and variables, and for a part of them the whole refutation, which are the same; and the functions
@@ -426,7 +520,8 @@ that take upstream more than half a second are left out.
 it take, compiled: `wf.ml` 0.7 s, `calc_num.ml` 0.5 s, `normalizer.ml` 0.1 s, `grobner.ml` 0.1 s, `ind_types.ml` 0.15 s,
 `lists.ml` 0.8 s (upstream 1.3 s), `realax.ml` 0.45 s (1.8 s), `calc_int.ml` 0.1 s (0.4 s), `realarith.ml` 0.55 s (0.8 s),
 `real.ml` 1.3 s, `calc_rat.ml` 0.25 s, `int.ml` 1.25 s, `sets.ml` 4.9 s (upstream 10.9 s),
-`iterate.ml` 3.4 s (upstream 7.7 s). The whole of `loadIterate` (3184 theorems) takes about 15 s.
+`iterate.ml` 3.4 s (upstream 7.7 s), `cart.ml` 0.65 s (1.5 s), `define.ml` 0.9 s (2.0 s). The whole of
+`loadDefine` (3362 theorems) takes about 17 s.
 
 `define_type` takes a few milliseconds for a small type and about 0.3 s for mutually recursive ones with
 nested types. The largest in upstream's sources, `Source_text` of `Examples/rectypes.ml`, takes 25 s;
@@ -455,7 +550,7 @@ libraries together with random ones, some of them false:
 | `REAL_FIELD` | 219 | 1.99 s | 1.94 s |
 | `REAL_RING` | 155 | 0.42 s | 0.55 s |
 
-`HOL/Library/Core.lean` runs `loadIterate` once, in the build. Its `.olean` file has 64 MB, with all proof
+`HOL/Library/Core.lean` runs `loadDefine` once, in the build. Its `.olean` file has 70 MB, with all proof
 objects. A file that imports it gets the state in about 2.5 ms, also in the interpreter.
 A module that adds a few theorems or definitions stores about 0.05 to 0.5 MB.
 

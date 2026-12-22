@@ -1,0 +1,204 @@
+# Cases in the format of test/tactics/cases.txt; also
+#   str|dt_ind n, str|dt_rec n   the induction and the recursion theorem of the definition number n
+#   str|define "spec"            define_type: both theorems, with all types
+#   str|parse "spec"             parse_inductive_type_specification
+#   str|convs th                 the patterns of constructors_distinct_convs
+#   conv|DLIST_C|tm              the first of the conversions for list_RECURSION that applies; also DNUM_C
+#   conv|RECTYPE_C|tm            rewriting with basic_rectype_net; DISTINCT_C with constructors_distinct_net
+#   raw "spec"                   the recursion theorem of a definition
+# Upstream each definition stays for the cases after it, and so it does here.
+# --- the parser
+str|parse "a = B"
+str|parse "a = B num | C a (b)list ; b = D (a->b) (a#num)"
+str|parse "a = "
+str|parse "a B"
+str|parse "a = B | "
+str|parse "a = B ; "
+str|parse "a = B ; b"
+str|parse "a = B )"
+str|parse "a = B (num"
+str|parse "a = B (num)nosuchtype"
+str|parse "a = B list"
+str|parse "a = B (num,num)list"
+str|parse "a = B 1"
+str|parse "= B"
+str|parse ""
+str|parse "a = + a a | --> a"
+str|parse "(a) = B"
+str|parse "a = B | C = D"
+str|parse "a = (B)"
+str|parse "list = NIL | CONS A list"
+# --- define_type, failures
+str|define "x1 = Xx1 | Xx1"
+str|define "x1 = Xx1 ; x1 = Xx2"
+str|define "list = Xx1"
+str|define "x1 = Xx1 ; num = Xx2"
+str|define "x1 = SUC num"
+str|define "x1 = Xx1 | CONS num"
+str|define "x1 = Xx1 x1"
+str|define "x1 = Xx1 num x2 ; x2 = Xx2 x1"
+str|define "x1 = Xx1 (x1->bool) | Xx2"
+str|define "x1 = Xx1 (num->x1) | Xx2"
+str|define "x1 = Xx1 (x1)nosuchtype"
+str|define "x1 = "
+str|define "x1 Xx1"
+str|define "x1 = Xx1 )"
+# --- benign redefinition
+str|define "list = NIL | CONS A list"
+str|define "option = NONE | SOME A"
+str|define "sum = INL A | INR B"
+str|define "option = NONE  | SOME A"
+str|define "y1 = Y1 | Y2 y1"
+str|define "y1 = Y1 | Y2 y1"
+str|define "y1 = Y1 | Y2  y1"
+# --- successes
+str|define "one1 = One1"
+str|define "wrap = Wrap A"
+str|define "zz = Zz Z Z0 fn0 | Zy zz"
+str|define "zlist = Zcons Z (zlist)list | Zother ((Z)list)list"
+str|define "clash1 = CONS_1_clash1 (clash1)list | Q1"
+str|define "clash2 = P2 ((clash2 # clash2)list + (num)option)list | Q2"
+str|define "u1 = U1 u2 | U1' ; u2 = U2 u3 | U2' ; u3 = U3 u1 (u2)option"
+str|define "nn = Nn ((nn)option)option | Nm ((nn)option # nn)"
+str|define "big = B00 | B01 | B02 | B03 | B04 | B05 | B06 | B07 | B08 | B09 | B10 num | B11 | B12 | B13 | B14 | B15 | B16 big big"
+conv|REWRITE_CONV[]|B10 n = B16 a b \/ B10 n = B10 m \/ B00 = B15
+conv|REWRITE_CONV[]|match B16 B00 (B10 3) with B00 -> 0 | B10 n -> n | B16 a (B10 n) -> n + 1 | _ -> 2
+# --- distinctness, injectivity, cases
+str|stmt(distinctness "bool")
+str|stmt(distinctness "num")
+str|stmt(distinctness "option")
+str|stmt(distinctness "list")
+str|stmt(distinctness "sum")
+str|stmt(distinctness "prod")
+str|stmt(distinctness "1")
+str|stmt(distinctness "nosuchtype")
+str|stmt(distinctness "u3")
+str|stmt(injectivity "bool")
+str|stmt(injectivity "num")
+str|stmt(injectivity "option")
+str|stmt(injectivity "list")
+str|stmt(injectivity "sum")
+str|stmt(injectivity "prod")
+str|stmt(injectivity "1")
+str|stmt(injectivity "u2")
+str|stmt(cases "bool")
+str|stmt(cases "num")
+str|stmt(cases "option")
+str|stmt(cases "list")
+str|stmt(cases "sum")
+str|stmt(cases "prod")
+str|stmt(cases "1")
+str|stmt(cases "u3")
+str|stmt(cases "nn")
+str|stmt(cases "nosuchtype")
+str|stmt(prove_cases_thm num_INDUCTION)
+str|stmt(prove_cases_thm bool_INDUCT)
+str|stmt(prove_cases_thm TRUTH)
+str|stmt(prove_constructors_injective num_RECURSION)
+str|stmt(prove_constructors_distinct num_RECURSION)
+str|stmt(prove_constructors_injective bool_RECURSION)
+str|stmt(prove_constructors_distinct bool_RECURSION)
+str|stmt(prove_constructors_injective pair_RECURSION)
+str|stmt(prove_constructors_distinct pair_RECURSION)
+str|stmt(prove_constructors_injective list_RECURSION)
+str|stmt(prove_constructors_distinct list_RECURSION)
+str|stmt(prove_constructors_distinct TRUTH)
+str|stmt(prove_constructors_injective TRUTH)
+str|convs list_RECURSION
+str|convs num_RECURSION
+str|convs bool_RECURSION
+str|convs pair_RECURSION
+conv|DLIST_C|NIL = CONS (h:A) t
+conv|DLIST_C|CONS (h:A) t = NIL
+conv|DLIST_C|CONS (h:A) t = CONS a b
+conv|DLIST_C|(x:(A)list) = NIL
+conv|DNUM_C|0 = SUC n
+conv|DNUM_C|SUC n = 0
+conv|DNUM_C|SUC n = 1
+# --- CONSTRUCTORS_DISTINCT_CONV
+conv|CONSTRUCTORS_DISTINCT_CONV|NIL = CONS (h:A) t
+conv|CONSTRUCTORS_DISTINCT_CONV|SOME (x:num) = NONE
+conv|CONSTRUCTORS_DISTINCT_CONV|SOME (x:num) = SOME y
+conv|CONSTRUCTORS_DISTINCT_CONV|INL (x:num) = (INR y:num+bool)
+conv|CONSTRUCTORS_DISTINCT_CONV|0 = SUC n
+conv|CONSTRUCTORS_DISTINCT_CONV|T = F
+conv|CONSTRUCTORS_DISTINCT_CONV|x = 1
+conv|CONSTRUCTORS_DISTINCT_CONV|NIL <> NIL
+conv|CONSTRUCTORS_DISTINCT_CONV|p /\ q
+conv|RECTYPE_C|SOME (x:num) = SOME y
+conv|RECTYPE_C|SUC x = SUC y
+conv|RECTYPE_C|SUC x = 0
+conv|RECTYPE_C|(a:A,b:B) = c,d
+conv|DISTINCT_C|SOME (x:num) = SOME y
+conv|DISTINCT_C|SOME (x:num) = NONE
+# --- UNWIND_CONV and FORALL_UNWIND_CONV
+conv|UNWIND_CONV|?x. x = 1
+conv|UNWIND_CONV|?x. 1 = x
+conv|UNWIND_CONV|?x. x = 1 /\ P x
+conv|UNWIND_CONV|?x y z. P x y z /\ x = 1 /\ z = y /\ y = 2
+conv|UNWIND_CONV|?x y. x = SUC x /\ y = x
+conv|UNWIND_CONV|?x:num y. P x y
+conv|UNWIND_CONV|?x. x = 1 \/ P x
+conv|UNWIND_CONV|?x. x = 1 /\ x = 2
+conv|UNWIND_CONV|x = 1
+conv|UNWIND_CONV|?x y:num. (x = y /\ P x) /\ Q y
+conv|UNWIND_CONV|!x. x = 1
+conv|FORALL_UNWIND_CONV|!x. x = 1 ==> P x
+conv|FORALL_UNWIND_CONV|!x. 1 = x ==> P x
+conv|FORALL_UNWIND_CONV|!x. 1 = x /\ Q x ==> P x
+conv|FORALL_UNWIND_CONV|!x y z. P x y z /\ x = 1 /\ z = y /\ y = 2 ==> Q x y z
+conv|FORALL_UNWIND_CONV|!x. x = 1
+conv|FORALL_UNWIND_CONV|!x. x = SUC x ==> P x
+conv|FORALL_UNWIND_CONV|x = 1 ==> P x
+conv|FORALL_UNWIND_CONV|!x:num y. (x = y /\ P x) /\ Q y ==> R x y
+# --- MATCH_CONV
+conv|MATCH_CONV|match x with 0 -> 1 | SUC n -> n
+conv|MATCH_CONV|match SUC x with 0 -> 1 | SUC n -> n
+conv|MATCH_CONV|match SUC x with SUC n -> n
+conv|MATCH_CONV|match SUC x with SUC n when n < 3 -> n
+conv|MATCH_CONV|match SUC x with 0 -> 1
+conv|MATCH_CONV|match (x,SOME y) with (0,_) -> 0 | (n,SOME m) -> n + m
+conv|MATCH_CONV|match (1,2) with (x,y) when x < y -> x | (x,y) -> y
+conv|MATCH_CONV|(function (x,y) -> x + y) (1,2)
+conv|MATCH_CONV|(function NIL -> 0 | CONS h t -> h) (CONS 1 NIL)
+conv|MATCH_CONV|(\x. x + 1) 2
+conv|MATCH_CONV|function NIL -> 0 | CONS h t -> h
+conv|MATCH_CONV|match CONS a (CONS b l) with CONS x (CONS y m) -> f x y m | _ -> 0
+conv|REWRITE_CONV[]|match CONS a (CONS b l) with NIL -> 0 | CONS x (CONS y m) -> f x y m | _ -> 1
+conv|REWRITE_CONV[]|match SUC x with SUC n when n < 3 -> n
+conv|REWRITE_CONV[]|match x with 0 -> 1 | SUC n -> n
+conv|REWRITE_CONV[]|match (1,x:num) with (y,z) -> y + z
+conv|REWRITE_CONV[]|match 7 with 3 -> 0 | 7 -> 1 | _ -> 2
+conv|REWRITE_CONV[]|(function INL x -> x | INR y -> y + 1) (INR 3:num+num)
+conv|REWRITE_CONV[]|match (T,F) with (F,_) -> 0 | (T,x) -> if x then 1 else 2
+conv|ONCE_REWRITE_CONV[]|match CONS a (CONS b l) with NIL -> 0 | CONS x (CONS y m) -> f x y m | _ -> 1
+conv|SIMP_CONV[]|match SOME (x:num) with SOME y -> y | NONE -> 0
+conv|REWRITE_CONV[]|SOME x = SOME 1 /\ ~(NIL = CONS x t) /\ INL x = (INR y:num+num)
+conv|SIMP_CONV[option_DISTINCT; option_INJ]|SOME x = SOME 1 /\ ~(SOME x = NONE)
+# --- recursive functions
+str|stmt(new_recursive_definition list_RECURSION `(LEN1 NIL = 0) /\ (!h:A t. LEN1 (CONS h t) = SUC(LEN1 t))`)
+str|stmt(new_recursive_definition option_RECURSION `(THE1 (SOME (x:A)) = x)`)
+str|define "tr1 = Lf1 A | Nd1 tr1 tr1"
+str|stmt(new_recursive_definition (raw "tr1 = Lf1 A | Nd1 tr1 tr1") `(DP1 (Lf1 (x:A)) = 0) /\ (DP1 (Nd1 l r) = DP1 l + DP1 r + 1)`)
+str|stmt(new_recursive_definition list_RECURSION `(BAD1 NIL = 0) /\ (BAD1 (CONS (h:A) t) = BAD1 (CONS h t))`)
+str|stmt(prove_recursive_functions_exist list_RECURSION `(f NIL = 0) /\ (!h:A t. f (CONS h t) = f t + 1)`)
+# --- proofs
+prove|!l:(A)list. l = NIL \/ ?h t. l = CONS h t|MATCH_MP_TAC list_INDUCT THEN REWRITE_TAC[] THEN MESON_TAC[]
+prove|!x:A option. ~(x = NONE) <=> ?y. x = SOME y|REWRITE_TAC[FORALL_OPTION_THM; option_DISTINCT; option_INJ] THEN MESON_TAC[]
+prove|!x:A+B. (?y. x = INL y) \/ (?z. x = INR z)|MATCH_ACCEPT_TAC(cases "sum")
+goal|!l:(A)list. l = NIL|e(MATCH_MP_TAC list_INDUCT)|e(REWRITE_TAC[])
+# --- the theory solver
+str|smt [] `CONS (x:A) l = CONS y m ==> x = y /\ l = m`
+str|smt [] `NIL = CONS (x:A) l ==> F`
+str|smt [] `f a = CONS (x:A) l /\ a = b /\ f b = NIL ==> F`
+str|smt [] `(a:A,b:B) = (c,d) ==> f a = (f c:C)`
+str|smt [] `SOME x = SOME y /\ x < y ==> F`
+str|smt [] `SUC x = SUC y ==> x = y`
+str|smt [] `SOME (x:A) = SOME y ==> x = z`
+str|smt [] `(INL x:A+B) = INR y ==> F`
+str|smt [] `p = SOME (CONS x (NIL:(num)list)) /\ p = SOME (CONS y l) ==> l = NIL /\ x = y`
+str|smt [] `~(CONS (x:A) l = CONS y l) ==> ~(x = y)`
+str|smt [] `(x:A) = NIL ==> F`
+# --- everything there is
+str|all_types()
+str|all_constants()

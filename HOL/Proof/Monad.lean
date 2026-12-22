@@ -77,9 +77,25 @@ structure HolState where
   /-- `inductive_type_store` of `ind_types.ml`: for each type the number of its
   constructors, the induction theorem and the recursion theorem -/
   inductive_type_store : List (String × Nat × Thm × Thm) := []
-  /-- the theorems `rectype_net` of `ind_types.ml` is made of, i.e. distinctness
-  and injectivity of constructors -/
-  rectype_thms : List Thm := []
+  /-- `basic_rectype_net` of `ind_types.ml`: injectivity and distinctness of constructors.  The
+  conversion number `i` in it belongs to the element `i` of `distinct_groups`. -/
+  the_rectype_net : Net PGconv := empty_net
+  /-- `constructors_distinct_net`: only the conversions -/
+  the_distinct_net : Net PGconv := empty_net
+  /-- the data of the conversions made by `constructors_distinct_convs` -/
+  distinct_groups : Array DistinctGroup := #[]
+  /-- the theorems these conversions have proved: for each group and each constructor, those
+  about the other constructors -/
+  distinct_rows : Std.TreeMap (Nat × Nat) (Array Thm) rowCmp := {}
+  distinctness_store : List (String × Distinctness) := []
+  /-- the distinctness theorems that have been asked for, by the number in `distinctness_store` -/
+  distinctness_cache : List (Nat × Thm) := []
+  injectivity_store : List (String × Thm) := []
+  /-- `the_inductive_types`: the types made by `define_type`, by their specifications -/
+  the_inductive_types : List (String × Thm × Thm) := []
+  /-- the constructors for the theory solver `SMT_CONSTRUCTORS`, and the number of types they
+  were collected from -/
+  smt_constructors : Nat × List String := (0, [])
   /-- `basic_rewrites()` of `simp.ml` -/
   the_rewrites : List Thm := []
   /-- `basic_convs()` of `simp.ml`: names and patterns; see `BasicConvs` -/

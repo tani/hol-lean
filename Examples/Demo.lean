@@ -60,6 +60,16 @@ hol_export SUMTO_FORMULA as sumto_formula
 hol_new_inductive_definition (EV_RULES, EV_INDUCT, EV_CASES) :
   `EV 0 /\ (!n. EV n ==> EV (n + 2))`
 
+-- a type, and a function on it by recursion
+hol_let (tree_INDUCT, tree_RECURSION) := define_type "tree = Leaf A | Node tree tree"
+
+hol_new_recursive_definition LEAVES tree_RECURSION :
+  `(!x:A. leaves (Leaf x) = 1) /\ (!l r. leaves (Node l r) = leaves l + leaves r)`
+
+hol_prove LEAVES_NZ : `!t:(A)tree. ~(leaves t = 0)` by
+  MATCH_MP_TAC tree_INDUCT THEN REWRITE_TAC[LEAVES; ADD_EQ_0; ONE; NOT_SUC] THEN
+  MESON_TAC[]
+
 /-! ## 5. HOL Light as a tactic for Lean goals -/
 
 example (P Q : Prop) : (P ∧ Q) → (Q ∧ P) := by

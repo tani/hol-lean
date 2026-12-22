@@ -76,4 +76,30 @@ structure SmtQuant where
   /-- try all terms in the last resort? -/
   qenum : Bool
 
+/-- A type whose constructors are numbered by a function on it (`ind_types.ml`), from which
+follows that they are distinct. -/
+structure DistinctGroup where
+  /-- the existence of the function, and perhaps of others: `|- ?evs. clauses` -/
+  eth : Thm
+  evs : List Term
+  ty : Ty
+  /-- the constructors applied to variables -/
+  pats : Array Term
+  /-- for each constructor `|- !xs. f (C xs) = i`, from the clauses as an assumption -/
+  cths : Array Thm
+  /-- constructors that are numerals, and their numbers -/
+  nums : List (Term × Nat)
+  /-- the numbers of the other constructors -/
+  ctab : Std.TreeMap String Nat
+
+/-- Ordering of the keys of `distinct_rows`. -/
+def rowCmp (a b : Nat × Nat) : Ordering := (compare a.1 b.1).then (compare a.2 b.2)
+
+/-- The distinctness theorem for a type (`distinctness_store` of `ind_types.ml`). -/
+inductive Distinctness where
+  | proved (th : Thm)
+  /-- To be proved from the recursion theorem when it is asked for.  Types that were defined
+  together have the same number `key`. -/
+  | delayed (key : Nat) (rth : Thm)
+
 end HOL

@@ -38,6 +38,7 @@
 | `calc_num.ml` | `HOL/Proof/Calc_num.lean`, rules for well typed terms in `HOL/Proof/WTerm.lean` | complete, the same steps of calculation, see below |
 | `normalizer.ml` | `HOL/Proof/Normalizer.lean` | complete |
 | `grobner.ml` | `HOL/Proof/Grobner.lean` | complete, the same search |
+| `ind_types.ml` | `HOL/Proof/Recspace.lean` (the theorems up to `FNIL`), `HOL/Proof/DefineTypeRaw.lean` (the first `define_type_raw`, the parser), `HOL/Proof/Ind_types.lean` (from the type `sum`) | complete, see below |
 
 ## Conventions
 
@@ -53,8 +54,9 @@
   runs the steps before it. `loadBool` runs everything up to `tactics.ml`,
   `loadTrivia` everything up to `trivia.ml`, `loadArith` everything up to `arith.ml` (it calls
   `loadCanon`, `loadMeson`, `loadMetis`, `loadQuot`, `loadImpconv`, `loadSat`, `loadSmt`, `loadPair`,
-  `loadCompute`, `loadNums` and `loadArithMl`), and `loadGrobner` everything up to `grobner.ml` (`loadArith`, `loadWf`,
-  `loadCalcNum`, `loadNormalizer` and `loadGrobnerMl`). The single steps with their names are in
+  `loadCompute`, `loadNums` and `loadArithMl`), `loadGrobner` everything up to `grobner.ml` (`loadArith`, `loadWf`,
+  `loadCalcNum`, `loadNormalizer` and `loadGrobnerMl`), and `loadIndTypes` everything up to
+  `ind_types.ml` (`loadGrobner`, `loadRecspace`, `loadDefineTypeRaw` and `loadIndTypesMl`). The single steps with their names are in
   the list `f.steps`.
 * Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the
   state as `"RULE.pth"`.
@@ -123,6 +125,9 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   for them. Others, such as `minimal` or `_MATCH`, become definitions `HOL.Const.«name»`.
 * All theorems without hypotheses whose names are ML identifiers are exported as
   `HOL.Native.«NAME»` in `HOL/Library/Export.lean`.
+* Types made by `define_type`, also `sum`, `option` and `list`, are exported as the subtypes
+  that they are in HOL, `HOL.Types.list A` etc., with constructors `HOL.Const.CONS` etc. They are
+  not identified with `Sum`, `Option` and `List` of Lean.
 
 ## Omissions and differences
 
@@ -249,6 +254,17 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
 * `grobner.ml`: the 13 parameters of `RING` are a structure, `RingParms`, with upstream's names;
   numbers are of the type `Rat` of Lean. The theory of the algorithm is in the namespace
   `HOL.Grobner`. The progress that upstream always prints is reported only if `verbose` is set.
+* `ind_types.ml`: `recspace_tydef`, a pair upstream, is `recspace_tydef_1` and `recspace_tydef_2`.
+  The first two versions of `define_type_raw` are `define_type_raw.basic` and
+  `define_type_raw.general`; the functions inside all three are in the namespace `define_type_raw`.
+  `define_type "ty = ..."` and `define_type_raw` store the theorems they return as
+  `"define_type:ty:INDUCT"` and `"define_type:ty:RECURSION"`, so that proofs refer to them by name.
+  The references `basic_rectype_net` and `constructors_distinct_net` are functions into `HolM`
+  that make the net from the state. Since the state is data, the conversions in it are
+  numbers of elements of the field `distinct_groups`, which has the theorems they need; the
+  theorems they have proved are kept in `distinct_rows`. In the same way `distinctness_store`
+  has the recursion theorem until `distinctness` is asked for the theorem.
+  `constructors_distinct_convs` returns functions that do not keep the theorems they prove.
 * Theorems local to a phrase (`let COND_CONG = ... in extend_basic_congs`) are stored
   as `"basic_congs.COND_CONG"` etc.
 
@@ -276,6 +292,12 @@ cases. Cases that do not terminate upstream are left out.
 numerals and polynomials, and `NUM_RING` with the sizes of the basis at each step, on hand written
 and on random cases.
 
+`test/ind` compares the statements of all theorems of `ind_types.ml`, and for all types defined
+anywhere in upstream's sources (102) and for random ones the induction and recursion theorems,
+distinctness, injectivity and case analysis, all with their types, and the names of all types
+and constants that exist afterwards; also rewriting of equations and `match`, `UNWIND_CONV`,
+`FORALL_UNWIND_CONV`, the theory solver of `SMT` and failures.
+
 `test/metis` compares `METIS` and `METIS_TAC` on Pelletier's problems, on others with equations,
 theorems and assumptions, and on random ones; after each case also the counters of clauses
 and variables, and for a part of them the whole refutation, which are the same; and the functions
@@ -285,16 +307,21 @@ of `firstorder.ml`. Cases that take upstream more than a second are left out.
 
 `loadArith` (640 theorems) takes about 17 s in the interpreter and 1.2 s compiled, of which
 `arith.ml` 13 s and 0.9 s. Hence `precompileModules = true` is set in `lakefile.toml`. The files after
-it take, compiled: `wf.ml` 0.7 s, `calc_num.ml` 0.5 s, `normalizer.ml` 0.1 s, `grobner.ml` 0.1 s.
+it take, compiled: `wf.ml` 0.7 s, `calc_num.ml` 0.5 s, `normalizer.ml` 0.1 s, `grobner.ml` 0.1 s, `ind_types.ml` 0.15 s.
+
+`define_type` takes a few milliseconds for a small type and about 0.3 s for mutually recursive ones with
+nested types. The largest in upstream's sources, `Source_text` of `Examples/rectypes.ml`, takes 25 s;
+upstream, in OCaml's bytecode, takes 23 s. For a type with many constructors that is not nested,
+`M68kInstruction`, it is 3.2 s and 0.8 s: the kernel checks the types of each large term again.
 
 A product of two numbers of 1000 digits takes `NUM_MULT_CONV` 0.9 s, one of 170 digits 0.07 s;
 upstream, in OCaml's bytecode, takes 1.3 s and 0.1 s.
 
-`HOL/Library/Core.lean` runs `loadGrobner` once, in the build. Its `.olean` file has 11 MB, with all proof
+`HOL/Library/Core.lean` runs `loadIndTypes` once, in the build. Its `.olean` file has 13 MB, with all proof
 objects. A file that imports it gets the state in about 2.5 ms, also in the interpreter.
 A module that adds a few theorems or definitions stores about 0.05 to 0.5 MB.
 
-`HOL/Library/Export.lean` translates all theorems to Lean in 31 s (55 MB, mostly proofs).
+`HOL/Library/Export.lean` translates all theorems to Lean in 30 s (63 MB, mostly proofs).
 
 A build of everything from scratch took 2 min 25 s on 4 cores, including tests, when the port
 ended with `arith.ml`. Files checked

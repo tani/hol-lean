@@ -1,14 +1,14 @@
 import HOL.Frontend.State
-import HOL.Proof.Grobner
+import HOL.Proof.Ind_types
 /-
-The theories of HOL Light up to `grobner.ml`.  They are loaded once, when this file is built;
+The theories of HOL Light up to `ind_types.ml`.  They are loaded once, when this file is built;
 the resulting state is in its `.olean` file.
 -/
 namespace HOL.Library
 open Lean
 
 run_cmd do
-  let st ← Lean.ofExcept loadGrobner.exec
+  let st ← Lean.ofExcept loadIndTypes.exec
   -- the only axioms are those of HOL Light, literally as in `HOL/Spec/Standard.lean`
   let axs := st.theory.decls.reverse.filterMap fun
     | .newAxiom φ => some φ

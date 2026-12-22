@@ -26,7 +26,11 @@ instance {β : Type} [BEq β] : BEq (Std.TreeMap String β) := ⟨fun a b => a.t
 /-- Theories are compared by their declarations. -/
 instance : BEq Theory := ⟨fun a b => a.size == b.size && (a.isSuffix b).decide⟩
 
+instance {β : Type} [BEq β] : BEq (Std.TreeMap (Nat × Nat) β rowCmp) := ⟨fun a b => a.toList == b.toList⟩
+
 deriving instance BEq for SmtQuant
+deriving instance BEq for DistinctGroup
+deriving instance BEq for Distinctness
 instance : BEq ThmTable := ⟨fun a b => a.ths == b.ths⟩
 
 namespace Compute
@@ -40,13 +44,15 @@ end Compute
 
 deriving instance BEq for HolState
 
-/-- The states agree except for theorems, messages and the counters for new names.  All
+/-- The states agree except for theorems, messages, caches and the counters for new names.  All
 other fields are compared, also those added to `HolState` in the future. -/
 def HolState.sameButTheorems (old new : HolState) : Bool :=
   old == { new with
     theorems := old.theorems, messages := old.messages, failed_goal := old.failed_goal
     gcounter := old.gcounter, tyv_num := old.tyv_num, next_metavar := old.next_metavar
     inferences := old.inferences, sat_stats := old.sat_stats, smt_branches := old.smt_branches
-    metis_generator := old.metis_generator, metis_clause_id := old.metis_clause_id }
+    metis_generator := old.metis_generator, metis_clause_id := old.metis_clause_id
+    distinct_rows := old.distinct_rows, distinctness_cache := old.distinctness_cache
+    smt_constructors := old.smt_constructors }
 
 end HOL

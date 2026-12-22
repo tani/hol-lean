@@ -46,6 +46,7 @@ def HolState.sameButTheorems (old new : HolState) : Bool :=
   old == { new with
     theorems := old.theorems, messages := old.messages, failed_goal := old.failed_goal
     gcounter := old.gcounter, tyv_num := old.tyv_num, next_metavar := old.next_metavar
-    inferences := old.inferences, sat_stats := old.sat_stats, smt_branches := old.smt_branches }
+    inferences := old.inferences, sat_stats := old.sat_stats, smt_branches := old.smt_branches
+    metis_generator := old.metis_generator, metis_clause_id := old.metis_clause_id }
 
 end HOL

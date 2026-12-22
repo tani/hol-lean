@@ -46,6 +46,15 @@ import HOL.Proof.Class
 import HOL.Proof.Trivia
 import HOL.Proof.Canon
 import HOL.Proof.Meson
+import HOL.Proof.Firstorder
+import HOL.Proof.Metis.Basic
+import HOL.Proof.Metis.Logic
+import HOL.Proof.Metis.Rule
+import HOL.Proof.Metis.Model
+import HOL.Proof.Metis.Net
+import HOL.Proof.Metis.Rewrite
+import HOL.Proof.Metis.Resolution
+import HOL.Proof.Metis
 import HOL.Proof.Quot
 import HOL.Proof.Impconv
 import HOL.Proof.Hashtbl

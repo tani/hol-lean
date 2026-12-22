@@ -121,6 +121,18 @@ structure HolState where
   meson_chatty : Bool := false
   /-- `Meson.inferences`: the number of inferences of the last search -/
   inferences : Nat := 0
+  -- `firstorder.ml`
+  /-- Controls output verbosity of the CoPs -/
+  copverb : Bool := false
+  -- `metis.ml`
+  metisverb : Bool := false
+  /-- `Metis.split_limit`: limit of case splits before Metis proper -/
+  metis_split_limit : Nat := 0
+  /-- `Useful.generator` of Metis: the number of the next new variable.  Like the next one,
+  this counter is not reset between the calls of the prover, whose search depends on it. -/
+  metis_generator : Nat := 0
+  /-- the number of the next clause of Metis -/
+  metis_clause_id : Nat := 0
   /-- `sat_max_conflicts` of `sat.ml`: the limit on conflicts in a search -/
   sat_max_conflicts : Nat := 200000
   /-- the numbers of variables, clauses, decisions and conflicts of the last search of

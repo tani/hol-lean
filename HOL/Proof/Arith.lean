@@ -1823,6 +1823,7 @@ def loadArith : HolM Unit := do
   loadTrivia
   loadCanon
   loadMeson
+  loadMetis
   loadQuot
   loadImpconv
   loadSat

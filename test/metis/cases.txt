@@ -1,0 +1,205 @@
+# Cases in the format of test/tactics/cases.txt.
+# `mproof [ths] tm` shows the refutation that the prover itself finds.
+# --- Pelletier's problems: propositional
+prove|(p ==> q) <=> (~q ==> ~p)|METIS_TAC[]
+prove|~ ~p <=> p|METIS_TAC[]
+prove|~(p ==> q) ==> q ==> p|METIS_TAC[]
+prove|~p ==> q <=> ~q ==> p|METIS_TAC[]
+prove|(p \/ q ==> p \/ r) ==> p \/ (q ==> r)|METIS_TAC[]
+prove|p \/ ~p|METIS_TAC[]
+prove|p \/ ~ ~ ~p|METIS_TAC[]
+prove|((p ==> q) ==> p) ==> p|METIS_TAC[]
+prove|(p \/ q) /\ (~p \/ q) /\ (p \/ ~q) ==> ~(~p \/ ~q)|METIS_TAC[]
+prove|(q ==> r) /\ (r ==> p /\ q) /\ (p ==> q /\ r) ==> (p <=> q)|METIS_TAC[]
+prove|p <=> p|METIS_TAC[]
+prove|((p <=> q) <=> r) <=> (p <=> (q <=> r))|METIS_TAC[]
+prove|p \/ q /\ r <=> (p \/ q) /\ (p \/ r)|METIS_TAC[]
+prove|(p <=> q) <=> (q \/ ~p) /\ (~q \/ p)|METIS_TAC[]
+prove|p ==> q <=> ~p \/ q|METIS_TAC[]
+prove|(p ==> q) \/ (q ==> p)|METIS_TAC[]
+prove|p /\ (q ==> r) ==> s <=> (~p \/ q \/ s) /\ (~p \/ ~r \/ s)|METIS_TAC[]
+# --- monadic
+prove|?y:A. !x. P y ==> P x|METIS_TAC[]
+prove|?x:A. !y z. (P(y) ==> Q(z)) ==> (P(x) ==> Q(x))|METIS_TAC[]
+prove|(!x:A y:B. ?z:C. !w:D. P(x) /\ Q(y) ==> R(z) /\ U(w)) ==> (?x y. P(x) /\ Q(y)) ==> (?z. R(z))|METIS_TAC[]
+prove|(?x:A. P ==> Q x) /\ (?x. Q x ==> P) ==> (?x. P <=> Q x)|METIS_TAC[]
+prove|(!x:A. P <=> Q x) ==> (P <=> (!x. Q x))|METIS_TAC[]
+prove|(!x:A. P \/ Q x) <=> P \/ (!x. Q x)|METIS_TAC[]
+prove|~(?x:A. U x /\ Q x) /\ (!x. P x ==> Q x \/ R x) /\ ~(?x. P x ==> (?x. Q x)) /\ (!x. Q x /\ R x ==> U x) ==> (?x. P x /\ R x)|METIS_TAC[]
+prove|(?x:A. P x) /\ (!x. U x ==> ~G x /\ R x) /\ (!x. P x ==> G x /\ U x) /\ ((!x. P x ==> Q x) \/ (?x. Q x /\ P x)) ==> (?x. Q x /\ P x)|METIS_TAC[]
+prove|((?x:A. P x) <=> (?x. Q x)) /\ (!x y. P x /\ Q y ==> (R x <=> U y)) ==> ((!x. P x ==> R x) <=> (!x. Q x ==> U x))|METIS_TAC[]
+prove|(?x:A. P x /\ ~Q x) /\ (!x. P x ==> R x) /\ (!x. U x /\ V x ==> P x) /\ (?x. R x /\ ~Q x) ==> (!x. U x ==> ~R x) ==> (!x. U x ==> ~V x)|METIS_TAC[]
+prove|(!x:A. P x ==> (!x. Q x)) /\ ((!x. Q x \/ R x) ==> (?x. Q x /\ R x)) /\ ((?x. R x) ==> (!x. L x ==> M x)) ==> (!x. P x /\ L x ==> M x)|METIS_TAC[]
+prove|(?x:A. P x) /\ (?x. G x) ==> ((!x. P x ==> H x) /\ (!x. G x ==> J x) <=> (!x y. P x /\ G y ==> H x /\ J y))|METIS_TAC[]
+prove|(!x:A. P x \/ G x ==> ~H x) /\ (!x. (G x ==> ~U x) ==> P x /\ H x) ==> (!x. U x)|METIS_TAC[]
+prove|~(?x:A. P x /\ (G x \/ H x)) /\ (?x. Q x /\ P x) /\ (!x. ~H x ==> J x) ==> (?x. Q x /\ J x)|METIS_TAC[]
+prove|(!x:A. P x /\ (G x \/ H x) ==> Q x) /\ (!x. Q x /\ H x ==> J x) /\ (!x. R x ==> H x) ==> (!x. P x /\ R x ==> J x)|METIS_TAC[]
+prove|(!x:A. P a /\ (P x ==> P b) ==> P c) <=> (!x. P a ==> P x \/ P c) /\ (P a ==> P b ==> P c)|METIS_TAC[]
+prove|((?x:A. !y. P x <=> P y) <=> ((?x. Q x) <=> (!y. Q y)))|METIS_TAC[]
+prove|((?x:A. !y. P x <=> P y) <=> ((?x:A. Q x) <=> (!y. Q y))) <=> ((?x:A. !y. Q x <=> Q y) <=> ((?x:A. P x) <=> (!y. P y)))|METIS_TAC[]
+# --- full predicate logic
+prove|?x:A y:B. P x y ==> !x y. P x y|METIS_TAC[]
+prove|(!x:A. ?y. J x y) /\ (!x. ?y. G x y) /\ (!x y. J x y \/ G x y ==> (!z. J y z \/ G y z ==> H x z)) ==> (!x. ?y. H x y)|METIS_TAC[]
+prove|(!z:A. ?w. !x. ?y. (P x z ==> P y w) /\ P y z /\ (P y w ==> (?u. Q u w))) /\ (!x z. ~P x z ==> (?y. Q y z)) /\ ((?x y. Q x y) ==> (!x. R x x)) ==> (!x. ?y. R x y)|METIS_TAC[]
+prove|~(?x:A. !y. P y x <=> ~P y y)|METIS_TAC[]
+prove|(?y:A. !x. P x y <=> P x x) ==> ~(!x. ?y. !z. P z y <=> ~P z x)|METIS_TAC[]
+prove|(!z:A. ?y. !x. P x y <=> P x z /\ ~P x x) ==> ~(?z. !x. P x z)|METIS_TAC[]
+prove|~(?y:A. !x. P x y <=> ~(?z. P x z /\ P z x))|METIS_TAC[]
+prove|(!x:A y. Q x y <=> !z. P z x <=> P z y) ==> (!x y. Q x y <=> Q y x)|METIS_TAC[]
+prove|(!x:A. P x ==> (?y. G y /\ H x y) /\ (?y. G y /\ ~H x y)) /\ (?x. J x /\ (!y. G y ==> H x y)) ==> (?x. J x /\ ~P x)|METIS_TAC[]
+prove|(!x:A. P x /\ (!y. G y /\ H x y ==> J x y) ==> (!y. G y /\ H x y ==> R y)) /\ ~(?y. L y /\ R y) /\ (?x. P x /\ (!y. H x y ==> L y) /\ (!y. G y /\ H x y ==> J x y)) ==> (?x. P x /\ ~(?y. G y /\ H x y))|METIS_TAC[]
+prove|(!x:A. P x /\ (!y. P y /\ H y x ==> G y) ==> G x) /\ ((?x. P x /\ ~G x) ==> (?x. P x /\ ~G x /\ (!y. P y /\ ~G y ==> J x y))) /\ (!x y. P x /\ P y /\ H x y ==> ~J y x) ==> (!x. P x ==> G x)|METIS_TAC[]
+prove|(!x:A. P1 x ==> P0 x) /\ (?x. P1 x) /\ (!x. P2 x ==> P0 x) /\ (?x. P2 x) /\ (!x y. P1 x /\ P2 y ==> R x y) ==> ?x y. P0 x /\ P0 y /\ R x y|METIS_TAC[]
+# --- with equality
+prove|(a = b \/ c = d) /\ (a = c \/ b = d) ==> (a:A) = d \/ b = c|METIS_TAC[]
+prove|(?x y. !z:A. z = x \/ z = y) /\ P (a:A) /\ P b /\ ~(a = b) ==> !x. P x|METIS_TAC[]
+# the types of a and of x are different, so the refutation has no types
+prove|(?x:A y:A. !z. z = x \/ z = y) /\ P a /\ P b /\ ~(a = b) ==> !x. P x|METIS_TAC[]
+prove|(!x:A. P a x \/ (!y. P x y)) ==> ?x. !y. P x y|METIS_TAC[]
+prove|(?z w:A. !x y. P x y <=> (x = z /\ y = w)) ==> ?z. !x. (?w. !y. P x y <=> y = w) <=> x = z|METIS_TAC[]
+prove|(?z w:A. !x y. P x y <=> x = z /\ y = w) ==> ?w. !y. (?z. !x. P x y <=> x = z) <=> y = w|METIS_TAC[]
+prove|(?x:A. !y. F1 y = x <=> G y) ==> T|METIS_TAC[]
+prove|(!x:A y. ?z. FF x z /\ FF y z) /\ P (f a) (g b) /\ f a = b /\ g b = c ==> P b (c:B)|METIS_TAC[]
+prove|(?x:A. L x /\ K x a) /\ L ag /\ L b /\ L c /\ (!x. L x ==> x = ag \/ x = b \/ x = c) /\ (!y x. K x y ==> H x y) /\ (!x y. K x y ==> ~R x y) /\ (!x. H ag x ==> ~H c x) /\ (!x. H ag x <=> ~(x = b)) /\ (!x. H b x <=> ~R x ag) ==> T|METIS_TAC[]
+prove|lives(agatha) /\ lives(butler) /\ lives(charles) /\ (killed(agatha,agatha) \/ killed(butler,agatha) \/ killed(charles,agatha)) /\ (!x y. killed(x,y) ==> hates(x,y) /\ ~richer(x,y)) /\ (!x. hates(agatha,x) ==> ~hates(charles,x)) /\ (hates(agatha,agatha) /\ hates(agatha,charles)) /\ (!x. lives(x) /\ ~richer(x,agatha) ==> hates(butler,x)) /\ (!x. hates(agatha,x) ==> hates(butler,x)) /\ (!x. ~hates(x,agatha) \/ ~hates(x,butler) \/ ~hates(x,charles)) ==> killed(agatha,agatha) /\ ~killed(butler,agatha) /\ ~killed(charles,agatha:P)|METIS_TAC[]
+prove|(!x:A. (?y. F0 y /\ x = f y) ==> F0 x) <=> (!x. F0 x ==> F0 (f x))|METIS_TAC[]
+prove|P (f a b) (f b c) /\ P (f b c) (f a c) /\ (!x:A y z. P x y /\ P y z ==> P x z) ==> P (f a b) (f a c)|METIS_TAC[]
+prove|!f:A->A. (!x y. f(x) = y ==> f(x) = f(y)) ==> !x. f(f(x)) = f(x)|METIS_TAC[]
+prove|(!x:A. P x <=> ~P (f x)) ==> (?x. P x /\ ~P (f x))|METIS_TAC[]
+prove|!x:A. P x (f x) <=> (?y. (!z. P z y ==> P z (f x)) /\ P x y)|METIS_TAC[]
+prove|(!x:A. P a /\ (P x ==> P (f x)) ==> P (f (f x))) <=> (!x. (~P a \/ P x \/ P (f (f x))) /\ (~P a \/ ~P (f x) \/ P (f (f x))))|METIS_TAC[]
+# too slow, also upstream
+prove|(!x:A. P a /\ (P x ==> (?y. P y /\ R x y)) ==> (?z w. P z /\ R x w /\ R w z)) <=> (!x. (~P a \/ P x \/ (?z w. P z /\ R x w /\ R w z)) /\ (~P a \/ ~(?y. P y /\ R x y) \/ (?z w. P z /\ R x w /\ R w z)))|METIS_TAC[]
+prove|(?x:A. x = f(g x) /\ !x'. x' = f(g x') ==> x = x') <=> (?y:B. y = g(f y) /\ !y'. y' = g(f y') ==> y = y')|METIS_TAC[]
+# --- algebra
+prove|(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) ==> !x. m x (i x) = e|METIS_TAC[]
+prove|(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) ==> !x. m x e = x|METIS_TAC[]
+prove|(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) ==> !x. i (i x) = x|METIS_TAC[]
+prove|(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) /\ (!x. m x x = e) ==> !x y. m x y = m y x|METIS_TAC[]
+prove|(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x y. m x y = m y x) ==> m (m a b) (m c d) = m (m d b) (m c a)|METIS_TAC[]
+prove|(!x y z:A. P x y /\ P y z ==> P x z) /\ (!x y z. Q x y /\ Q y z ==> Q x z) /\ (!x y. Q x y ==> Q y x) /\ (!x y. P x y \/ Q x y) ==> (!x y. P x y) \/ (!x y. Q x y)|METIS_TAC[]
+# --- lambda terms, conditionals, select, higher order
+prove|(!P. P (0 = 0) ==> P T) \/ (\x:A. x) = (\y. y)|METIS_TAC[]
+prove|(if p then x else y) = (z:A) ==> ~p ==> y = z|METIS_TAC[]
+prove|(!x:A. (if P x then f x else g x) = h x) ==> P a ==> f a = h a|METIS_TAC[]
+prove|(?x:A. P x) ==> P (@x. P x)|METIS_TAC[]
+prove|(!x:A. ?y:B. R x y) ==> ?f. !x. R x (f x)|METIS_TAC[]
+prove|(?!x:A. P x) ==> P a /\ P b ==> a = b|METIS_TAC[]
+prove|(?!x:A. P x) <=> (?x. P x) /\ (!x y. P x /\ P y ==> x = y)|METIS_TAC[]
+prove|(f:A->B) = g ==> f x = g x|METIS_TAC[]
+prove|(\x:A. f x : B) = g ==> f a = g a|METIS_TAC[]
+prove|(!f:A->A. f a = a) ==> g (h a) = (a:A)|METIS_TAC[]
+prove|(!x:A y:B. P x y) ==> P a b|METIS_TAC[]
+prove|p /\ (p <=> q) ==> (q <=> T)|METIS_TAC[]
+# --- with theorems, and type variables
+thm|METIS[LT_TRANS; LT_REFL] `!m n p. m < n /\ n < p ==> ~(p = m)`
+thm|METIS[LE_TRANS; LE_ANTISYM] `!m n p. m <= n /\ n <= p /\ p <= m ==> m = n`
+thm|METIS[ADD_ASSOC; ADD_SYM] `!a b c d. (a + b) + (c + d) = (d + a) + (b + c)`
+thm|METIS[ADD_CLAUSES] `!n. 0 + n = n + 0`
+thm|METIS[EVEN; NOT_SUC] `!n. EVEN n ==> ~EVEN (SUC n)`
+thm|METIS[EVEN_OR_ODD; NOT_EVEN] `!n. EVEN n <=> ~ODD n`
+thm|METIS[LE_EXISTS; LE_ADD] `!m n. m <= n <=> ?d. n = m + d`
+thm|METIS[LT_NZ] `0 < n <=> ~(n = 0)`
+thm|METIS[LE_LT; LT_SUC_LE] `m < SUC n <=> m <= n`
+thm|METIS[num_CASES; NOT_SUC] `(!n. ~(n = SUC (p n)) \/ n = 0) ==> T`
+thm|METIS[num_CASES] `!n. ~(n = 0) ==> ?m. n = SUC m`
+thm|METIS[SUC_INJ] `SUC a = SUC b ==> f a = (f b:A)`
+thm|METIS[MULT_SYM; MULT_ASSOC] `(a * b) * c = (c * b) * a`
+thm|METIS[MULT_EQ_0; ADD_EQ_0] `a * b + c = 0 ==> c = 0 /\ (a = 0 \/ b = 0)`
+thm|METIS[PAIR_EQ] `(a:A,b:B) = (c,d) ==> a = c /\ b = d`
+thm|METIS[PAIR; FST; SND] `!x:A#B. ?a b. x = (a,b)`
+thm|METIS[PAIR; FST; SND] `!x:A#B y. FST x = FST y /\ SND x = SND y ==> x = y`
+thm|METIS[EQ_SYM_EQ] `!x y:A. (x = y) = (y = x)`
+thm|METIS[EQ_TRANS] `x:A = y /\ y = z ==> x = z`
+thm|METIS[I_THM] `I (I x) = (x:A)`
+thm|METIS[I_THM] `I (x:A) = x /\ I (y:B) = y /\ I p`
+thm|METIS[I_THM; o_THM] `(f o I) (x:A) = (f x:B)`
+thm|METIS[CONJ I_THM o_THM] `(I o f) (x:A) = (f x:B)`
+thm|METIS[ETA_AX] `(\x. f x) = (f:A->B)`
+thm|METIS[MIN; LE_CASES] `MIN m n = m \/ MIN m n = n`
+thm|METIS[MAX; LE_REFL; LE_CASES; LE_TRANS] `m <= MAX m n`
+thm|METIS[DIVISION; LT_REFL] `~(n = 0) ==> m MOD n < n`
+thm|METIS[DIVISION] `~(n = 0) ==> ?q r. m = q * n + r /\ r < n`
+thm|METIS[MOD_LT; LT_TRANS] `a < b /\ b < c ==> a MOD c = a`
+thm|METIS[ASSUME `!x:A. P x`] `P a /\ P b`
+thm|METIS[ASSUME `!x:A. x = a`] `(b:A) = c`
+thm|METIS[ASSUME `(x:A) = y`] `f x = (f y:B)`
+thm|METIS[] `(x:A) = x`
+thm|METIS[] `T`
+# --- assumptions
+goal|P (a:A) ==> (!x. P x ==> Q x) ==> Q a|e (REPEAT STRIP_TAC)|e (ASM_METIS_TAC[])
+goal|P (a:A) ==> (!x. P x ==> Q x) ==> Q a|e (REPEAT STRIP_TAC)|e (METIS_TAC[])
+goal|(!x:A y. R x y ==> R y x) ==> (!x y z. R x y /\ R y z ==> R x z) ==> (!x. ?y. R x y) ==> !x. R x x|e (REPEAT DISCH_TAC)|e (GEN_TAC)|e (ASM_METIS_TAC[])
+goal|(x:A) = y ==> y = z ==> f x = (f z:B)|e (REPEAT STRIP_TAC)|e (ASM_METIS_TAC[])
+goal|a < b ==> b < c ==> a < c|e (REPEAT STRIP_TAC)|e (ASM_METIS_TAC[LT_TRANS])
+goal|a < b ==> b < c ==> ~(c <= a)|e (REPEAT STRIP_TAC)|e (ASM_METIS_TAC[LT_TRANS; NOT_LT])
+goal|p /\ ~p ==> q|e (STRIP_TAC)|e (Metis.PURE_METIS_TAC)
+goal|p ==> F|e (STRIP_TAC)|e (Metis.PURE_METIS_TAC)
+goal|F ==> F|e (DISCH_TAC)|e (Metis.PURE_METIS_TAC)
+goal|(!x:A. P x) ==> F|e (DISCH_TAC)|e (Metis.PURE_METIS_TAC)
+goal|(P (x:A)) ==> ~P x ==> F|e (REPEAT DISCH_TAC)|e (Metis.PURE_METIS_TAC)
+goal|(p \/ q) ==> (~p \/ q) ==> ~q ==> F|e (REPEAT DISCH_TAC)|e (Metis.PURE_METIS_TAC)
+goal|((a:A) = b \/ q) ==> ~q ==> ~(b = a) ==> F|e (REPEAT DISCH_TAC)|e (Metis.PURE_METIS_TAC)
+goal|(!x:A. P x ==> Q x) ==> (?x. P x) ==> ?x. Q x|e (Metis.FOL_PREPARE_TAC [])
+goal|!m. ?n. m < n|e (Metis.FOL_PREPARE_TAC [LT])
+goal|!m:A. ?n. f m = g n (n:A) /\ f = h ==> (@x. P x) = g|e (Metis.FOL_PREPARE_TAC [])
+# --- failures
+prove|p ==> q|METIS_TAC[]
+prove|P (a:A) ==> P b|METIS_TAC[]
+prove|(a:A) = b|METIS_TAC[]
+prove|?x:A. ~(x = a)|METIS_TAC[]
+prove|(p \/ q) /\ (p \/ ~q) ==> q|METIS_TAC[]
+prove|F|METIS_TAC[]
+prove|(!x y:A. R x y ==> R y x) ==> R a a|METIS_TAC[]
+goal|p|e (METIS_TAC[TRUTH; ASSUME `q:bool`])
+# --- the refutations
+str|mproof [] `(p ==> q) <=> (~q ==> ~p)`
+str|mproof [] `((p <=> q) <=> r) <=> (p <=> (q <=> r))`
+str|mproof [] `?x:A. !y z. (P(y) ==> Q(z)) ==> (P(x) ==> Q(x))`
+str|mproof [] `(?x:A. P ==> Q x) /\ (?x. Q x ==> P) ==> (?x. P <=> Q x)`
+str|mproof [] `~(?x:A. !y. P y x <=> ~P y y)`
+str|mproof [] `(?z w:A. !x y. P x y <=> (x = z /\ y = w)) ==> ?z. !x. (?w. !y. P x y <=> y = w) <=> x = z`
+str|mproof [] `(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) ==> !x. m x (i x) = e`
+str|mproof [] `(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) ==> !x. i (i x) = x`
+str|mproof [] `(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) /\ (!x. m x x = e) ==> !x y. m x y = m y x`
+str|mproof [ADD_ASSOC; ADD_SYM] `!a b c d. (a + b) + (c + d) = (d + a) + (b + c)`
+str|mproof [PAIR; FST; SND] `!x:A#B y. FST x = FST y /\ SND x = SND y ==> x = y`
+str|mproof [] `p ==> q`
+
+# --- firstorder.ml
+str|u0 []
+str|u1 []
+str|u0 [5; 0; 7]
+str|u1 [5; 1; 7; 1]
+str|u2 [5; 2; 7; 3]
+str|u3 [4; 2; 2]
+str|u3 [4; 6]
+str|u3 [9; 8; 3; 1; 7; 7]
+str|folform [] `!x:A. P x /\ (Q x \/ ~R x (f x a))`
+str|folform [`a:A`; `x:A`] `!x:A. P x /\ (Q x \/ ~R x (f x a))`
+str|folform [] `!f:A->A. P (f a) \/ (!y. R (f y) y)`
+str|folform [] `(!f:A->A. P (f a)) /\ Q (a:A)`
+str|folform [] `(!P:A->bool. P a) /\ ~ ~(q:bool)`
+str|folform [] `!x:num. x < y /\ ~(x = 0) \/ (!z. x < z + 1)`
+str|folform [`p:bool`] `p /\ (p \/ ~q)`
+str|folform [] `!x y:A. R (\z:A. x) y`
+str|folform [] `?x:A. P x`
+str|folback [] `~R (f x (y:A)) (x:A) : bool`
+str|folback [`x:A`] `R (f x (y:A)) (x:A) : bool`
+str|folback [] `x = (y:A)`
+str|folback [`f:A->B`] `(h f:A->B) x = f x`
+str|folback [] `x < y + SUC z`
+str|folback [] `~ ~p`
+str|folback [] `(p:bool) = ~p`
+str|folrules [ASSUME `P (x:A) \/ ~Q (y:A)`; ASSUME `~P (x:A)`; REFL `a:A`]
+str|folrules [SPEC_ALL LT_REFL; SPEC_ALL EQ_REFL; ASSUME `~(x:num = y) \/ y = x`]
+str|folrules [DISCH_ALL (ASSUME `P (x:A):bool`)]
+str|folrules [ASSUME `~p \/ ~q`; ASSUME `~p \/ ~q`; ASSUME `q \/ p`]
+str|folrules [SPEC_ALL (ASSUME `!x:A. ~P x \/ P (f x)`); ASSUME `P (a:A) : bool`]
+# --- case splits before the search
+str|split 2
+prove|((p <=> q) <=> r) <=> (p <=> (q <=> r))|METIS_TAC[]
+prove|(!x:A. P x /\ Q x) /\ (R a \/ R b) ==> (?x. R x /\ P x) /\ (!x. Q x)|METIS_TAC[]
+prove|(p \/ q) /\ (~p \/ q) /\ (p \/ ~q) ==> ~(~p \/ ~q)|METIS_TAC[]
+prove|(p \/ q) /\ (r \/ s) ==> p|METIS_TAC[]
+str|split 0

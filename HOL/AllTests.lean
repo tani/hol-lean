@@ -8,6 +8,7 @@ import HOL.Tests.Syntax
 import HOL.Tests.Tactics
 import HOL.Tests.Simp
 import HOL.Tests.Arith
+import HOL.Tests.Metis
 import HOL.Tests.Impconv
 import HOL.Tests.Smt
 import HOL.Tests.Calc

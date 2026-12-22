@@ -22,7 +22,9 @@
 | `trivia.ml` | `HOL/Proof/Trivia.lean` | complete |
 | `canon.ml` | `HOL/Proof/Canon.lean` | complete |
 | `meson.ml` | `HOL/Proof/Meson.lean` | complete, the same search, see below |
-| `firstorder.ml`, `metis.ml`, `thecops.ml` | | not ported; no other file of the core uses anything from them |
+| `firstorder.ml` | `HOL/Proof/Firstorder.lean` | complete, see below |
+| `metis.ml` | `HOL/Proof/Metis.lean`, the prover (`Metis_prover`) in `HOL/Proof/Metis/` | complete except for functions for debugging, the same search, see below |
+| `thecops.ml` | | not ported; no other file of the core uses anything from it |
 | `quot.ml` | `HOL/Proof/Quot.lean` | complete |
 | `impconv.ml` | `HOL/Proof/Impconv.lean` | complete, see below |
 | `sat.ml` | `HOL/Proof/Sat.lean` | complete, the same search |
@@ -50,8 +52,8 @@
   phrase without a value, and `hol_load f` to define the function `f : HolM Unit` that
   runs the steps before it. `loadBool` runs everything up to `tactics.ml`,
   `loadTrivia` everything up to `trivia.ml`, `loadArith` everything up to `arith.ml` (it calls
-  `loadCanon`, `loadMeson`, `loadQuot`, `loadImpconv`, `loadSat`, `loadSmt`, `loadPair`, `loadCompute`,
-  `loadNums` and `loadArithMl`), and `loadGrobner` everything up to `grobner.ml` (`loadArith`, `loadWf`,
+  `loadCanon`, `loadMeson`, `loadMetis`, `loadQuot`, `loadImpconv`, `loadSat`, `loadSmt`, `loadPair`,
+  `loadCompute`, `loadNums` and `loadArithMl`), and `loadGrobner` everything up to `grobner.ml` (`loadArith`, `loadWf`,
   `loadCalcNum`, `loadNormalizer` and `loadGrobnerMl`). The single steps with their names are in
   the list `f.steps`.
 * Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the
@@ -166,6 +168,33 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   in Lean's monad `EST` of local references. The stores of the translation to first
   order terms are made for each search. As progress is reported after the search, an
   endless search prints nothing.
+* `firstorder.ml`: `Mapping` works in a monad `MapM` with the stores of the translation as state;
+  `Mapping.hol_of_var` keeps its new variables in a state of its own, for which upstream has
+  the closure made by `mk_hol_of_var`. The functions of `Utils` that can fail return an
+  `Option`. The function `union2` goes on with `union1` after the first common element, as upstream.
+* `metis.ml`: the modules of upstream are namespaces in `HOL.Metis_prover`, in the files `Basic`,
+  `Logic`, `Rule`, `Model`, `Net`, `Rewrite` and `Resolution`; `HOL/Proof/Metis.lean` has the translation
+  and the reconstruction of proofs. The search is the same, inference by inference, which
+  needs three things that are not visible in the results:
+  * Metis interprets clauses in finite models with random numbers. The generator of OCaml
+    4.14 is reimplemented, with the state that `Random.init 0` makes, and numbers are
+    used up at the same places, also by the balanced trees of upstream (`Pmap`). These are
+    replaced by `Std.TreeMap`; only sets of literals keep the shape of OCaml's trees, since the
+    order in which `Literal.Set.exists` visits them matters.
+  * The counters for new variables (`_17`) and clauses go on from one call of Metis to the next,
+    and names are compared as strings. They are the fields `metis_generator` and
+    `metis_clause_id` of `HolState`. So a proof may be found in another way, and in rare cases
+    faster or slower, if other calls come before it, as upstream.
+  * `metisverb` and `metis_split_limit` are fields of `HolState`. With `metisverb` fewer things are
+    reported than upstream, and after the search.
+
+  The exceptions `Bug`, `Assert_failure` and `Not_found`, by which upstream reports impossible
+  situations, are ordinary failures here; upstream they are not caught by `ORELSE`.
+  Not ported: the functions of `Metis_debug`, `PRINT_TAC`, `PRINT_ID_TAC` and some
+  printers for debugging; `print_proof` returns a string. The theorems for resolution, local to
+  functions upstream, are stored as `"Metis_rules.RESOLVE_1"` etc.
+  As upstream, METIS ignores types while it searches, so with free variables of different types
+  it can fail in the reconstruction of a proof, with a message about types.
 * `impconv.ml`: what upstream hides in one phrase is in the namespace `HOL.Impconv`, with the
   exception `Unchanged` as a second kind of failure of a monad `IM`. `CASE_REWRITE_TAC` fails
   with "Unchanged" if nothing can be rewritten; upstream that exception escapes, so that `TRY`
@@ -247,9 +276,14 @@ cases. Cases that do not terminate upstream are left out.
 numerals and polynomials, and `NUM_RING` with the sizes of the basis at each step, on hand written
 and on random cases.
 
+`test/metis` compares `METIS` and `METIS_TAC` on Pelletier's problems, on others with equations,
+theorems and assumptions, and on random ones; after each case also the counters of clauses
+and variables, and for a part of them the whole refutation, which are the same; and the functions
+of `firstorder.ml`. Cases that take upstream more than a second are left out.
+
 ## Loading time
 
-`loadArith` (634 theorems) takes about 17 s in the interpreter and 1.2 s compiled, of which
+`loadArith` (640 theorems) takes about 17 s in the interpreter and 1.2 s compiled, of which
 `arith.ml` 13 s and 0.9 s. Hence `precompileModules = true` is set in `lakefile.toml`. The files after
 it take, compiled: `wf.ml` 0.7 s, `calc_num.ml` 0.5 s, `normalizer.ml` 0.1 s, `grobner.ml` 0.1 s.
 

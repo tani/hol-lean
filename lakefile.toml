@@ -1,0 +1,6 @@
+name = "HOLLight4"
+version = "0.1.0"
+defaultTargets = ["HOL"]
+
+[[lean_lib]]
+name = "HOL"

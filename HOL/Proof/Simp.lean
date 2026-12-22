@@ -769,6 +769,24 @@ def GENERAL_REWRITE_CONV (rep : Bool) (cnvl : Conv → Conv) (builtin_net : HolM
   let final_net ← nets_of_thms rep (← canon_thl thl) net
   cnvl (REWRITES_CONV final_net)
 
+/-- Make a net of rewrites once and store it.  Where upstream defines a conversion
+`let CONV = GEN_REWRITE_CONV cnvl thl`, the net is made at that moment.  Here `CONV` is a
+computation that would make it again at each use.  So the file executes
+`freeze_net "CONV" thl` and defines `CONV` as `FROZEN_REWRITE_CONV "CONV" cnvl`.  The flag
+`rep` is `true` for `PURE_REWRITE_CONV`. -/
+def freeze_net (name : String) (thl : List (HolM Thm)) (rep : Bool := false) : HolM Unit := do
+  let net ← nets_of_thms rep (← canon_thl thl) empty_convnet
+  modify fun st => { st with the_nets := st.the_nets.insert name net.net }
+
+/-- A net stored by `freeze_net`. -/
+def frozen_net (name : String) : HolM ConvNet := do
+  match (← get).the_nets[name]? with
+  | some net => return { net }
+  | none => failwith s!"there is no net {name}"
+
+def FROZEN_REWRITE_CONV (name : String) (cnvl : Conv → Conv) : Conv := do
+  cnvl (REWRITES_CONV (← frozen_net name))
+
 def GEN_REWRITE_CONV (cnvl : Conv → Conv) (thl : List (HolM Thm)) : Conv :=
   GENERAL_REWRITE_CONV false cnvl (pure empty_convnet) thl
 

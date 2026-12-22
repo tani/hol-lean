@@ -5,6 +5,7 @@ Trivial odds and ends: `trivia.ml` of HOL Light
 Cambridge 1998, John Harrison 1998-2007; see its LICENSE).
 -/
 namespace HOL
+open Drule (new_definition)
 attribute [local instance 10000] Ty.fastEq Term.fastEq
 
 /-! ### Combinators. We don't bother with S and K, which seem of little use. -/

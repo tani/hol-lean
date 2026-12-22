@@ -16,6 +16,7 @@ Since a tactic is a computation, it can be written as a `do` block:
     if is_eq (concl th) then SUBST1_TAC th else NO_TAC
 -/
 namespace HOL
+open Drule (new_definition)
 attribute [local instance 10000] Ty.fastEq Term.fastEq
 
 /-! ### Goals and goalstates -/

@@ -89,6 +89,34 @@ structure HolState where
   /-- `the_type_definitions` of `class.ml`: names of the type and its bijections, the
   existence theorem and the resulting theorem -/
   the_type_definitions : List ((String × String × String) × Thm × Thm) := []
+  /-- the nets of `GEN_REWRITE_CONV` etc. for fixed lists of theorems, which upstream makes
+  once when a conversion is defined; see `freeze_net` in `simp.ml` -/
+  the_nets : Std.TreeMap String (Net PGconv) := {}
+  -- `meson.ml`
+  /-- Use depth not inference bound. -/
+  meson_depth : Bool := false
+  /-- Use Plaisted's positive refinement. -/
+  meson_prefine : Bool := true
+  /-- Min size for d-and-c optimization cut-in. -/
+  meson_dcutin : Nat := 1
+  /-- Skew proof bias (one side is `<= n / skew`) -/
+  meson_skew : Nat := 3
+  /-- Use Brand transformation -/
+  meson_brand : Bool := false
+  /-- Limit of case splits before MESON proper -/
+  meson_split_limit : Nat := 8
+  /-- Old-style verbose MESON output -/
+  meson_chatty : Bool := false
+  /-- `Meson.inferences`: the number of inferences of the last search -/
+  inferences : Nat := 0
+  /-- `the_definitions` of `pair.ml`, for the check of benignity in `new_definition` -/
+  the_pair_definitions : List Thm := []
+  /-- `projection_cache` of `GEN_BETA_CONV` -/
+  projection_cache : List (String × List Thm) := []
+  /-- `the_specifications` of `nums.ml` -/
+  the_specifications : List ((List String × Thm) × Thm) := []
+  /-- `the_recursive_definitions` of `recursion.ml` -/
+  the_recursive_definitions : List Thm := []
   /-- whether `remark` prints; upstream it does by default -/
   verbose : Bool := false
   /-- warnings and remarks that upstream prints, newest first -/
@@ -354,5 +382,12 @@ def define_thm2 (name1 name2 : String) (ths : HolM (Thm × Thm)) : HolM Unit := 
   let (th1, th2) ← tryCatch ths fun e => failwith s!"{name1}: {e}"
   save_thm name1 th1
   save_thm name2 th2
+
+/-- `let name1,name2,name3 = ...;;` at toplevel. -/
+def define_thm3 (name1 name2 name3 : String) (ths : HolM (Thm × Thm × Thm)) : HolM Unit := do
+  let (th1, th2, th3) ← tryCatch ths fun e => failwith s!"{name1}: {e}"
+  save_thm name1 th1
+  save_thm name2 th2
+  save_thm name3 th3
 
 end HOL

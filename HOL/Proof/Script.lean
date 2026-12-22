@@ -7,6 +7,7 @@ whose toplevel phrases change the state or prove theorems.
   hol_thm AND_DEF := new_basic_definition hol!`...`
   hol_thm CONJ_ASSOC := prove (hol!`...`, ...)
   hol_thm (th1, th2) := new_basic_type_definition ...
+  hol_thm (th1, th2, th3) := new_inductive_definition ...
   hol_step parse_as_infix ("+", (16, "right"))
   hol_load loadArith
 
@@ -32,6 +33,9 @@ def addStep (n : Name) : CommandElabM Unit := do
 syntax (name := holThm) (docComment)? "hol_thm " ident " := " term : command
 /-- `let NAME1,NAME2 = e;;` -/
 syntax (name := holThm2) (docComment)? "hol_thm " "(" ident ", " ident ")" " := " term : command
+/-- `let NAME1,NAME2,NAME3 = e;;` -/
+syntax (name := holThm3) (docComment)?
+  "hol_thm " "(" ident ", " ident ", " ident ")" " := " term : command
 /-- `e;;` -/
 syntax (name := holStep) "hol_step " term : command
 /-- Define the function that runs the preceding steps. -/
@@ -50,6 +54,13 @@ elab_rules : command
     elabCommand (← `($[$doc:docComment]? def $n : HolM Thm := thm $(nameLit n)))
     elabCommand (← `($[$doc:docComment]? def $m : HolM Thm := thm $(nameLit m)))
     elabCommand (← `(def $step : HolM Unit := define_thm2 $(nameLit n) $(nameLit m) $e))
+    addStep step.getId
+  | `($[$doc:docComment]? hol_thm ($n:ident, $m:ident, $k:ident) := $e:term) => do
+    let step := mkIdentFrom n (n.getId ++ `load)
+    for n in [n, m, k] do
+      elabCommand (← `($[$doc:docComment]? def $n : HolM Thm := thm $(nameLit n)))
+    elabCommand (← `(def $step : HolM Unit :=
+      define_thm3 $(nameLit n) $(nameLit m) $(nameLit k) $e))
     addStep step.getId
   | `(hol_step $e:term) => do
     let n := Name.mkSimple s!"step{(← getRef).getPos?.getD 0 |>.byteIdx}" ++ `load

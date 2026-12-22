@@ -20,6 +20,14 @@
 | `ind_defs.ml` | `HOL/Proof/IndDefs.lean` | complete |
 | `class.ml` | `HOL/Proof/Class.lean` | complete |
 | `trivia.ml` | `HOL/Proof/Trivia.lean` | complete |
+| `canon.ml` | `HOL/Proof/Canon.lean` | complete |
+| `meson.ml` | `HOL/Proof/Meson.lean` | complete, the same search, see below |
+| `firstorder.ml`, `metis.ml`, `thecops.ml`, `quot.ml`, `impconv.ml`, `sat.ml`, `smt.ml` | | not ported |
+| `pair.ml` | `HOL/Proof/Pair.lean` | complete except for the extensions of `SMT_TAC` |
+| `compute.ml` | | not ported; nothing up to `arith.ml` needs it |
+| `nums.ml` | `HOL/Proof/Nums.lean` | complete |
+| `recursion.ml` | `HOL/Proof/Recursion.lean` | complete |
+| `arith.ml` | `HOL/Proof/Arith.lean` | complete; some proofs differ, see below |
 
 ## Conventions
 
@@ -33,7 +41,8 @@
   of `HOL/Proof/Script.lean`: `hol_thm NAME := e` for `let NAME = e;;`, `hol_step e` for a
   phrase without a value, and `hol_load f` to define the function `f : HolM Unit` that
   runs the steps before it. `loadBool` runs everything up to `tactics.ml`,
-  `loadTrivia` everything up to `trivia.ml`. The single steps with their names are in
+  `loadTrivia` everything up to `trivia.ml`, `loadArith` everything up to `arith.ml` (it calls
+  `loadCanon`, `loadMeson`, `loadPair`, `loadNums` and `loadArithMl`). The single steps with their names are in
   the list `f.steps`.
 * Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the
   state as `"RULE.pth"`.
@@ -58,6 +67,12 @@
   and runs `extend_basic_convs ("NAME", pattern)`. Everything that rewrites has an implicit
   argument `[BasicConvs]`. A function that is defined before such an instance and calls
   the rewriter needs this argument too, to see conversions that are declared later.
+* A conversion that upstream builds once from some theorems, before it is applied, is kept
+  as a net in the state: `hol_step freeze_net "NAME" [ths]`, `FROZEN_REWRITE_CONV "NAME" TOP_DEPTH_CONV`.
+* `new_definition` is that of `pair.ml` with paired arguments. Its simpler predecessor of
+  `drule.ml` is `Drule.new_definition`; files before `pair.ml` say `open Drule (new_definition)`.
+* `new_type_definition` and `new_basic_type_definition` store the theorem they get, as
+  `"new_basic_type_definition:TYNAME"`, for the export.
 * Interactive proofs: `g`, `e`, `b`, `p`, `r` etc. in the namespace `HOL.Interactive` are
   functions in `GoalM`, `HolM` with a goalstack as state.
 
@@ -98,6 +113,24 @@
 * `ind_defs.ml`: `monotonicity_theorems` and the lists of definitions are in `HolState`.
 * `class.ml`: `TAUT` is defined once, not twice. The rewrite rules frozen in it are
   `HolState.the_taut_net`, set at the two places where upstream defines it.
+* `meson.ml`: the parameters `meson_depth` etc. are fields of `HolState`, and so is the
+  number of inferences of the last search (`inferences`). The search is a pure function
+  in Lean's monad `EST` of local references. The stores of the translation to first
+  order terms are made for each search. As progress is reported after the search, an
+  endless search prints nothing.
+* `pair.ml`: `PAIR_EQ`, `FST`, `SND` and a lemma of `LET_TAC` are proved without `SMT_TAC`.
+  `the_definitions` is `HolState.the_pair_definitions`. No `extend_smt_convs`,
+  `extend_smt_rewrites`, `extend_smt_lemmas`.
+* `nums.ml`: `num_tydef`, a pair upstream, is `num_tydef_1` and `num_tydef_2`. The first
+  versions of `NOT_SUC`, `num_INDUCTION` and `num_Axiom`, about `_0`, are `NOT_SUC_0` etc.
+  `mk_numeral` and `dest_numeral` use `Nat`, so `mk_small_numeral` and `dest_small_numeral`
+  are the same functions.
+* `arith.ml`: all theorems with upstream's statements. Those proved with `SMT_TAC` or
+  `IMP_REWRITE_TAC` upstream have other proofs, by `MESON_TAC` and simplification:
+  `WLOG_LE_3`, `SUB_ADD`, `EVEN_SUB`, `DIVISION_SIMP`, `EQ_DIVMOD`, `MOD_DIV_EQ_0`,
+  `DIV_ADD_EQ_EQ`, `DIV_MOD`, `MOD_MULT_MOD`, `SUB_ELIM_THM`, `DIVMOD_ELIM_THM`,
+  `TRANSITIVE_STEPWISE_LT`, `TRANSITIVE_STEPWISE_LE`, `DEPENDENT_CHOICE_FIXED`,
+  `DEPENDENT_CHOICE` and a lemma of `MOD_DOWN_CONV`.
 * Theorems local to a phrase (`let COND_CONG = ... in extend_basic_congs`) are stored
   as `"basic_congs.COND_CONG"` etc.
 
@@ -110,9 +143,13 @@ Light, on hand written and on random cases.
 `test/simp` does the same for rewriting, simplification and inductive definitions, and compares
 the statements of all theorems of `theorems.ml`, `class.ml` and `trivia.ml`, with their types.
 
+`test/arith` compares the statements of all theorems of `pair.ml`, `nums.ml`, `recursion.ml` and
+`arith.ml`, canonical forms, definitions and conversions, and for MESON also the number of
+inferences of the search, which is the same.
+
 ## Loading time
 
-`loadTrivia` takes 0.95 s in the interpreter (176 theorems), and 0.11 s with
-`precompileModules = true`. That option adds the compilation of all modules to C and
-their linking to each build (about a minute from scratch), and is not set, since only one test
-loads this theory so far.
+`loadArith` (560 theorems) takes about 20 s in the interpreter and 1.3 s compiled, of which
+`arith.ml` 17.6 s and 1.1 s. Hence `precompileModules = true` is set in `lakefile.toml`. The
+compilation adds about 20 s to a build from scratch of 85 s. Files checked with
+`lake env lean FILE` run in the interpreter; `lake lean FILE` uses the compiled code.

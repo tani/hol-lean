@@ -51,7 +51,7 @@ def pp (x : HolM Thm) : String := match (x >>= string_of_thm).eval st with
 #guard pp (apply_conv (HIGHER_REWRITE_CONV [ASSUME hol!`!P x:A. P (f x : A) <=> P x /\ q`] true)
     hol!`!b. R (f (a:A) : A) (f b : A) : bool`) =
   "forall P x. P (f x) <=> P x /\\ q\n|- (forall b. R (f a) (f b)) <=> (forall b. R a (f b)) /\\ q"
-#guard pp (new_definition hol!`!x (y:A). FOO x y <=> x /\ (y = y)`) =
+#guard pp (Drule.new_definition hol!`!x (y:A). FOO x y <=> x /\ (y = y)`) =
   "|- forall x y. FOO x y <=> x /\\ y = y"
 #guard pp (SPEC hol!`p:bool` (ASSUME hol!`!x:A. P x`)) = "Failure: SPEC"
 -- the argument is computed once, so there is only one new variable
@@ -137,7 +137,7 @@ def goals {α : Type} (x : GoalM α) : String := match (goalText x).eval st with
 section Script
 
 hol_step parse_as_infix ("<==", (4, "right"))
-hol_thm CONVERSE_DEF := new_definition hol!`(p <== q) <=> q ==> p`
+hol_thm CONVERSE_DEF := Drule.new_definition hol!`(p <== q) <=> q ==> p`
 hol_thm CONVERSE_REFL := prove
  (hol!`!p. p <== p`,
   GEN_TAC THEN MP_TAC (SPEC_ALL CONVERSE_DEF) THEN CONV_TAC (do PART_MATCH pure (ASSUME hol!`F`)))

@@ -2,6 +2,7 @@ import HOL.Proof.Tactics
 open HOL
 namespace TacticCases
 open HOL.Interactive
+open HOL.Drule (new_definition)
 
 def sthm (x : HolM Thm) : HolM String := do string_of_thm (← x)
 def sconv (c : Conv) (x : HolM Term) : HolM String := do string_of_thm (← apply_conv c x)

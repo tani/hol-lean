@@ -1,0 +1,131 @@
+# Cases in the format of test/tactics/cases.txt; also
+#   str|mes [ths] `tm`   MESON: the statement and the number of inferences; mesb with
+#                        Brand's transformation, mesd with depth bounds
+# --- canon.ml
+conv|PRESIMP_CONV|!x:A. ?y:B. (P x \/ Q y) /\ T /\ ~ ~r
+thm|CONJ_ACI_RULE `p /\ q /\ p <=> (q /\ r) /\ p`
+thm|CONJ_ACI_RULE `(p /\ q) /\ r /\ p <=> (q /\ r) /\ p`
+thm|DISJ_ACI_RULE `(p \/ q) \/ r \/ p <=> (q \/ r) \/ p`
+thm|DISJ_ACI_RULE `(p \/ q) \/ r <=> q \/ p`
+conv|CONJ_CANON_CONV|(q /\ p) /\ (P (x:A) /\ q) /\ ~p
+conv|DISJ_CANON_CONV|(q \/ p) \/ (P (x:A) \/ q) \/ ~p
+conv|NNF_CONV|~(!x:A. P x ==> ?!y:B. (Q x y <=> ~(?z:C. R z y)))
+conv|NNFC_CONV|~(!x:A. P x ==> ?!y:B. (Q x y <=> ~(?z:C. R z y)))
+conv|NNF_CONV|(?!x:A. P x) <=> ~(p ==> q) \/ ~ ~r
+conv|NNFC_CONV|(?!x:A. P x) <=> ~(p ==> q) \/ ~ ~r
+conv|NNF_CONV|~((?x:A. P x <=> q) /\ ?!x. P x)
+conv|NNFC_CONV|~((?x:A. P x <=> q) /\ ?!x. P x)
+conv|NNF_CONV|~(!x:A. p <=> P x) \/ (?x:A. !y. p <=> R x y)
+conv|SKOLEM_CONV|!x:A. (?y:B. P x y) /\ (Q x \/ ?z:C. R x z)
+conv|PRENEX_CONV|(!x:A. P x) /\ (?y:B. Q y) \/ (!x:A. R x)
+conv|NNF_CONV THENC SKOLEM_CONV THENC PRENEX_CONV THENC WEAK_CNF_CONV|~(!x:A. P x ==> ?!y:B. (Q x y <=> ~(?z:C. R z y)))
+conv|NNF_CONV THENC SKOLEM_CONV THENC PRENEX_CONV THENC WEAK_DNF_CONV|~(!x:A. P x ==> ?y:B. (Q x y <=> ~(?z:C. R z y)))
+conv|WEAK_DNF_CONV|(p \/ q) /\ (r \/ p) /\ (q \/ q)
+conv|DNF_CONV|(p \/ q) /\ (r \/ p) /\ (q \/ q)
+conv|WEAK_CNF_CONV|p /\ q \/ r /\ p \/ q /\ q
+conv|CNF_CONV|p /\ q \/ r /\ p \/ q /\ q
+conv|CNF_CONV|!x:A. (p /\ P x) \/ ?y. (P y /\ q) \/ p
+conv|DNF_CONV|!x:A. (p \/ P x) /\ ?y. (P y \/ q) /\ p
+conv|ASSOC_CONV CONJ_ASSOC|((a /\ b) /\ (c /\ d)) /\ (e /\ f) /\ g
+conv|ASSOC_CONV DISJ_ASSOC|((a \/ b) \/ c) \/ d /\ e
+conv|LAMBDA_ELIM_CONV|P (\x:A. f x (\y:B. g x y (z:C):D):E) /\ !x:F. Q (\y:B. x)
+conv|LAMBDA_ELIM_CONV|!x:A. P (\y:A. x)
+conv|CONDS_ELIM_CONV|P (if p then x:A else y) ==> Q (if q then x:A else (if p then y else z))
+conv|CONDS_CELIM_CONV|P (if p then x:A else y) ==> Q (if q then x:A else (if p then y else z))
+conv|CONDS_ELIM_CONV|!x:A. P (if x = y then x else y) (if p then x else y)
+conv|CONDS_CELIM_CONV|~(?x:A. P (if x = y then x else y) (if p then x else y))
+goal|P (@x:A. Q x) (@y:A. R y y)|e SELECT_ELIM_TAC
+goal|!a:B. (@x:A. x = b) = b|e SELECT_ELIM_TAC
+goal|!z:A. P (@x:A. Q x z) : bool|e SELECT_ELIM_TAC
+goal|(!x:A. P (f x) (g x (y:B))) ==> (!h:A->C. Q (h (x:A)) f) ==> (P:C->D->bool) = R|e (REPEAT DISCH_TAC)|e ASM_FOL_TAC
+conv|PROP_ATOM_CONV SYM_CONV|!x:A. x = y /\ ~(y = x) ==> (p <=> q)
+# --- meson.ml
+str|mes [] `(!x:A. P x ==> Q x) /\ P a ==> ?x. Q x`
+str|mes [] `(?x:A. !y:B. P x y) ==> !y. ?x. P x y`
+str|mes [] `(!x:A. ?y:B. P x y) <=> ?f. !x. P x (f x)`
+str|mes [] `~(?x:A. !y. P y x <=> ~P y y)`
+str|mes [] `(?x:A. !y. P x <=> P y) <=> ((?x. Q x) <=> (!y. Q y)) <=> ((?x:A. !y. Q x <=> Q y) <=> ((?x. P x) <=> (!y. P y)))`
+str|mes [] `(!x y z. P x y /\ P y z ==> P x z) /\ (!x y z. Q x y /\ Q y z ==> Q x z) /\ (!x y. P x y ==> P y x) /\ (!x y:A. P x y \/ Q x y) ==> (!x y. P x y) \/ (!x y. Q x y)`
+str|mes [] `(if p then (b:A) else c) = d ==> ~(b = d) ==> ~p`
+str|mes [EQ_SYM_EQ] `(@x:A. x = a) = a`
+str|mes [] `(!x:A. x = f (f x)) ==> ((!x. ?y. x = f y) /\ (!x y. f x = f y ==> x = y))`
+str|mes [] `(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) /\ m a a = a ==> a = e`
+str|mes [] `?y:A. !x. P y ==> P x`
+str|mes [] `(?x:A. !y. ?z. (P y ==> Q z) ==> P x ==> Q x)`
+str|mes [] `(!x:A. ?y. !z. (P x ==> (Q x ==> S1 y)) /\ ((!w. ~(S1 z ==> U w)) ==> P x)) \/ T`
+str|mes [] `(?y:A. !x. F1 x y <=> F1 x x) ==> ~(!x. ?y. !z. F1 z y <=> ~F1 z x)`
+str|mes [] `(!x:A y. (Q1 x y <=> !z. F1 z x <=> F1 z y)) ==> (!x y. Q1 x y <=> Q1 y x)`
+str|mes [] `(!x:A. F1 x /\ (!y. G1 y /\ H1 x y ==> J1 x y) ==> !y. G1 y /\ H1 x y ==> K1 y) /\ ~(?y. L1 y /\ K1 y) /\ (?x. F1 x /\ (!y. H1 x y ==> L1 y) /\ (!y. G1 y /\ H1 x y ==> J1 x y)) ==> ?x. F1 x /\ ~(?y. G1 y /\ H1 x y)`
+str|mes [] `(!x:A. (a = x) \/ (b = x)) /\ P a /\ P b ==> !x. P x`
+str|mes [] `(?!x:A. x = f (g x)) <=> (?!y:B. y = g (f y))`
+str|mes [] `(!x:A. ?y:B. R x y) ==> ?f. !x. R x (f x)`
+str|mes [MULT_SYM; ADD_SYM] `!m n p. (m + n) * p = p * (n + m)`
+str|mes [LE_TRANS; LE_ANTISYM] `!m n p. m <= n /\ n <= p /\ p <= m ==> m = p`
+str|mes [LE_REFL] `!m:num. ?n. m <= n`
+goal|(!x:A. P x ==> Q x) ==> P a ==> Q a|e (REPEAT DISCH_TAC)|e (ASM_MESON_TAC[])
+goal|(!x:A. P x ==> Q x) ==> P a ==> Q a|e (REPEAT DISCH_TAC)|e (MESON_TAC[LE_REFL] ORELSE ALL_TAC)
+thm|MESON[ASSUME `!x:A. P x`] `P (a:A) : bool`
+str|mesb [] `(!x:A. (a = x) \/ (b = x)) /\ P a /\ P b ==> !x. P x`
+str|mesb [] `(!x:A. x = f (f x)) ==> ((!x. ?y. x = f y) /\ (!x y. f x = f y ==> x = y))`
+str|mesb [] `f (x:A) = y:B /\ g y = z:C ==> g (f x) = z`
+str|mesb [LE_ANTISYM] `!m n. m <= n /\ n <= m ==> SUC m = SUC n`
+str|mesd [] `(!x:A. P x ==> Q x) /\ P a ==> ?x. Q x`
+str|mesd [] `(!x:A. (a = x) \/ (b = x)) /\ P a /\ P b ==> !x. P x`
+str|mesd [] `~(?x:A. !y. P y x <=> ~P y y)`
+str|mesd [LE_ANTISYM] `!m n. m <= n /\ n <= m ==> SUC m = SUC n`
+# --- pair.ml
+conv|GEN_BETA_CONV|(\(x,y,z). f x y z:D) (a:A,b:B,c:C)
+conv|GEN_BETA_CONV|(\((x,y),z). f x y z:D) (p:(A#B)#C)
+conv|GEN_BETA_CONV|(\(x,y). f x y:D) ((a:A),(FST (q:B#C)))
+conv|GEN_BETA_CONV|(\x:A. f x : B) y
+conv|GEN_BETA_CONV|(f:A->B) y
+conv|GEN_BETA_CONV|(\(x:A,y:B) (z:C). f x y z:D) (a,b)
+conv|GEN_BETA_CONV|(\(SUC n). n) (SUC 3)
+conv|GEN_BETA_CONV|(\(SUC n,x:A). f n x : B) (SUC m,a)
+conv|GABS_CONV BETA_CONV|\(x:A,y:B). (\z. f x z : C) y
+conv|REWRITE_CONV[]|FST(x:A,y:B) = SND(z:C,w:A) /\ (FST p,SND p) = (p:A#B)
+conv|let_CONV|let x = a:A in f x x : B
+conv|let_CONV|let (x,y) = (a:A,b:B) and z = c:C in f x y z : D
+conv|let_CONV|let (x,y) = (p:A#B) in f x y : D
+conv|let_CONV|f (x:A) : B
+goal|(let (x,y) = p in x) = FST (p:A#B)|e LET_TAC
+goal|!y:A. (let y = f (y:A) and z = y in g y z : B) = g (f y) y|e GEN_TAC|e LET_TAC
+goal|P (let x:A = x in f x : B) : bool|e LET_TAC
+conv|SUBLET_CONV BETA_CONV|let x = (\y:A. y) z in f x : B
+thm|new_definition `SW1 ((x:A),(y:B)) (z:C) = (y,x,z)`
+thm|new_definition `SW1 ((u:A),(y:B)) (z:C) = (y,u,z)`
+thm|new_definition `!a b. SW2 (p:C) ((a:A,b:B),c:D) = (b,p,c)`
+thm|new_definition `SW3 (x:A) (x,y:B) = f x : C`
+thm|new_definition `SW4 (x:A) = y:A`
+# --- nums.ml
+conv|REWR_CONV NUMERAL|12
+thm|REFL `f 0 1 2 3 0010 65535 65536 4294967296 123456789012345678901234567890`
+goal|!n. 0 + n = n|e INDUCT_TAC
+thm|new_specification ["SP1"] (prove(`?x:A. x = x`,MESON_TAC[]))
+thm|new_specification ["SP2"; "SP3"] (prove(`?(f:num->num) g:num->num. !x. f x = SUC(g x)`,MAP_EVERY EXISTS_TAC [`SUC`; `\n:num. n`] THEN REWRITE_TAC[]))
+thm|new_specification ["SP2"; "SP3"] (prove(`?(f:num->num) g:num->num. !x. f x = SUC(g x)`,MAP_EVERY EXISTS_TAC [`SUC`; `\n:num. n`] THEN REWRITE_TAC[]))
+thm|new_specification ["SP4"; "SP4"] (prove(`?(x:A) y:A. x = y`,MESON_TAC[]))
+thm|new_specification ["SP4"; "SP5"] (prove(`?(x:A). x = x`,MESON_TAC[]))
+thm|new_specification ["SP4"] (ASSUME `?(x:A). x = x`)
+thm|new_specification ["SP4"] (REFL `x:A`)
+# --- recursion.ml
+thm|new_recursive_definition num_RECURSION `(!m f. ITR f 0 m = m:A) /\ (!f n m. ITR f (SUC n) m = ITR f n (f m))`
+thm|new_recursive_definition num_RECURSION `(!m f. ITR f 0 m = m:A) /\ (!f n m. ITR f (SUC n) m = ITR f n (f m))`
+thm|new_recursive_definition num_RECURSION `(RC1 (SUC n) = (RC1 n,n)) /\ (RC1 0 = a:B#num)`
+thm|new_recursive_definition num_RECURSION `RC2 a 0 = (a:A)`
+thm|new_recursive_definition num_RECURSION `(RC3 (x:A) 0 (y:B) = y) /\ (RC3 x (SUC n) y = f x (RC3 x n y))`
+thm|new_recursive_definition pair_RECURSION `RC4 (x:A,y:B) (z:C) = (y,z)`
+thm|new_recursive_definition num_RECURSION `(RC5 0 = 0) /\ (RC5 (SUC n) = RC5 (SUC n))`
+thm|prove_recursive_functions_exist num_RECURSION `(f 0 = 0) /\ (f (SUC n) = m)`
+thm|prove_recursive_functions_exist num_RECURSION `(!n. f 0 n = n) /\ (!m n. f (SUC m) n = SUC(f m n))`
+# --- arith.ml
+conv|NUM_CANCEL_CONV|a + b + c = c + a
+conv|NUM_CANCEL_CONV|a + b + c = c + d + a
+conv|NUM_CANCEL_CONV|c + a = (a + b) + c + d
+conv|MOD_DOWN_CONV|((x MOD n) * (SUC y MOD n) + z EXP 2 MOD n) MOD n
+conv|MOD_DOWN_CONV|(x MOD m + y MOD n) MOD n + SUC (x MOD n) MOD n
+conv|BITS_ELIM_CONV|f (BIT1 (BIT0 n)) (NUMERAL m) 12 _0 : bool
+conv|BITS_ELIM_CONV|\n. BIT1 _0 + BIT0 (SUC n)
+thm|LE_IMP LE_ADD
+thm|LE_IMP (SPEC_ALL LT_IMP_LE)
+thm|REFL `(minimal n. P n /\ n < 3) + x - y - z * w DIV u MOD v EXP 2 EXP 3 <= 1`

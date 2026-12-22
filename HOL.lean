@@ -49,7 +49,14 @@ import HOL.Proof.Theorems
 import HOL.Proof.IndDefs
 import HOL.Proof.Class
 import HOL.Proof.Trivia
+import HOL.Proof.Canon
+import HOL.Proof.Meson
+import HOL.Proof.Pair
+import HOL.Proof.Nums
+import HOL.Proof.Recursion
+import HOL.Proof.Arith
 import HOL.Tests.Syntax
 import HOL.Tests.Tactics
 import HOL.Tests.Simp
+import HOL.Tests.Arith
 import HOL.Audit

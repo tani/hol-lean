@@ -124,7 +124,10 @@ def new_basic_type_definition (tyname : String) (absrep : String × String) (th 
     HolM (Thm × Thm) := do
   let th ← th
   let (T, th1, th2) ← Kernel.newBasicTypeDefinition (← get).theory tyname absrep th
-  modify fun st => { st with theory := T }
+  modify fun st => { st with
+    theory := T
+    -- the export to Lean needs this theorem and finds it by this name
+    theorems := st.theorems.insert ("new_basic_type_definition:" ++ tyname) th }
   return (th1, th2)
 
 /-! ### Parse status (beginning of `bool.ml`) -/

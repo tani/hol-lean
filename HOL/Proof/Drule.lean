@@ -540,8 +540,11 @@ where
 
 /-! ### Definitions -/
 
-/-- Derived principle of definition justifying `|- c x1 .. xn = t[x1,..,xn]`. -/
-def new_definition (tm : HolM Term) : HolM Thm := do
+/-- Derived principle of definition justifying `|- c x1 .. xn = t[x1,..,xn]`.
+
+`pair.ml` replaces it by a version for paired arguments, `HOL.new_definition`.  The files
+before that one say `open Drule (new_definition)`. -/
+def Drule.new_definition (tm : HolM Term) : HolM Thm := do
   let (avs, bod) := strip_forall (← tm)
   let (l, r) ← withFailure "new_definition: Not an equation" do dest_eq bod
   let (lv, largs) := strip_comb l

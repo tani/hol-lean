@@ -5,6 +5,7 @@ Mutually inductively and coinductively defined relations: `ind_defs.ml` of HOL L
 Cambridge 1998, John Harrison 1998-2007; see its LICENSE).
 -/
 namespace HOL
+open Drule (new_definition)
 attribute [local instance 10000] Ty.fastEq Term.fastEq
 
 /-! ### Auxiliary functions -/

@@ -8,6 +8,7 @@ import HOL.Tests.Syntax
 import HOL.Tests.Tactics
 import HOL.Tests.Simp
 import HOL.Tests.Arith
+import HOL.Tests.Smt
 import HOL.Audit
 /-
 All tests, except for those that extend the state of HOL Light in ways that exclude each other:

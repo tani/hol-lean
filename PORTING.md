@@ -22,12 +22,16 @@
 | `trivia.ml` | `HOL/Proof/Trivia.lean` | complete |
 | `canon.ml` | `HOL/Proof/Canon.lean` | complete |
 | `meson.ml` | `HOL/Proof/Meson.lean` | complete, the same search, see below |
-| `firstorder.ml`, `metis.ml`, `thecops.ml`, `quot.ml`, `impconv.ml`, `sat.ml`, `smt.ml` | | not ported |
-| `pair.ml` | `HOL/Proof/Pair.lean` | complete except for the extensions of `SMT_TAC` |
-| `compute.ml` | | not ported; nothing up to `arith.ml` needs it |
+| `firstorder.ml`, `metis.ml`, `thecops.ml` | | not ported; no other file of the core uses anything from them |
+| `quot.ml` | `HOL/Proof/Quot.lean` | complete |
+| `impconv.ml` | | not ported; the only use in the core is the proof of `MOD_DIV_EQ_0` in `arith.ml` |
+| `sat.ml` | `HOL/Proof/Sat.lean` | complete, the same search |
+| `smt.ml` | `HOL/Proof/Smt.lean`, hash tables in `HOL/Proof/Hashtbl.lean` | complete, the same search; the hooks differ, see below |
+| `pair.ml` | `HOL/Proof/Pair.lean` | complete |
+| `compute.ml` | `HOL/Proof/Compute.lean`, data in `HOL/Proof/Compset.lean` | complete; the interface differs, see below |
 | `nums.ml` | `HOL/Proof/Nums.lean` | complete |
 | `recursion.ml` | `HOL/Proof/Recursion.lean` | complete |
-| `arith.ml` | `HOL/Proof/Arith.lean` | complete; some proofs differ, see below |
+| `arith.ml` | `HOL/Proof/Arith.lean` | complete; one proof differs, see below |
 
 ## Conventions
 
@@ -42,7 +46,8 @@
   phrase without a value, and `hol_load f` to define the function `f : HolM Unit` that
   runs the steps before it. `loadBool` runs everything up to `tactics.ml`,
   `loadTrivia` everything up to `trivia.ml`, `loadArith` everything up to `arith.ml` (it calls
-  `loadCanon`, `loadMeson`, `loadPair`, `loadNums` and `loadArithMl`). The single steps with their names are in
+  `loadCanon`, `loadMeson`, `loadQuot`, `loadSat`, `loadSmt`, `loadPair`, `loadCompute`, `loadNums`
+  and `loadArithMl`). The single steps with their names are in
   the list `f.steps`.
 * Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the
   state as `"RULE.pth"`.
@@ -147,19 +152,38 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   in Lean's monad `EST` of local references. The stores of the translation to first
   order terms are made for each search. As progress is reported after the search, an
   endless search prints nothing.
-* `pair.ml`: `PAIR_EQ`, `FST`, `SND` and a lemma of `LET_TAC` are proved without `SMT_TAC`.
-  `the_definitions` is `HolState.the_pair_definitions`. No `extend_smt_convs`,
-  `extend_smt_rewrites`, `extend_smt_lemmas`.
+* `sat.ml`, `smt.ml`: the settings `sat_max_conflicts`, `smt_verbose`, `smt_depth` etc. are fields of
+  `HolState`. The solvers are written with the local references of Lean's monad `EST`. The
+  statistics of the last search are always in `HolState.sat_stats`; `smt_verbose` reports them, but
+  without times. Functions that make new variables, for which upstream passes a function
+  `gv`, are in the monad `GvM`.
+* `smt.ml`: conversions, functions recognizing values and theory solvers are given by
+  names, which the class `BasicConvs` maps to functions, as for `extend_basic_convs`:
+
+      instance : BasicConvs := BasicConvs.extend inferInstance "MY_CONV" MY_CONV
+      hol_step extend_smt_convs [("MY_CONV", hol!`pattern`)]
+      instance : BasicConvs := BasicConvs.extendValue inferInstance "is_num" is_num
+      hol_step extend_smt_values "is_num" [("MY_CONV", hol!`pattern`)]
+      instance : BasicConvs := BasicConvs.extendTheory inferInstance "arith" SMT_ARITH
+      hol_step extend_smt_theories "arith"
+
+  The last is `smt_theories := !smt_theories @ [...]` upstream. `SMT` uses the instance at the place
+  where it is called; if that lacks a solver or a recognizer registered in the state, it fails
+  with a message saying so. `extend_smt_rewrites` and `extend_smt_lemmas` are as upstream.
+* `pair.ml`: `the_definitions` is `HolState.the_pair_definitions`.
+* `compute.ml`: everything is in the namespace `HOL.Compute`. A `Compset` is a value, not a
+  mutable table: `add_thms`, `add_conv`, `set_skip`, `scrub_const` and `scrub_thms` return the new one.
+  `add_conv` takes the name of a conversion (see `BasicConvs`). `the_compset` is a field of
+  `HolState`, and `save_compset "NAME" cs` and `saved_compset "NAME"` keep other ones there.
+  `monitoring` and `stoppers` are the fields `compute_monitoring` and `compute_stoppers`, lists of names
+  of constants. `listItems` lists the constants in the order in which they were added, and
+  not those that only occurred in terms reduced.
 * `nums.ml`: `num_tydef`, a pair upstream, is `num_tydef_1` and `num_tydef_2`. The first
   versions of `NOT_SUC`, `num_INDUCTION` and `num_Axiom`, about `_0`, are `NOT_SUC_0` etc.
   `mk_numeral` and `dest_numeral` use `Nat`, so `mk_small_numeral` and `dest_small_numeral`
   are the same functions.
-* `arith.ml`: all theorems with upstream's statements. Those proved with `SMT_TAC` or
-  `IMP_REWRITE_TAC` upstream have other proofs, by `MESON_TAC` and simplification:
-  `WLOG_LE_3`, `SUB_ADD`, `EVEN_SUB`, `DIVISION_SIMP`, `EQ_DIVMOD`, `MOD_DIV_EQ_0`,
-  `DIV_ADD_EQ_EQ`, `DIV_MOD`, `MOD_MULT_MOD`, `SUB_ELIM_THM`, `DIVMOD_ELIM_THM`,
-  `TRANSITIVE_STEPWISE_LT`, `TRANSITIVE_STEPWISE_LE`, `DEPENDENT_CHOICE_FIXED`,
-  `DEPENDENT_CHOICE` and a lemma of `MOD_DOWN_CONV`.
+* `arith.ml`: all theorems with upstream's statements. The proof of `MOD_DIV_EQ_0` uses `SIMP_TAC`
+  in place of `IMP_REWRITE_TAC`.
 * Theorems local to a phrase (`let COND_CONG = ... in extend_basic_congs`) are stored
   as `"basic_congs.COND_CONG"` etc.
 
@@ -176,16 +200,20 @@ the statements of all theorems of `theorems.ml`, `class.ml` and `trivia.ml`, wit
 `arith.ml`, canonical forms, definitions and conversions, and for MESON also the number of
 inferences of the search, which is the same.
 
+`test/smt` compares `SAT_RULE` and `SMT`, on theorems of the core and on other problems, with the
+numbers of variables, clauses, decisions, conflicts, checks, instances and terms of the
+search, which are the same; also quotient types, the hooks of `smt.ml` and `Compute`.
+
 ## Loading time
 
-`loadArith` (560 theorems) takes about 20 s in the interpreter and 1.4 s compiled, of which
-`arith.ml` 17.6 s and 1.1 s. Hence `precompileModules = true` is set in `lakefile.toml`.
+`loadArith` (605 theorems) takes about 17 s in the interpreter and 1.2 s compiled, of which
+`arith.ml` 13 s and 0.9 s. Hence `precompileModules = true` is set in `lakefile.toml`.
 
-`HOL/Library/Core.lean` runs it once, in the build. Its `.olean` file has 5.7 MB, with all proof
+`HOL/Library/Core.lean` runs it once, in the build. Its `.olean` file has 5.9 MB, with all proof
 objects. A file that imports it gets the state in about 2.5 ms, also in the interpreter.
 A module that adds a few theorems or definitions stores about 0.05 to 0.5 MB.
 
-`HOL/Library/Export.lean` translates all theorems to Lean in 17 s (36 MB, mostly proofs).
+`HOL/Library/Export.lean` translates all theorems to Lean in 16 s (35 MB, mostly proofs).
 
 A build of everything from scratch takes 2 min 25 s on 4 cores, including tests. Files checked
 with `lake env lean FILE` run in the interpreter; `lake lean FILE` uses the compiled code.

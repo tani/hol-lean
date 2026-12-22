@@ -22,6 +22,7 @@ import HOL.Export.Clean
 import HOL.Export.Translate
 import HOL.Export.Export
 import HOL.Export.Reflect
+import HOL.Proof.Compset
 import HOL.Proof.ConvNet
 import HOL.Proof.Monad
 import HOL.Syntax.Basics
@@ -45,7 +46,12 @@ import HOL.Proof.Class
 import HOL.Proof.Trivia
 import HOL.Proof.Canon
 import HOL.Proof.Meson
+import HOL.Proof.Quot
+import HOL.Proof.Hashtbl
+import HOL.Proof.Sat
+import HOL.Proof.Smt
 import HOL.Proof.Pair
+import HOL.Proof.Compute
 import HOL.Proof.Nums
 import HOL.Proof.Recursion
 import HOL.Proof.Arith

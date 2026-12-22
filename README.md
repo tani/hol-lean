@@ -94,7 +94,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 - 表示された定理を信じるには、構文解析器と表示器も信頼する必要があります。
 - `new_axiom`、`mk_thm`、`CHEAT_TAC` は、本家と同じく公理を加えられます。理論が標準の公理だけを使うことは `Decls.standard` で判定できます。付属のライブラリについてはビルド時に検査しています。標準の三つ以外の公理を `hol_let` などで加えると、そのたびに警告が出ます。`import` したモジュールが加えた公理については警告が出ないので、`Decls.standard` で確かめてください。`hol_prove` の中で `CHEAT_TAC` を使うとエラーになります。
 
-本家の HOL Light と同じ動作をすることは証明していません。構文、タクティク、書き換え、MESON、定理の文については、動いている本家と比較する試験が `test/` にあります。
+本家の HOL Light と同じ動作をすることは証明していません。構文、タクティク、書き換え、MESON、SAT/SMT、定理の文については、動いている本家と比較する試験が `test/` にあります。
 
 ## 構成
 
@@ -104,7 +104,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 | `HOL/Meta`、`HOL/Semantics` | 代入などの補題、モデル、健全性、標準モデル |
 | `HOL/Kernel` | 理論 `Theory`、定理 `Thm`、十の基本規則 |
 | `HOL/Syntax` | 項の操作、構文解析、型推論、表示 |
-| `HOL/Proof` | 状態 `HolState` とモナド `HolM`、導出規則、タクティク、書き換え、MESON、`arith.ml` までの理論 |
+| `HOL/Proof` | 状態 `HolState` とモナド `HolM`、導出規則、タクティク、書き換え、MESON、SAT/SMT、`arith.ml` までの理論 |
 | `HOL/Export` | HOL の証明から Lean の証明への翻訳、定数と型の対応 |
 | `HOL/Frontend` | 状態の保存(`State`)、構文(`Syntax`)、コマンド(`Commands`)、タクティク `hol_light`(`Tactic`) |
 | `HOL/Library` | 理論を読み込んだ状態(`Core`)と、その全定理の Lean 版 `HOL.Native.*`(`Export`) |

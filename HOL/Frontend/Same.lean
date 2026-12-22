@@ -26,6 +26,17 @@ instance {β : Type} [BEq β] : BEq (Std.TreeMap String β) := ⟨fun a b => a.t
 /-- Theories are compared by their declarations. -/
 instance : BEq Theory := ⟨fun a b => a.size == b.size && (a.isSuffix b).decide⟩
 
+deriving instance BEq for SmtQuant
+
+namespace Compute
+/-! Sets of rewrites: the theorem of a rewrite determines the rest of it. -/
+instance : BEq Rewrite := ⟨fun a b => a.thm == b.thm⟩
+deriving instance BEq for Action
+deriving instance BEq for Db
+instance : BEq Compset := ⟨fun a b => a.names.size == b.names.size && a.dbs == b.dbs &&
+  a.names.toList.all fun (s, i) => b.names[s]? == some i⟩
+end Compute
+
 deriving instance BEq for HolState
 
 /-- The states agree except for theorems, messages and the counters for new names.  All
@@ -34,6 +45,6 @@ def HolState.sameButTheorems (old new : HolState) : Bool :=
   old == { new with
     theorems := old.theorems, messages := old.messages, failed_goal := old.failed_goal
     gcounter := old.gcounter, tyv_num := old.tyv_num, next_metavar := old.next_metavar
-    inferences := old.inferences }
+    inferences := old.inferences, sat_stats := old.sat_stats, smt_branches := old.smt_branches }
 
 end HOL

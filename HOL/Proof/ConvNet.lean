@@ -53,10 +53,27 @@ inductive Gconv where
   | cong (n : Nat) (th : PreMatch)
   /-- one of the basic conversions, by name -/
   | named (name : String)
+  /-- the same, only for a function applied to values (`extend_smt_values` of `smt.ml`) -/
+  | valued (name : String)
   /-- the conversion at position `i` of the list kept along with the net -/
   | loc (i : Nat)
 
 /-- Generalized conversion (conversion plus a priority); `gconv` upstream. -/
 abbrev PGconv := Nat × Gconv
+
+/-- A quantified formula or a lemma that the rule `SMT` instantiates (`smt.ml`). -/
+structure SmtQuant where
+  /-- variables to instantiate -/
+  qvars : List Term
+  /-- theorem with those free -/
+  qthm : Thm
+  /-- subterms usable as patterns -/
+  qpats : List Term
+  /-- variables used only as functions -/
+  qfuns : List Term
+  /-- can types be instantiated too? -/
+  qpoly : Bool
+  /-- try all terms in the last resort? -/
+  qenum : Bool
 
 end HOL

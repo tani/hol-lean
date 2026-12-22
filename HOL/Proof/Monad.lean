@@ -1,3 +1,4 @@
+import HOL.Proof.Compset
 import HOL.Proof.ConvNet
 import Std.Data.TreeMap
 /-
@@ -109,6 +110,47 @@ structure HolState where
   meson_chatty : Bool := false
   /-- `Meson.inferences`: the number of inferences of the last search -/
   inferences : Nat := 0
+  /-- `sat_max_conflicts` of `sat.ml`: the limit on conflicts in a search -/
+  sat_max_conflicts : Nat := 200000
+  /-- the numbers of variables, clauses, decisions and conflicts of the last search of
+  `SAT_RULE`, and for `SMT` also those of checks, lemmas and terms -/
+  sat_stats : List Nat := []
+  -- `smt.ml`
+  /-- report statistics for each call -/
+  smt_verbose : Bool := false
+  /-- report each clause that is added -/
+  smt_trace : Bool := false
+  /-- limit on clauses added, for `SMT` -/
+  smt_max_instances : Nat := 20000
+  /-- limit on chains of instances -/
+  smt_depth : Nat := 5
+  /-- limit on splits for integrality -/
+  smt_max_branches : Nat := 30
+  /-- number of those in this call -/
+  smt_branches : Nat := 0
+  /-- functions that theory solvers interpret -/
+  smt_interpreted : List String := ["="]
+  /-- those that are commutative -/
+  smt_commutative : List String := ["="]
+  /-- names of the functions that recognize the constants of types; see `BasicConvs` -/
+  smt_values : List String := []
+  smt_simp_net : Net PGconv := empty_net
+  smt_simp_heads : List String := []
+  smt_simp_ops : List String := []
+  smt_lemmas : List SmtQuant := []
+  /-- the index beyond those of all variables of the lemmas -/
+  smt_lemma_index : Nat := 1
+  /-- names of the theory solvers; see `BasicConvs` -/
+  smt_theories : List String := []
+  -- `compute.ml`
+  /-- the global set of rewrites for `EVAL_CONV` -/
+  the_compset : Compute.Compset := {}
+  /-- other such sets, by name -/
+  compsets : List (String × Compute.Compset) := []
+  /-- report the rewrites for the constants with these names -/
+  compute_monitoring : Option (List String) := none
+  /-- use no rewrites for the constants with these names -/
+  compute_stoppers : Option (List String) := none
   /-- `the_definitions` of `pair.ml`, for the check of benignity in `new_definition` -/
   the_pair_definitions : List Thm := []
   /-- `projection_cache` of `GEN_BETA_CONV` -/

@@ -24,14 +24,41 @@ implicit argument.  A file that defines a new basic conversion declares
 and executes `extend_basic_convs ("NAME", pattern)`, and everything after it finds the
 new instance.  A function that is used before and after that and calls the rewriter
 should have `[BasicConvs]` as an argument too; otherwise it ignores later conversions. -/
-class BasicConvs where
+structure ConvTable where
   find? : String → Option Conv
+  /-- the functions that recognize values for the rule `SMT`; see `extend_smt_values` -/
+  value? : String → Option (Term → Bool) := fun _ => none
 
-@[instance_reducible] def BasicConvs.extend (old : BasicConvs) (name : String) (conv : Conv) : BasicConvs where
-  find? s := if s == name then some conv else old.find? s
+@[inherit_doc ConvTable]
+class BasicConvs extends ConvTable where
+  /-- the theory solvers of the rule `SMT`; see `Smt.lean` -/
+  theory? : String → Option (ConvTable → (Term → Term) → List Term → HolM (List Thm)) :=
+    fun _ => none
+
+@[instance_reducible] def BasicConvs.extend (old : BasicConvs) (name : String) (conv : Conv) : BasicConvs :=
+  { old with find? := fun s => if s == name then some conv else old.find? s }
+
+/-- Add a function recognizing values, with a name for `extend_smt_values`. -/
+@[instance_reducible] def BasicConvs.extendValue (old : BasicConvs) (name : String)
+    (p : Term → Bool) : BasicConvs :=
+  { old with value? := fun s => if s == name then some p else old.value? s }
+
+/-- Add a theory solver, with a name for the list `smt_theories`. -/
+@[instance_reducible] def BasicConvs.extendTheory (old : BasicConvs) (name : String)
+    (f : [BasicConvs] → (Term → Term) → List Term → HolM (List Thm)) : BasicConvs :=
+  { old with theory? := fun s =>
+      if s == name then some fun t => @f { toConvTable := t } else old.theory? s }
 
 /-- No basic conversions, the state in `simp.ml`. -/
-instance BasicConvs.empty : BasicConvs := ⟨fun _ => none⟩
+instance BasicConvs.empty : BasicConvs := { find? := fun _ => none }
+
+/-- Is the term one of the constants of a type, like a numeral or a truth value?
+`smt_value` of `smt.ml`. -/
+def ConvTable.isValue (t : ConvTable) (names : List String) (tm : Term) : Bool :=
+  tm == .const "T" .bool || tm == .const "F" .bool ||
+    names.any fun n => match t.value? n with
+      | some p => p tm
+      | none => false
 
 /-- `gconv net` upstream. -/
 structure ConvNet where
@@ -122,6 +149,11 @@ def runGconv (net : ConvNet) : Gconv → TermConv
     match net.basic.find? s with
     | some conv => (← conv) tm
     | none => failwith s!"no basic conversion {s}"
+  | .valued s => fun tm => do
+    match net.basic.find? s with
+    | some conv =>
+      if (strip_comb tm).2.all (net.basic.isValue (← get).smt_values) then (← conv) tm else fail
+    | none => failwith s!"no basic conversion {s}"
   | .loc i => fun tm => do
     match net.convs[i]? with
     | some conv => conv tm
@@ -131,7 +163,7 @@ def runGconv (net : ConvNet) : Gconv → TermConv
 private def cmpGconv (a b : PGconv) : Ordering := if a.1 < b.1 then .lt else .gt
 
 /-- `enter`, for nets of conversions -/
-private def enterGconv (lconsts : List Term) (p : Term × PGconv) (net : ConvNet) : ConvNet :=
+def enterGconv (lconsts : List Term) (p : Term × PGconv) (net : ConvNet) : ConvNet :=
   { net with net := enter cmpGconv lconsts p net.net }
 
 /-! ### Making nets -/
@@ -720,7 +752,7 @@ def extend_basic_rewrites (thl : List (HolM Thm)) : HolM Unit := do
 
 def basic_rewrites : HolM (List Thm) := return (← get).the_rewrites
 
-private def check_conv [b : BasicConvs] (name : String) : HolM Unit :=
+def check_conv [b : BasicConvs] (name : String) : HolM Unit :=
   if (b.find? name).isNone then failwith s!"no instance of BasicConvs has {name}" else return
 
 /-- Set the basic conversions, given by names and patterns; see `BasicConvs`. -/

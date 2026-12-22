@@ -1,11 +1,8 @@
-import HOL.Proof.Meson
+import HOL.Proof.Smt
 /-
 Syntax sugaring; theory of pairing, with a bit of support: `pair.ml` of HOL Light
 (John Harrison, University of Cambridge Computer Laboratory; copyright University of
 Cambridge 1998, John Harrison 1998-2007, Marco Maggesi 2015; see its LICENSE).
-
-Upstream proves `PAIR_EQ`, `FST`, `SND` and a lemma of `LET_TAC` with `SMT_TAC`, which is
-not ported; the proofs here use `MESON_TAC` and rewriting, as older versions of upstream.
 -/
 namespace HOL
 open Drule (new_definition)
@@ -69,12 +66,7 @@ hol_thm SND_DEF := new_definition
 
 hol_thm PAIR_EQ := prove
  (hol!`!(x:A) (y:B) a b. (x,y = a,b) <=> (x = a) /\ (y = b)`,
-  REPEAT GEN_TAC THEN EQ_TAC THENL
-   [REWRITE_TAC [COMMA_DEF] THEN
-    DISCH_THEN (MP_TAC ∘ AP_TERM hol!`REP_prod:A#B->A->B->bool`) THEN
-    REWRITE_TAC [REP_ABS_PAIR] THEN REWRITE_TAC [mk_pair_def, FUN_EQ_THM],
-    ALL_TAC] THEN
-  MESON_TAC [])
+  SMT_TAC [COMMA_DEF, REP_ABS_PAIR, mk_pair_def])
 
 hol_thm PAIR_SURJECTIVE := prove
  (hol!`!p:A#B. ?x y. p = x,y`,
@@ -88,19 +80,11 @@ hol_thm PAIR_SURJECTIVE := prove
 
 hol_thm FST := prove
  (hol!`!(x:A) (y:B). FST(x,y) = x`,
-  REPEAT GEN_TAC THEN REWRITE_TAC [FST_DEF] THEN
-  MATCH_MP_TAC SELECT_UNIQUE THEN GEN_TAC THEN BETA_TAC THEN
-  REWRITE_TAC [PAIR_EQ] THEN EQ_TAC THEN
-  STRIP_TAC THEN ASM_REWRITE_TAC [] THEN
-  EXISTS_TAC hol!`y:B` THEN ASM_REWRITE_TAC [])
+  SMT_TAC [FST_DEF, PAIR_EQ])
 
 hol_thm SND := prove
  (hol!`!(x:A) (y:B). SND(x,y) = y`,
-  REPEAT GEN_TAC THEN REWRITE_TAC [SND_DEF] THEN
-  MATCH_MP_TAC SELECT_UNIQUE THEN GEN_TAC THEN BETA_TAC THEN
-  REWRITE_TAC [PAIR_EQ] THEN EQ_TAC THEN
-  STRIP_TAC THEN ASM_REWRITE_TAC [] THEN
-  EXISTS_TAC hol!`x:A` THEN ASM_REWRITE_TAC [])
+  SMT_TAC [PAIR_EQ, SND_DEF])
 
 hol_thm PAIR := prove
  (hol!`!x:A#B. FST x,SND x = x`,
@@ -353,6 +337,15 @@ def GEN_BETA_CONV : TermConv := fun tm =>
 instance : BasicConvs := BasicConvs.extend inferInstance "GEN_BETA_CONV" GEN_BETA_CONV
 hol_step extend_basic_convs ("GEN_BETA_CONV", hol!`GABS (\a. b) c`)
 
+/-! The same for the SMT rule, which also expands "let", and gets `PAIR` as a lemma to
+instantiate (injectivity of pairing comes with the recursive types: `ind_types.ml`). -/
+
+hol_step extend_smt_convs [("GEN_BETA_CONV", hol!`GABS (\a. b) c`)]
+
+hol_step extend_smt_rewrites [LET_DEF, LET_END_DEF]
+
+hol_step extend_smt_lemmas [PAIR]
+
 hol_step do
   let entry := ("prod", 1, ← pair_INDUCT, ← pair_RECURSION)
   modify fun st => { st with inductive_type_store := entry :: st.inductive_type_store }
@@ -509,7 +502,7 @@ def let_CONV : TermConv := fun tm => do
 
 hol_thm LET_TAC.pth := prove
      (hol!`((x,y) = a) <=> (x = FST a) /\ (y = SND a)`,
-      MESON_TAC [PAIR, PAIR_EQ])
+      SMT_TAC [PAIR, PAIR_EQ])
 
 namespace LET_TAC
 

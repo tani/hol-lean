@@ -1,0 +1,258 @@
+# Cases in the format of test/tactics/cases.txt; also
+#   str|sat `tm`          SAT_RULE: the statement, and numbers of variables, clauses, decisions, conflicts
+#   str|smt [ths] `tm`    SMT: the statement or the failure, and numbers of variables, clauses, decisions,
+#                         conflicts, checks, lemmas and terms; smtl limit for GEN_SMT, smtd with smt_depth
+# --- sat.ml
+str|stmt SAT_TRUTH_CLAUSES
+str|sat `T`
+str|sat `F`
+str|sat `~F \/ p`
+str|sat `p ==> q`
+str|sat `p`
+str|sat `(p <=> q) \/ (q <=> r) \/ (p <=> r)`
+str|sat `((p <=> q) <=> r) <=> (p <=> (q <=> r))`
+str|sat `(((p <=> q) <=> r) <=> s) <=> (p <=> (q <=> (r <=> s)))`
+str|sat `(if c then p else q) <=> (c ==> p) /\ (~c ==> q)`
+str|sat `(if (if a then b else c) then p else q) <=> (if a then if b then p else q else if c then p else q)`
+str|sat `(!x:A. P x) \/ ~(!y:A. P y)`
+str|sat `(!x:A. P x) \/ ~(!y:A. Q y)`
+str|sat `((p ==> q) ==> p) ==> p`
+str|sat `~((p1 \/ p2) /\ (q1 \/ q2) /\ (r1 \/ r2) /\ ~(p1 /\ q1) /\ ~(p1 /\ r1) /\ ~(q1 /\ r1) /\ ~(p2 /\ q2) /\ ~(p2 /\ r2) /\ ~(q2 /\ r2))`
+str|sat `~((a1 \/ a2 \/ a3) /\ (b1 \/ b2 \/ b3) /\ (c1 \/ c2 \/ c3) /\ (d1 \/ d2 \/ d3) /\ ~(a1 /\ b1) /\ ~(a1 /\ c1) /\ ~(a1 /\ d1) /\ ~(b1 /\ c1) /\ ~(b1 /\ d1) /\ ~(c1 /\ d1) /\ ~(a2 /\ b2) /\ ~(a2 /\ c2) /\ ~(a2 /\ d2) /\ ~(b2 /\ c2) /\ ~(b2 /\ d2) /\ ~(c2 /\ d2) /\ ~(a3 /\ b3) /\ ~(a3 /\ c3) /\ ~(a3 /\ d3) /\ ~(b3 /\ c3) /\ ~(b3 /\ d3) /\ ~(c3 /\ d3))`
+str|sat `(a0 /\ b0 <=> c0) /\ (a1 <=> b1 <=> c1 <=> c0) /\ (a2 \/ b2 <=> c2) /\ (c0 ==> c1) /\ (c1 ==> c2) /\ a0 /\ b0 ==> a2 \/ b2`
+goal|p /\ q ==> q /\ p|e SAT_TAC
+goal|p /\ q ==> q /\ r|e SAT_TAC
+goal|p ==> (p ==> q) ==> q \/ r|e DISCH_TAC|e DISCH_TAC|e ASM_SAT_TAC
+goal|p ==> (p ==> q) ==> q \/ r|e DISCH_TAC|e DISCH_TAC|e SAT_TAC
+str|sat `(a /\ b \/ c) /\ (d ==> a) ==> (c \/ a) /\ (b \/ c)`
+# --- smt.ml
+str|genvars()
+str|lemmas()
+str|smt [] `x:A = y ==> f x = (f y:B)`
+str|smt [] `f(f(f(f(f x)))) = x /\ f(f(f x)) = x ==> f x = x:A`
+str|smt [] `f(f x) = x ==> f x = x:A`
+str|smt [] `x:A = y`
+str|smt [] `T`
+str|smt [] `F`
+str|smt [ASSUME `F`] `p:bool`
+str|smt [ASSUME `p:bool`] `p:bool`
+str|smt [ASSUME `!x:A. P x`] `P(a:A) /\ P b`
+str|smt [ASSUME `a:A = b`; ASSUME `b:A = c`; ASSUME `c:A = d`; ASSUME `d:A = e`] `f (a:A) (e:A) = (f e a:B)`
+str|smt [] `(p <=> q) ==> (f p = f q:A)`
+str|smt [] `f T = a /\ f F = a ==> f (p:bool) = a:A`
+str|smt [] `f (~p) = a:A /\ p ==> f F = a`
+str|smt [] `f (x = y:A) = a:B /\ x = y ==> f T = a`
+str|smt [] `f (f (f (b:bool))) <=> f b`
+str|smt [] `(if p then x else y) = (if ~p then y else x:A)`
+str|smt [] `f (if p then x else y) = (if p then f x else f y:B):B`
+str|smt [] `(\x:A. x) = I ==> I y = y`
+str|smt [] `(\x:A. f x:B) = f`
+str|smt [] `(\x:A. g (f x):C) = (\x. g (h x:B)) \/ ~(f = h)`
+str|smt [] `(!x:A. f x = g x:B) ==> f = g`
+str|smt [FUN_EQ_THM] `(!x:A. f x = g x:B) ==> f = g`
+str|smt [] `(!x:A. ?y:B. R x y) ==> ?f. !x. R x (f x)`
+str|smt [] `(!x:A. ?y:B. R x y) ==> ?y. R a y`
+str|smt [] `(?x:A. P x) ==> P(@x. P x)`
+str|smt [] `(?!x:A. P x) /\ P a /\ P b ==> a = b`
+str|smt [] `(!n. P n ==> P(SUC n)) /\ P 0 ==> P 3`
+str|smt [ADD_CLAUSES] `(!n. P n ==> P(SUC n)) /\ P 0 ==> P(SUC(SUC(SUC(SUC 0))))`
+str|smtd 1 [] `(!n. P n ==> P(SUC n)) /\ P 0 ==> P(SUC(SUC(SUC(SUC 0))))`
+str|smtd 2 [] `(!n. P n ==> P(SUC(SUC n))) /\ P 0 ==> P(SUC 0)`
+str|smtl 3 [] `(!n. P n ==> P(SUC n)) /\ P 0 ==> P(SUC(SUC(SUC(SUC 0))))`
+str|smtl 0 [] `(!x:A. P x) ==> P a`
+str|smt [num_INDUCTION; ADD_CLAUSES] `!n. n + 0 = n`
+str|smt [num_INDUCTION; ADD_CLAUSES] `!m n. m + SUC n = SUC(m + n)`
+str|smt [num_CASES] `~(n = 0) ==> ?m. n = SUC m`
+str|smt [PAIR_EQ] `(a,b) = (c:A,d:B) ==> a = c`
+str|smt [] `FST (a:A,b:B) = a`
+str|smt [FST; SND] `(p:A#B) = q <=> FST p = FST q /\ SND p = SND q`
+str|smt [] `(let x = a:A in f x x) = (f a a:B)`
+str|smt [] `(let (x,y) = p in f x y) = (f (FST p) (SND p):C)`
+str|smt [] `(let (x:A,y:B) = (a,b) in f x y) = (f a b:C)`
+str|smt [] `(!y:B. (?x:A. y = f x /\ P x) ==> Q y) /\ P a ==> Q(f a)`
+str|smt [] `(!x:A. x = a ==> P x) <=> P a`
+str|smt [] `(?x:A. x = a /\ P x) <=> P a`
+str|smt [LE_TRANS] `a <= b /\ b <= c /\ c <= d ==> a <= d`
+str|smt [LE_TRANS; LE_ANTISYM] `a <= b /\ b <= c /\ c <= a ==> a = c`
+str|smt [LE_ADD; LE_TRANS; ADD_ASSOC] `m <= m + n + p`
+str|smt [MULT_ASSOC; MULT_SYM] `a * b * c = c * b * a`
+str|smt [EQ_MULT_LCANCEL] `m * n = m * p /\ ~(m = 0) ==> n = p`
+str|smt [o_THM; FUN_EQ_THM] `f o (g o h) = (f o g) o (h:A->B)`
+str|smt [I_THM; FUN_EQ_THM; o_THM] `I o f = (f:A->B)`
+# from F. J. Pelletier, "Seventy-five problems for testing automatic theorem provers"
+str|smt [] `?y:A. !x. P y ==> P x`
+str|smt [] `?x:A. !y z. (P y ==> Q z) ==> P x ==> Q x`
+str|smt [] `(!x y. ?z. !w. P(x:A) /\ Q(y:B) ==> R(z:C) /\ U(w:D)) ==> (?x y. P x /\ Q y) ==> ?z. R z`
+str|smt [] `(?x:A. p ==> P x) /\ (?x. P x ==> p) ==> ?x. p <=> P x`
+str|smt [] `(!x:A. p <=> P x) ==> (p <=> !x. P x)`
+str|smt [] `(!x:A. p \/ P x) <=> p \/ !x. P x`
+str|smt [] `~(?x:A. U x /\ Q x) /\ (!x. P x ==> Q x \/ R x) /\ ~(?x. P x ==> ?x. Q x) /\ (!x. Q x /\ R x ==> U x) ==> ?x. P x /\ R x`
+str|smt [] `(?x:A. P x) /\ (!x. U x ==> ~G x /\ R x) /\ (!x. P x ==> G x /\ U x) /\ ((!x. P x ==> Q x) \/ ?x. Q x /\ P x) ==> ?x. Q x /\ P x`
+str|smt [] `((?x:A. P x) <=> ?x. Q x) /\ (!x y. P x /\ Q y ==> (R x <=> U y)) ==> ((!x. P x ==> R x) <=> !x. Q x ==> U x)`
+str|smt [] `(?x:A. P x /\ ~Q x) /\ (!x. P x ==> R x) /\ (!x. U x /\ V x ==> P x) /\ (?x. R x /\ ~Q x ==> !x. U x ==> ~R x) ==> !x. U x ==> ~V x`
+str|smt [] `(!x:A. P x ==> !x. Q x) /\ ((!x. Q x \/ R x) ==> ?x. Q x /\ R x) /\ ((?x. R x) ==> !x. L x ==> M x) ==> !x. P x /\ L x ==> M x`
+str|smt [] `(?x:A. P x) /\ (?x. G x) ==> ((!x. P x ==> H x) /\ (!x. G x ==> J x) <=> !x y. P x /\ G y ==> H x /\ J y)`
+str|smt [] `(!x:A. P x \/ G x ==> ~H x) /\ (!x. (G x ==> ~U x) ==> P x /\ H x) ==> !x. U x`
+str|smt [] `~(?x:A. P x /\ (G x \/ H x)) /\ (?x. Q x /\ P x) /\ (!x. ~H x ==> J x) ==> ?x. Q x /\ J x`
+str|smt [] `(!x:A. P x /\ (G x \/ H x) ==> Q x) /\ (!x. Q x /\ H x ==> J x) /\ (!x. R x ==> H x) ==> !x. P x /\ R x ==> J x`
+str|smt [] `(!x:A. P a /\ (P x ==> P b) ==> P c) <=> !x. (~P a \/ P x \/ P c) /\ (~P a \/ ~P b \/ P c)`
+str|smt [] `((?x:A. !y. P x <=> P y) <=> ((?x. Q x) <=> !y. Q y)) <=> ((?x. !y. Q x <=> Q y) <=> ((?x. P x) <=> !y. P y))`
+str|smt [] `?x y. P (x:A) (y:B) ==> !x y. P x y`
+str|smt [] `(!x:A. ?y:A. P x y) /\ (!x. ?y. G x y) /\ (!x y. P x y \/ G x y ==> !z. P y z \/ G y z ==> H x z) ==> !x. ?y. H x y`
+str|smt [] `(!z:A. ?w. !x. ?y. (P x z ==> P y w) /\ P y z /\ (P y w ==> ?u. Q u w)) /\ (!x z. ~P x z ==> ?y. Q y z) /\ ((?x y. Q x y) ==> !x. R x x) ==> !x. ?y. R x y`
+str|smt [] `(!x:A. P a /\ (P x ==> ?y. P y /\ R x y) ==> ?z w. P z /\ R x w /\ R w z) <=> !x. (~P a \/ P x \/ ?z w. P z /\ R x w /\ R w z) /\ (~P a \/ ~(?y. P y /\ R x y) \/ ?z w. P z /\ R x w /\ R w z)`
+str|smt [] `~(?x:A. !y. P y x <=> ~P y y)`
+str|smt [] `(?y:A. !x. P x y <=> P x x) ==> ~(!x. ?y. !z. P z y <=> ~P z x)`
+str|smt [] `(!z:A. ?y. !x. P x y <=> P x z /\ ~P x x) ==> ~(?z. !x. P x z)`
+str|smt [] `~(?y:A. !x. P x y <=> ~(?z. P x z /\ P z x))`
+str|smt [] `(!x y:A. Q x y <=> !z:B. P z x <=> P z y) ==> !x y. Q x y <=> Q y x`
+str|smt [] `(!x:A. P x ==> (?y. G y /\ H x y) /\ (?y. G y /\ ~H x y)) /\ (?x. J x /\ (!y. G y ==> H x y)) ==> ?x. J x /\ ~P x`
+str|smt [] `(a:A = b \/ c = d) /\ (a = c \/ b = d) ==> a = d \/ b = c`
+str|smt [] `(?z w. !x:A y:B. P x y <=> x = z /\ y = w) ==> ?z. !x. (?w. !y. P x y <=> y = w) <=> x = z`
+str|smt [] `(?x:A. x = f(g x) /\ !x'. x' = f(g x') ==> x = x') <=> ?y:B. y = g(f y) /\ !y'. y' = g(f y') ==> y = y'`
+str|smt [] `(!x:A. P x <=> ?y. x = f y) /\ (!x. P x ==> P (g x)) ==> !x. ?z. g (f x) = f z`
+str|smt [] `(!x y:A z. f x (f y z) = f (f x y) z) /\ (!x. f e x = x) /\ (!x. f (i x) x = e) ==> !x. f x (i x) = e`
+str|smtl 200 [] `(!x y:A z. f x (f y z) = f (f x y) z) /\ (!x. f e x = x) /\ (!x. f (i x) x = e) ==> !x. f x (i x) = e`
+str|smt [] `(!x:A. P x (f x) (g x)) /\ (!x y z. P x y z ==> P x z y) ==> P a (g a) (f a)`
+str|smt [] `(!x y:A. P x y ==> P y x) /\ (!x y z. P x y /\ P y z ==> P x z) /\ (!x. ?y. P x y) ==> !x. P x x`
+str|smt [] `P(f(x:A)) /\ (!y:A. ~P y) ==> F`
+str|smt [] `(!x:A. P(f x)) ==> ?y. P y`
+str|smt [] `(!x:A. P x \/ Q (f x)) /\ (!y:B. ~Q y) ==> !x. P x`
+str|smt [] `(!R:A->A->bool. (!x. R x x) ==> S R) ==> S (\x y. x = y)`
+goal|!x:A. P x ==> Q x|e (SMT_TAC [])
+goal|!x:A. P x ==> P x \/ Q x|e (SMT_TAC [])
+goal|(!x:A. P x ==> Q x) ==> P a ==> Q a|e DISCH_TAC|e DISCH_TAC|e (ASM_SMT_TAC [])
+goal|(!x:A. P x ==> Q x) ==> P a ==> Q a|e DISCH_TAC|e DISCH_TAC|e (SMT_TAC [])
+goal|m <= n ==> n <= m ==> m = n|e DISCH_TAC|e DISCH_TAC|e (ASM_SMT_TAC [LE_ANTISYM])
+conv|SMT_SIMP_CONV|(?!x:A. P x) /\ (\x. x /\ T) p \/ (if T then q else r)
+conv|SMT_SIMP_CONV|let x = y:A in LET_END (f x (a,b:B)) : C
+conv|SMT_SIMP_CONV|x:A
+conv|SMT_SIMP_CONV|(let (x,y) = (a:A,b:B) in f y x) : C
+conv|simpat [`(\x:A. x)`]|f ((\x. x) (a:A)) (~ ~p) : B
+conv|simpat [`T`]|f (~ ~p) (T /\ q) : B
+conv|simpat [`z:A`]|f (~ ~p) (T /\ q) : B
+conv|SMT_PRESIMP_CONV|!x:A. P (if q x then x else f x) /\ (if r then P x else P (f x)) ==> T
+conv|SMT_PRESIMP_CONV|~(if p then x else y) = z:bool
+conv|SMT_PRESIMP_CONV|(\x. if p then x else y) = z:A->A
+conv|SMT_PRESIMP_CONV|f (if p then x else y:A) (if p then u else v:B) <=> q
+str|smt [] `x:A`
+# --- quot.ml; save and save2 keep theorems for later cases
+str|save "QR" (new_definition `QR x y <=> (EVEN x <=> EVEN y)`)
+str|save "QR_REFL" (prove(`!x. QR x x`,REWRITE_TAC [th "QR"]))
+str|save "QR_SYM" (prove(`!x y. QR x y <=> QR y x`,REWRITE_TAC [th "QR"] THEN SMT_TAC []))
+str|save "QR_TRANS" (prove(`!x y z. QR x y /\ QR y z ==> QR x z`,REWRITE_TAC [th "QR"] THEN SMT_TAC []))
+str|save2 "qt" (quotient "qt" "mk_qt" "dest_qt" `QR`)
+str|save2 "qt" (quotient "qt" "mk_qt" "dest_qt" `QR`)
+str|save2 "qe" (quotient "qe" "mk_qe" "dest_qe" `EVEN`)
+str|save2 "qf" (quotient "qf" "mk_qf" "dest_qf" `x:A`)
+str|save "QF" (new_definition `QF x = if EVEN x then 0 else 1`)
+str|save2 "qzero" (lift_fn "qt" (th "QR_REFL") (th "QR_TRANS") "qzero" (prove(`QR 0 0`,REWRITE_TAC [th "QR"])))
+str|save2 "qsuc" (lift_fn "qt" (th "QR_REFL") (th "QR_TRANS") "qsuc" (prove(`!x x'. QR x x' ==> QR (SUC x) (SUC x')`,REWRITE_TAC [th "QR"; EVEN] THEN SMT_TAC [])))
+str|save2 "qadd" (lift_fn "qt" (th "QR_REFL") (th "QR_TRANS") "qadd" (prove(`!x x' y y'. QR x x' /\ QR y y' ==> QR (x + y) (x' + y')`,REWRITE_TAC [th "QR"; EVEN_ADD] THEN SMT_TAC [])))
+str|save2 "qval" (lift_fn "qt" (th "QR_REFL") (th "QR_TRANS") "qval" (prove(`!x x'. QR x x' ==> QF x = QF x'`,SIMP_TAC [th "QR"; th "QF"])))
+str|save2 "qmul" (lift_fn "qt" (th "QR_REFL") (th "QR_TRANS") "qmul" (prove(`!x x' n n'. QR x x' /\ n = n' ==> QR (x * n) (x' * n')`,SIMP_TAC [th "QR"; EVEN_MULT])))
+str|save2 "qrel" (lift_fn "qt" (th "QR_REFL") (th "QR_TRANS") "qrel" (prove(`!x x' y y'. QR x x' /\ QR y y' ==> ((EVEN x ==> EVEN y) <=> (EVEN x' ==> EVEN y'))`,SIMP_TAC [th "QR"])))
+str|save2 "qbad" (lift_fn "qt" (th "QR_REFL") (th "QR_TRANS") "qbad" (REFL `x:A`))
+str|save2 "qbad" (lift_fn "qt" (th "QR_REFL") (th "QR_REFL") "qbad" (prove(`!x x'. QR x x' ==> QR (SUC x) (SUC x')`,REWRITE_TAC [th "QR"; EVEN] THEN SMT_TAC [])))
+str|save "q1" (lift_thm "qt" (th "QR_REFL") (th "QR_SYM") (th "QR_TRANS") [th "qadd_2"] (prove(`!x y. QR (x + y) (y + x)`,REWRITE_TAC [th "QR"; EVEN_ADD] THEN SMT_TAC [])))
+str|save "q2" (lift_thm "qt" (th "QR_REFL") (th "QR_SYM") (th "QR_TRANS") [th "qadd_2"; th "qzero_2"; th "qsuc_2"] (prove(`!x. ?y. QR (x + y) 0 /\ (QR x y ==> ~QR y (SUC x))`,GEN_TAC THEN EXISTS_TAC `x:num` THEN REWRITE_TAC [th "QR"; EVEN_ADD; EVEN] THEN SMT_TAC [])))
+str|save "q3" (lift_thm "qt" (th "QR_REFL") (th "QR_SYM") (th "QR_TRANS") [th "qval_2"; th "qmul_2"] (prove(`!x n. QF(x * n) = 0 \/ QF(x * n) = 1`,REWRITE_TAC [th "QF"] THEN REPEAT GEN_TAC THEN COND_CASES_TAC THEN REWRITE_TAC [])))
+str|save "q4" (lift_thm "qt" (th "QR_REFL") (th "QR_SYM") (th "QR_TRANS") [] (prove(`!x y. QR (x + y) (y + x)`,REWRITE_TAC [th "QR"; EVEN_ADD] THEN SMT_TAC [])))
+str|save "q5" (lift_thm "qt" (th "QR_REFL") (th "QR_SYM") (th "QR_TRANS") [th "qrel_2"] (prove(`!x y. (EVEN x ==> EVEN y) \/ (EVEN y ==> EVEN x)`,SMT_TAC [])))
+str|save "q6" (lift_thm "qt" (th "QR_REFL") (th "QR_SYM") (th "QR_TRANS") [] (prove(`?!x. x = T`,REWRITE_TAC [EXISTS_UNIQUE_REFL])))
+# --- compute.ml
+thm|lazyfy_thm COND_CLAUSES
+thm|lazyfy_thm AND_CLAUSES
+thm|lazyfy_thm ADD_CLAUSES
+thm|strictify_thm LET_DEF
+thm|strictify_thm (lazyfy_thm ADD_0)
+thm|lazyfy_thm (ASSUME `!x:A. f x x = (g x:B)`)
+str|boolitems []
+str|boolitems [ADD_CLAUSES; ADD_SYM; NOT_SUC; LE; LT_0]
+str|boolitems [SELECT_REFL]
+str|boolitems [ASSUME `(f:A->B) x = c`]
+str|boolitems [ASSUME `!x:A. K x x = (y:A)`]
+str|basicitems []
+conv|cbv [ADD]|SUC(SUC 0) + SUC x
+conv|wcbv [ADD]|SUC(SUC 0) + SUC x
+conv|cbv [ADD; MULT]|SUC(SUC 0) * SUC (SUC 0) + 0 * y
+conv|wcbv [ADD; MULT]|SUC(SUC 0) * SUC (SUC 0) + 0 * y
+conv|cbv [ADD; MULT; EXP; ONE; TWO]|SUC(SUC 0) EXP SUC (SUC 0)
+conv|cbv [ADD; MULT; FACT; ONE]|FACT(SUC(SUC(SUC 0)))
+conv|wcbv [ADD; MULT; FACT; ONE]|FACT(SUC(SUC(SUC 0)))
+conv|cbv []|(\x:A y. f x (y:B):C) a b
+conv|cbv []|\z:A. (\x:A y. f x (y:B):C) z b
+conv|wcbv []|\z:A. (\x:A y. f x (y:B):C) z b
+conv|cbv []|f ((\x:A. x) y) (\z:A. (\w:A. w) z) : B
+conv|wcbv []|f ((\x:A. x) y) (\z:A. (\w:A. w) z) : B
+conv|cbv []|\x:A. f ((\y:A. y) x) : B
+conv|cbv []|x:A
+conv|cbv []|g (\x:A. h ((\y:A. y) x) : B) : C
+conv|cbv []|(\f:A->A. f (f (f x))) (\y. g y (\z:A. y))
+conv|cbv []|a:A = (\x. x) a
+conv|wcbvb []|(p /\ T) \/ F
+conv|cbvb []|(p /\ T) \/ F
+conv|wcbvb []|p /\ T \/ F ==> ~T \/ (q <=> F)
+conv|cbvb []|p /\ T \/ F ==> ~T \/ (q <=> F)
+conv|cbvb []|if T /\ T then f (a:A) else (b:B)
+conv|cbvb []|if p then (if T then a else b) else (\x:A. x) c
+conv|wcbvb []|if p then (if T then a else b) else (\x:A. x) c
+conv|cbvs `COND: bool -> A -> A -> A` 1 []|if p then (if T then a else b) else (\x:A. x) c
+conv|wcbvs `COND: bool -> A -> A -> A` 1 []|if p then (if T then a else b) else (\x:A. x) c
+conv|cbvs `COND: bool -> A -> A -> A` 1 []|if T /\ p then (if T then a else b) else (\x:A. x) c
+conv|cbvs `COND: bool -> A -> A -> A` 1 []|if F \/ ~F then (if T then a else b) else (\x:A. x) c
+conv|cbvs `x:bool` 1 []|T
+conv|cbvb [LE; LT; ADD; ONE; TWO; NOT_SUC; SUC_INJ]|SUC 0 <= SUC(SUC 0)
+conv|cbvb [LE_0; LE_SUC; ADD; NOT_SUC]|SUC (SUC x) <= SUC(0 + SUC y)
+conv|cbvb [LET_END_DEF]|let x = (T \/ p) in f x (x /\ q) : A
+conv|wcbvb [LET_END_DEF]|let x = (T \/ p) and y = z in f x y : A
+conv|cbvr [LET_END_DEF]|let (x:A,y:B) = (a,b) in f y x : C
+conv|cbvr []|(\(x:A,y:B). f y x : C) (a,b)
+conv|cbvr []|FST((\x. x) (a:A,b:B))
+conv|wcbvr []|(?x:A. T) /\ (x:B = x)
+conv|cbvr []|(\(x:A,y:B). f y x : C) p
+conv|cbvr [o_THM]|(f o (g:A->B)) x : C
+conv|cbvb [o_THM; I_THM]|(I o I) (I (x:A))
+conv|withconv `( * )` 2 [ADD_CLAUSES]|SUC x * (0 + SUC y) + 0
+conv|withconv `( * )` 2 [ADD_CLAUSES]|SUC x * (\x. x) y + 0
+conv|scrubbed `T` [ADD] [MULT]|SUC 0 + x /\ T
+conv|scrubbed `(+)` [ADD; MULT] []|SUC (SUC 0) * x + SUC 0
+conv|scrubbed `(+)` [ADD; MULT] [ADD_0]|SUC (SUC 0) * x + 0
+conv|scrubbed_thms [ADD; MULT] [CONJUNCT1 MULT]|SUC 0 * x + (0 + 0)
+conv|EVAL_CONV|(\x. x /\ T) (p \/ F)
+conv|EVAL_CONV|SUC 0 + SUC 0
+str|addfuns [ADD]
+conv|EVAL_CONV|SUC 0 + SUC 0
+conv|RESTR_EVAL_CONV [`(+)`]|(\x. x + 0 = x /\ T) (0 + 0)
+conv|RESTR_EVAL_CONV [`(+)`; `(/\)`]|(\x. x + 0 = x /\ T) (0 + 0)
+conv|RESTR_EVAL_CONV [`x:A`]|T /\ T
+conv|EVAL_CONV|(\x. x + 0 = x /\ T) (0 + 0)
+thm|EVAL_RULE (ASSUME `(p /\ T) /\ (0 + x = y)`)
+thm|RESTR_EVAL_RULE [`(/\)`] (ASSUME `(p /\ T) /\ (0 + x = y)`)
+goal|0 + 0 = 0 /\ (p ==> q)|e EVAL_TAC
+goal|0 + 0 = 0 /\ (p ==> q)|e (RESTR_EVAL_TAC [`(+)`])
+goal|SUC 0 + SUC 0 = SUC(SUC 0)|e EVAL_TAC
+str|delfuns [ADD]
+str|addfuns [ADD]
+str|delconsts [`(+)`; `T`]
+str|delconsts [`x:A`]
+# --- the hooks of smt.ml, with a toy theory of <
+str|hooks()
+str|lemmas()
+str|smt [] `a < b /\ b < c ==> a < c`
+str|smt [] `a < b /\ b = d /\ d < c /\ c < e ==> a < e`
+str|smt [] `a < b /\ b < c ==> ~(c < a)`
+str|smt [] `a < b /\ b < c ==> ~(a = c)`
+str|smt [] `(!x. f x < f (g x)) ==> ~(f a = f (g (g a)))`
+str|smt [] `(!x. f x < f (g x)) ==> ~(f a = f (g (g (h a))))`
+str|smt [LT_SUC_LE; LE_REFL] `n < SUC(SUC n)`
+str|smt [] `a < b ==> a < c`
+str|smt [] `ODD a /\ a < b ==> a < c`
+str|smt [] `ODD a /\ a < b ==> a < b`
+str|smt [] `3 + 0 = 3 /\ f(5 + 0) = f 5:A`
+str|smt [] `!x. x = 3 ==> P(x + 0) ==> P 3`
+str|smt [] `(!x. P x (x + 0)) ==> P 7 7`
+str|smt [ADD_SYM] `(a + b) + c = c + (b + a)`
+str|smt [EQ_ADD_LCANCEL] `!a b c. b + a = a + c ==> b = c`
+str|smt [ADD_SYM; EQ_ADD_LCANCEL] `!a b c. b + a = a + c ==> b = c`
+conv|SMT_SIMP_CONV|(3 + 0) + (x + 0) = 0

@@ -23,11 +23,13 @@ def theoryChecks (st : HolState) : List (String × Bool) := [
   ("declarations", [Std.declSelect, Std.declInd, Std.defOneOne, Std.defOnto].all fun d =>
     decide (d ∈ st.theory.decls)),
   ("standard", st.theory.decls.standard),
-  ("size", st.theorems.size = 560),
+  ("size", st.theorems.size = 605),
   ("theorems", st.theorems.toList.all fun (_, th) => th.thy.decls.standard),
   -- only the schemes used by derived rules have hypotheses
   ("hypotheses", st.theorems.toList.all fun (n, th) =>
-    (hyp th).isEmpty || n.endsWith ".pth" || n.endsWith ".rth" || n.startsWith "DISJ_ACI_RULE.pth")]
+    (hyp th).isEmpty || n.endsWith ".pth" || n.endsWith ".rth" || n.startsWith "DISJ_ACI_RULE.pth" ||
+    ["SAT_CONJUNCTS.", "SAT_LITFIX.", "SAT_RESOLVE.", "SMT_WITNESS.pth_neg", "sat_defin"].any
+      fun s => n.startsWith s)]
 
 def pp (x : HolM Thm) : HolM String := x >>= string_of_thm
 def ppt (x : HolM Term) : HolM String := x >>= string_of_term

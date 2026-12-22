@@ -18,6 +18,6 @@ open Lean in
 run_cmd do
   let st ← HOL.Frontend.getHol
   unless st.theory.decls.standard do throwError "standard"
-  unless st.theorems.size = 565 do throwError "{st.theorems.size}"
+  unless st.theorems.size = 610 do throwError "{st.theorems.size}"
   for (n, th) in st.theorems do
     unless th.thy.size = st.theory.size do throwError n

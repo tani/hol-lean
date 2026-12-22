@@ -1,4 +1,4 @@
-import HOL.Proof.Pair
+import HOL.Proof.Compute
 /-
 The axiom of infinity; construction of the natural numbers: `nums.ml` of HOL Light
 (John Harrison, University of Cambridge Computer Laboratory; copyright University of

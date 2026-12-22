@@ -1,0 +1,315 @@
+# Cases in the format of test/tactics/cases.txt; also
+#   str|tm `tm`         a term, printed, and its structure with all types
+#   str|setr `tm`       SET_RULE, with statistics of the search of SMT
+#   str|smt [..] `tm`   SMT, with statistics of the search
+#   str|indset `tm`     the three theorems of new_inductive_set
+str|all_types()
+str|all_constants()
+str|genvars()
+str|lemmas()
+str|theories()
+str|defs()
+str|mono()
+# --- parser and printer: enumerations
+str|tm `{}`
+str|tm `{}:num->bool`
+str|tm `{ }`
+str|tm `{1}`
+str|tm `{1,2,3}`
+str|tm `{1; 2}`
+str|tm `{(1,2),(3,4)}`
+str|tm `{1,T}`
+str|tm `{{},{1},{1,2}}`
+str|tm `{x:A} UNION {}`
+str|tm `{\x. x + 1, SUC}`
+str|tm `{if p then 1 else 2, let x = 1 in x}`
+str|tm `{x = y, p ==> q}`
+str|tm `{x IN s, p /\ q}`
+str|tm `{1,2`
+str|tm `{1,}`
+str|tm `{,1}`
+str|tm `{1 2}`
+str|tm `1 INSERT {}`
+str|tm `1 INSERT s`
+str|tm `1 INSERT 2 INSERT s`
+str|tm `x INSERT y INSERT ({}:A->bool)`
+str|tm `(INSERT)`
+str|tm `(INSERT) 1`
+str|tm `(INSERT):A->(A->bool)->A->bool`
+str|tm `EMPTY`
+str|tm `EMPTY:A->bool`
+str|tm `EMPTY x`
+str|tm `{1} 2`
+str|tm `{1,2} = s`
+str|tm `f {1,2} {3}`
+str|tm `[{1},{2}]`
+str|tm `[{1};{2}]`
+str|tm `{[1],[2;3]}`
+str|tm `{aaaaaaaaaaaaaaaaaaaa,bbbbbbbbbbbbbbbbbbbbbbbbb,cccccccccccccccccccccccc,dddddddddddddddddddddddd,eeeeeeeee}`
+str|tm `{aaaaaaaaaaaaaaaaaaaa+1,bbbbbbbbbbbbbbbbbbbbbbbbb*2,cccccccccccccccccccccccc-3,dddddddddddddddddddddddd} UNION {ffffffffffffffffffffffffffffff,ggggggggggggggggggggggggggggggg}`
+# --- parser and printer: comprehensions
+str|tm `{x | P x}`
+str|tm `{x | T}`
+str|tm `{x:A | F}`
+str|tm `{x | x < 3 /\ EVEN x}`
+str|tm `{x + 1 | x < 3}`
+str|tm `{x + y | x < 3}`
+str|tm `{x + y | x < 3 /\ y < 2}`
+str|tm `{x + y | x | x < 3}`
+str|tm `{x + y | x,y | x < 3 /\ y < 2}`
+str|tm `{x + y | (x,y) | x < 3 /\ y < 2}`
+str|tm `{x + y | y,x | x < 3 /\ y < 2}`
+str|tm `{x,y | x < y}`
+str|tm `{(x,y) | x < y}`
+str|tm `{x,y | x < 3 /\ y < z}`
+str|tm `{x,y,z | x < y /\ y < z}`
+str|tm `{f x | x IN s}`
+str|tm `{f x | P}`
+str|tm `{f x y | x IN s /\ y IN t}`
+str|tm `{f | f 0 = 1}`
+str|tm `{1 | x = 2}`
+str|tm `{1 | T}`
+str|tm `{x | x | P x}`
+str|tm `{x | y | P x y}`
+str|tm `{x | x,y | P x y}`
+str|tm `{x | x x | P x}`
+str|tm `{x | 1 | P x}`
+str|tm `{x:num | x > 0}`
+str|tm `{(x:num) | x > 0}`
+str|tm `{x | ?y. x = y + 1}`
+str|tm `{x | !y. y IN {z | z < x} ==> y < 10}`
+str|tm `{{x | x < n} | n IN s}`
+str|tm `{x | P x \/ Q x}`
+str|tm `{s | s SUBSET t}`
+str|tm `{\x. x + n | n < 3}`
+str|tm `{x | }`
+str|tm `{ | P}`
+str|tm `{x | P x`
+str|tm `{x | P x | Q x | R x}`
+str|tm `{x | x IN s /\ P x} SUBSET {x | P x}`
+str|tm `{x | if x = 0 then T else F}`
+str|tm `{x | let y = x in y < 3}`
+str|tm `x IN {y | y < z}`
+str|tm `{y | y < z} x`
+str|tm `!s. {x | x IN s} = s`
+str|tm `\x. {y | y < x}`
+str|tm `GSPEC (\v. ?x. SETSPEC v (P x) x)`
+str|tm `GSPEC (\v. ?x. SETSPEC v (P x) (f x))`
+str|tm `GSPEC (\v. ?x y. SETSPEC v (P x y) (f x))`
+str|tm `GSPEC (\v. ?x. SETSPEC v (P x y) (f x y))`
+str|tm `GSPEC (\v. SETSPEC v (P x) x)`
+str|tm `GSPEC (\v. ?x. SETSPEC w (P x) x)`
+str|tm `GSPEC (\v. ?x. SETSPEC v (P v) x)`
+str|tm `GSPEC (\v. ?x. SETSPEC v (P x) v)`
+str|tm `GSPEC (\v. ?x. Q x /\ SETSPEC v (P x) x)`
+str|tm `GSPEC (\v. ?x x. SETSPEC v (P x) x)`
+str|tm `GSPEC s`
+str|tm `GSPEC (\x. P x)`
+str|tm `GSPEC`
+str|tm `SETSPEC v (P x) x`
+str|tm `{(a:A,b:B) | P a b}`
+str|tm `{a:A,b:B | P a b}`
+str|tm `{xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx + yyyyyyyyyyyyyyyyyyyyyyyyyyyy | xxxxxxxxxxxxxxxxxxxxxxxxxxxxxx < 12345 /\ yyyyyyyyyyyyyyyyyyyyyyyyyyyy < 456789}`
+str|tm `{x | xxxxxxxxxxxxxxxxxxxxxxxxx x /\ yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy x /\ zzzzzzzzzzzzzzzzzzzzzzzz x /\ wwwwwwwwwwwwww x}`
+# --- parser and printer: universal sets, operators
+str|tm `(:A)`
+str|tm `(:num)`
+str|tm `(:num->bool)`
+str|tm `(:num#A)`
+str|tm `( :num)`
+str|tm `UNIV:num->bool`
+str|tm `UNIV`
+str|tm `s = (:real)`
+str|tm `IMAGE f (:A)`
+str|tm `(:A) CROSS (:B)`
+str|tm `x IN UNIV`
+str|tm `UNIV 3`
+str|tm `(:num) 3`
+str|tm `(:nonexistent)`
+str|tm `(:num`
+str|tm `s UNION t UNION u`
+str|tm `(s UNION t) UNION u`
+str|tm `s INTER t UNION u INTER v`
+str|tm `s DIFF t DIFF u`
+str|tm `s DIFF (t DIFF u)`
+str|tm `s DELETE a DELETE b`
+str|tm `a INSERT b INSERT s DELETE c`
+str|tm `(a INSERT s) DELETE c`
+str|tm `x IN s UNION t /\ s SUBSET t`
+str|tm `s SUBSET t = p`
+str|tm `s SUBSET t <=> t PSUBSET s`
+str|tm `(s = t) IN u`
+str|tm `s = t UNION u`
+str|tm `s CROSS t CROSS u`
+str|tm `s CROSS t UNION u`
+str|tm `s HAS_SIZE 3`
+str|tm `s <=_c t /\ s <_c t /\ s =_c t /\ s >=_c t /\ s >_c t`
+str|tm `(IN)`
+str|tm `(SUBSET) s`
+str|tm `(UNION) s t u`
+str|tm `UNIONS {s,t} UNION INTERS u`
+str|tm `(ARBITRARY UNION_OF P) s`
+str|tm `(FINITE INTERSECTION_OF P relative_to u)`
+str|tm `FINITE UNION_OF COUNTABLE INTERSECTION_OF P`
+str|tm `s has_sup b /\ s has_inf a`
+str|tm `sup {x,y} + inf {&1}`
+str|tm `RESTRICTION s f x`
+str|tm `cartesian_product k (\i. s i)`
+str|tm `pairwise (\s t. DISJOINT s t) u`
+str|tm `!x. x IN s ==> P x`
+str|tm `!x::s. P x`
+str|tm `!x y. x IN s /\ y IN t ==> x IN aaaaaaaaaaaaaaaaaaaaaaaa UNION bbbbbbbbbbbbbbbbbbbbbbbbbb INTER cccccccccccccccccccccc DIFF ddddddddddddddddddddd`
+str|tm `~(x IN s)`
+str|tm `CHOICE s IN REST s`
+str|tm `ITSET (\x n. x + n) s 0`
+# --- syntax functions
+str|quads dest_setenum `{1,2,3}`
+str|quads dest_setenum `{}:A->bool`
+str|quads dest_setenum `1 INSERT s`
+str|quads dest_setenum `{x | x < 3}`
+str|quads dest_setenum `s:A->bool`
+str|quads dest_setenum `{1} UNION {2}`
+str|quads dest_setenum `(INSERT) 1`
+str|quads dest_setenum `T`
+str|quads dest_setenum `{{1},{}}`
+str|isse `{1,2,3}`
+str|isse `{}:A->bool`
+str|isse `1 INSERT s`
+str|isse `{x | x < 3}`
+str|isse `(INSERT) 1`
+str|isse `UNIV:A->bool`
+str|isse `EMPTY (x:A)`
+str|tm (mks [`1`; `x:num`] `:num`)
+str|tm (mks [] `:A->B`)
+str|tm (mks [`1`; `T`] `:num`)
+str|tm (mks [`1`] `:bool`)
+str|tm (mk_fset [`p:bool`; `T`])
+str|tm (mk_fset [])
+str|tm (mk_fset [`1`; `T`])
+str|tm (mk_fset [`1`; `1`])
+# --- SET_RULE, SET_TAC
+str|setr `s UNION t = t UNION (s:A->bool)`
+str|setr `s SUBSET s UNION (t:A->bool)`
+str|setr `s SUBSET (t:A->bool) ==> s UNION t = t`
+str|setr `s SUBSET (t:A->bool) <=> s DIFF t = {}`
+str|setr `{x:A | P x /\ Q x} = {x | P x} INTER {x | Q x}`
+str|setr `UNIONS {s,t:A->bool} = s UNION t`
+str|setr `INTERS {s,t:A->bool} = s INTER t`
+str|setr `INTERS {} = (:A)`
+str|setr `IMAGE (f:A->B) (s UNION t) = IMAGE f s UNION IMAGE f t`
+str|setr `IMAGE (f:A->B) (s INTER t) SUBSET IMAGE f s INTER IMAGE f t`
+str|setr `IMAGE (f:B->C) (IMAGE (g:A->B) s) = IMAGE (\x. f(g x)) s`
+str|setr `UNIONS (IMAGE (f:A->B->bool) s) SUBSET t <=> !x. x IN s ==> f x SUBSET t`
+str|setr `a IN s ==> (a:A) INSERT s = s`
+str|setr `~(a IN s) ==> (a INSERT s) DELETE (a:A) = s`
+str|setr `{a,b} = {b,a:A}`
+str|setr `{a:A,b} = {c,d} ==> a = c \/ a = d`
+str|setr `{a:A} = {b} <=> a = b`
+str|setr `DISJOINT s t <=> !x:A. ~(x IN s /\ x IN t)`
+str|setr `(if p then s else t) SUBSET s UNION (t:A->bool)`
+str|setr `s PSUBSET t ==> ?x:A. x IN t /\ ~(x IN s)`
+str|setr `s UNION t = (s:A->bool)`
+str|setr `(!x:A. x IN s ==> P x) /\ t SUBSET s ==> !x. x IN t ==> P x`
+str|setr `SING s <=> ?x:A. s = {x}`
+str|setr `BIJ (f:A->B) s t ==> IMAGE f s = t`
+str|setr `INJ (f:A->B) s t ==> INJ f s (t UNION u)`
+str|setr `{f x | x IN s /\ P x} SUBSET IMAGE (f:A->B) s`
+str|setr `{f x y | x IN s /\ y IN t} = UNIONS {IMAGE (f x) t | (x:A) IN s}`
+str|setr `p /\ q ==> q`
+str|setr `x + 1 = 1 + x`
+str|setr `f:A->bool`
+str|setr `3`
+prove|(!x:A. x IN s ==> x IN t) ==> s SUBSET t|SET_TAC[]
+prove|s SUBSET (t:A->bool) /\ t SUBSET u ==> s SUBSET u|REPEAT STRIP_TAC THEN ASM SET_TAC[]
+prove|s SUBSET (t:A->bool) /\ t SUBSET u ==> s SUBSET u|REPEAT STRIP_TAC THEN SET_TAC[]
+prove|s UNION s = (s:A->bool)|SET_TAC[EXTENSION; IN_UNION]
+prove|(:1) = {one}|SET_TAC[one]
+thm|prove(`{n | n < 1} = {0}`,SET_TAC[ARITH_RULE `n < 1 <=> n = 0`])
+thm|prove(`{x:A | P x} SUBSET {x | Q x}`,SET_TAC[ASSUME `!x:A. P x ==> Q x`])
+prove|if x IN s then s = (x:A) INSERT s else s DELETE x = s|SET_TAC[]
+prove|!s. ~(s = {}) ==> CHOICE s IN (s:A->bool)|SET_TAC[CHOICE_DEF]
+goal|s SUBSET (t:A->bool) ==> p|e DISCH_TAC|e (TRY(ASM SET_TAC[]))
+str|smt [] `s UNION t = t UNION (s:A->bool)`
+str|smt [] `s SUBSET (t:A->bool) /\ t SUBSET u ==> s SUBSET u`
+str|smt [] `x IN {y:num | y < 3} ==> x < 4`
+str|smt [] `{x:A | P x} x <=> P x`
+str|smt [] `(\x. x + 1) y = y + 1`
+str|smt [] `s INTER t = {} /\ x IN s ==> ~((x:A) IN t)`
+str|smt [] `s DIFF t = (s:A->bool)`
+str|smt [IN_UNIONS] `t IN u ==> t SUBSET UNIONS (u:(A->bool)->bool)`
+str|smt [IN_IMAGE] `x IN s ==> (f:A->B) x IN IMAGE f s`
+str|smt [SUBSET_ANTISYM_EQ] `s SUBSET t /\ t SUBSET s ==> s = (t:A->bool)`
+# --- rewriting with the theorems
+thm|by_conv (REWRITE_CONV[IN_ELIM_THM]) `x IN {y | y < 3}`
+thm|by_conv (REWRITE_CONV[IN_ELIM_THM]) `x IN {y + z | y < 3 /\ z < 2}`
+thm|by_conv (REWRITE_CONV[IN_ELIM_THM]) `(x,y) IN {(a,b) | a < b}`
+thm|by_conv (REWRITE_CONV[IN_ELIM_THM]) `{y | y < 3} x`
+thm|by_conv (REWRITE_CONV[IN_ELIM_PAIR_THM]) `(x,y) IN {(a,b) | a < b}`
+thm|by_conv (REWRITE_CONV[IN_ELIM_THM]) `!x. x IN {y | ?z. y = z * 2 /\ z IN {w | EVEN w}}`
+conv|REWRITE_CONV[IN_INSERT; NOT_IN_EMPTY; ARITH_EQ]|3 IN {1,2,3,4}
+conv|REWRITE_CONV[INSERT_DELETE; DELETE_INSERT; EMPTY_DELETE]|{1,2,3} DELETE 2
+conv|REWRITE_CONV[IMAGE_CLAUSES]|IMAGE SUC {1,2,3}
+conv|REWRITE_CONV[UNIONS_INSERT; UNIONS_0; UNION_EMPTY]|UNIONS {s,t,u:A->bool}
+conv|REWRITE_CONV[FORALL_IN_INSERT; NOT_IN_EMPTY]|!x. x IN {1,2,3} ==> P x
+conv|REWRITE_CONV[EXISTS_IN_INSERT; NOT_IN_EMPTY]|?x. x IN {1,2,3} /\ P x
+thm|by_conv (REWRITE_CONV[FORALL_IN_GSPEC]) `!z. z IN {f x y | P x y} ==> Q z`
+thm|by_conv (REWRITE_CONV[SIMPLE_IMAGE]) `{f x | x IN s}`
+conv|SIMP_CONV[CARD_CLAUSES; FINITE_INSERT; FINITE_EMPTY; IN_INSERT; NOT_IN_EMPTY; ARITH_EQ; ARITH_SUC]|CARD {1,2,3}
+conv|SIMP_CONV[CARD_CLAUSES; FINITE_INSERT; FINITE_EMPTY; IN_INSERT; NOT_IN_EMPTY]|CARD {1,1}
+conv|SIMP_CONV[ITSET; FINITE_INSERT; FINITE_EMPTY]|FINITE {1,2,3}
+conv|REWRITE_CONV[set_of_list]|set_of_list [1;2;3]
+conv|REWRITE_CONV[CROSS_EMPTY; IN_CROSS]|(1,2) IN s CROSS t
+conv|Compute.EVAL_CONV|x IN {}
+# --- HAS_SIZE_CONV
+thm|by_conv (HAS_SIZE_CONV) `(s:A->bool) HAS_SIZE 0`
+thm|by_conv (HAS_SIZE_CONV) `(s:A->bool) HAS_SIZE 1`
+thm|by_conv (HAS_SIZE_CONV) `(s:A->bool) HAS_SIZE 2`
+thm|by_conv (HAS_SIZE_CONV) `(s:A->bool) HAS_SIZE 3`
+thm|by_conv (HAS_SIZE_CONV) `(s:num->bool) HAS_SIZE 5`
+thm|by_conv (HAS_SIZE_CONV) `{a,b:A} HAS_SIZE 2`
+thm|by_conv (HAS_SIZE_CONV) `(:bool) HAS_SIZE 2`
+thm|by_conv (HAS_SIZE_CONV) `(:A) HAS_SIZE 3`
+thm|by_conv (HAS_SIZE_CONV) `{a:A | P a} HAS_SIZE 2`
+thm|by_conv (HAS_SIZE_CONV) `{t | (t:A->bool) HAS_SIZE 1} HAS_SIZE 1`
+thm|by_conv (HAS_SIZE_CONV) `(s:A->bool) HAS_SIZE n`
+thm|by_conv (HAS_SIZE_CONV) `(s:A->bool) HAS_SIZE SUC n`
+thm|by_conv (HAS_SIZE_CONV) `(s:A->bool) HAS_SIZE (SUC 0)`
+thm|by_conv (HAS_SIZE_CONV) `(s:A->bool) HAS_SIZE (1 + 1)`
+thm|by_conv (HAS_SIZE_CONV) `CARD (s:A->bool) = 2`
+thm|by_conv (HAS_SIZE_CONV) `x + 2`
+thm|by_conv (HAS_SIZE_CONV) `T`
+thm|by_conv (HAS_SIZE_CONV) `\x. (s x:A->bool) HAS_SIZE 2`
+# --- other tactics with sets
+goal|!s:A->bool. FINITE s ==> P s|e (MATCH_MP_TAC FINITE_INDUCT_STRONG)|e CONJ_TAC|r 1|e (REPEAT STRIP_TAC)
+str|goal1 `FINITE {(f:A->B->C) x y | x IN s /\ y IN t x}` ((MATCH_MP_TAC FINITE_PRODUCT_DEPENDENT))
+goal|FINITE (s UNION t:A->bool)|e (REWRITE_TAC[FINITE_UNION])|e (IMP_REWRITE_TAC[FINITE_SUBSET])
+str|goal1 `x IN {y | y < 3} ==> x < 4` ((REWRITE_TAC[IN_ELIM_THM]))
+prove|FINITE {1,2,3}|REWRITE_TAC[FINITE_INSERT; FINITE_EMPTY]
+thm|prove(`FINITE {n | n < 10 /\ EVEN n}`,SIMP_TAC[FINITE_RESTRICT; FINITE_NUMSEG_LT])
+thm|prove(`CARD {n | n < 10} = 10`,REWRITE_TAC[CARD_NUMSEG_LT])
+prove|INFINITE(:real)|REWRITE_TAC[real_INFINITE]
+prove|FINITE(s:A->bool) ==> CARD(s DIFF t) <= CARD s|METIS_TAC[CARD_SUBSET; SUBSET_DIFF]
+prove|x IN s /\ s SUBSET t ==> (x:A) IN t|METIS_TAC[SUBSET]
+prove|x IN s /\ s SUBSET t ==> (x:A) IN t|MESON_TAC[SUBSET]
+prove|sup {&1,&2} = &2|SIMP_TAC[SUP_INSERT_FINITE; FINITE_INSERT; FINITE_EMPTY; NOT_INSERT_EMPTY; SUP_SING] THEN REAL_ARITH_TAC
+# --- inductive definitions
+str|indset `0 IN EV /\ (!n. n IN EV ==> n + 2 IN EV)`
+str|constr "EV"
+str|defs()
+str|indset `(!x. x IN s ==> x IN CL f s) /\ (!x:A. x IN CL f s ==> f x IN CL f s)`
+str|indset `(!x:A y:B. R x y ==> (x,y) IN RC R) /\ (!x y z. (x,y) IN RC R ==> (x,z) IN RC R)`
+str|indset `0 IN E1 /\ (!n. n IN O1 ==> SUC n IN E1) /\ (!n. n IN E1 ==> SUC n IN O1)`
+str|indset `!n. n < 3 /\ n IN Z1 ==> n IN Z1`
+str|indset `!x:A y. x IN W1 y /\ x IN W1 (x INSERT y) ==> x IN W1 y`
+str|indset `1 IN S1 /\ P1 2`
+str|indset `!n. ~(n IN N1) ==> n + 1 IN N1`
+str|indset `P2 0 /\ (!n. P2 n ==> P2 (SUC n))`
+str|indset `T`
+str|indset `x + 1`
+str|indset `!l h:A. l IN LL ==> CONS h l IN LL`
+str|indset `!x y. (x IN K1 a ==> y IN K1 b) ==> x + y IN K1 a`
+str|indset `!x. (!y. y < x ==> y IN AC1) ==> x IN AC1`
+str|coindset `!x:A s. x IN CO s ==> x IN CO s`
+str|coindset `(!n. n + 1 IN CE ==> n IN CE)`
+str|coindset `0 IN CF /\ (!n. n IN CF ==> n + 2 IN CF)`
+str|coindset `!n. ~(n IN CN) ==> n + 1 IN CN`

@@ -84,6 +84,10 @@ import HOL.Proof.Smt_arith
 import HOL.Proof.Int
 import HOL.Proof.Int_divides
 import HOL.Proof.Int_num
+import HOL.Proof.Sets
+import HOL.Proof.Sets_card
+import HOL.Proof.Sets_prod
+import HOL.Proof.Sets_sup
 import HOL.Frontend.State
 import HOL.Frontend.Syntax
 import HOL.Frontend.Commands

@@ -1,0 +1,247 @@
+# Cases in the format of test/tactics/cases.txt; for `both|TM|THMS` see cases.py.
+# The problems are those of test/metis.
+# Cases in the format of test/tactics/cases.txt.
+# `mproof [ths] tm` shows the refutation that the prover itself finds.
+# --- Pelletier's problems: propositional
+both|(p ==> q) <=> (~q ==> ~p)|
+both|~ ~p <=> p|
+both|~(p ==> q) ==> q ==> p|
+both|~p ==> q <=> ~q ==> p|
+both|(p \/ q ==> p \/ r) ==> p \/ (q ==> r)|
+both|p \/ ~p|
+both|p \/ ~ ~ ~p|
+both|((p ==> q) ==> p) ==> p|
+both|(p \/ q) /\ (~p \/ q) /\ (p \/ ~q) ==> ~(~p \/ ~q)|
+both|(q ==> r) /\ (r ==> p /\ q) /\ (p ==> q /\ r) ==> (p <=> q)|
+both|p <=> p|
+both|((p <=> q) <=> r) <=> (p <=> (q <=> r))|
+both|p \/ q /\ r <=> (p \/ q) /\ (p \/ r)|
+both|(p <=> q) <=> (q \/ ~p) /\ (~q \/ p)|
+both|p ==> q <=> ~p \/ q|
+both|(p ==> q) \/ (q ==> p)|
+both|p /\ (q ==> r) ==> s <=> (~p \/ q \/ s) /\ (~p \/ ~r \/ s)|
+# --- monadic
+both|?y:A. !x. P y ==> P x|
+both|?x:A. !y z. (P(y) ==> Q(z)) ==> (P(x) ==> Q(x))|
+both|(!x:A y:B. ?z:C. !w:D. P(x) /\ Q(y) ==> R(z) /\ U(w)) ==> (?x y. P(x) /\ Q(y)) ==> (?z. R(z))|
+both|(?x:A. P ==> Q x) /\ (?x. Q x ==> P) ==> (?x. P <=> Q x)|
+both|(!x:A. P <=> Q x) ==> (P <=> (!x. Q x))|
+both|(!x:A. P \/ Q x) <=> P \/ (!x. Q x)|
+both|~(?x:A. U x /\ Q x) /\ (!x. P x ==> Q x \/ R x) /\ ~(?x. P x ==> (?x. Q x)) /\ (!x. Q x /\ R x ==> U x) ==> (?x. P x /\ R x)|
+both|(?x:A. P x) /\ (!x. U x ==> ~G x /\ R x) /\ (!x. P x ==> G x /\ U x) /\ ((!x. P x ==> Q x) \/ (?x. Q x /\ P x)) ==> (?x. Q x /\ P x)|
+both|((?x:A. P x) <=> (?x. Q x)) /\ (!x y. P x /\ Q y ==> (R x <=> U y)) ==> ((!x. P x ==> R x) <=> (!x. Q x ==> U x))|
+both|(?x:A. P x /\ ~Q x) /\ (!x. P x ==> R x) /\ (!x. U x /\ V x ==> P x) /\ (?x. R x /\ ~Q x) ==> (!x. U x ==> ~R x) ==> (!x. U x ==> ~V x)|
+both|(!x:A. P x ==> (!x. Q x)) /\ ((!x. Q x \/ R x) ==> (?x. Q x /\ R x)) /\ ((?x. R x) ==> (!x. L x ==> M x)) ==> (!x. P x /\ L x ==> M x)|
+both|(?x:A. P x) /\ (?x. G x) ==> ((!x. P x ==> H x) /\ (!x. G x ==> J x) <=> (!x y. P x /\ G y ==> H x /\ J y))|
+both|(!x:A. P x \/ G x ==> ~H x) /\ (!x. (G x ==> ~U x) ==> P x /\ H x) ==> (!x. U x)|
+both|~(?x:A. P x /\ (G x \/ H x)) /\ (?x. Q x /\ P x) /\ (!x. ~H x ==> J x) ==> (?x. Q x /\ J x)|
+both|(!x:A. P x /\ (G x \/ H x) ==> Q x) /\ (!x. Q x /\ H x ==> J x) /\ (!x. R x ==> H x) ==> (!x. P x /\ R x ==> J x)|
+both|(!x:A. P a /\ (P x ==> P b) ==> P c) <=> (!x. P a ==> P x \/ P c) /\ (P a ==> P b ==> P c)|
+both|((?x:A. !y. P x <=> P y) <=> ((?x. Q x) <=> (!y. Q y)))|
+both|((?x:A. !y. P x <=> P y) <=> ((?x:A. Q x) <=> (!y. Q y))) <=> ((?x:A. !y. Q x <=> Q y) <=> ((?x:A. P x) <=> (!y. P y)))|
+# --- full predicate logic
+both|?x:A y:B. P x y ==> !x y. P x y|
+both|(!x:A. ?y. J x y) /\ (!x. ?y. G x y) /\ (!x y. J x y \/ G x y ==> (!z. J y z \/ G y z ==> H x z)) ==> (!x. ?y. H x y)|
+both|(!z:A. ?w. !x. ?y. (P x z ==> P y w) /\ P y z /\ (P y w ==> (?u. Q u w))) /\ (!x z. ~P x z ==> (?y. Q y z)) /\ ((?x y. Q x y) ==> (!x. R x x)) ==> (!x. ?y. R x y)|
+both|~(?x:A. !y. P y x <=> ~P y y)|
+both|(?y:A. !x. P x y <=> P x x) ==> ~(!x. ?y. !z. P z y <=> ~P z x)|
+both|(!z:A. ?y. !x. P x y <=> P x z /\ ~P x x) ==> ~(?z. !x. P x z)|
+both|~(?y:A. !x. P x y <=> ~(?z. P x z /\ P z x))|
+both|(!x:A y. Q x y <=> !z. P z x <=> P z y) ==> (!x y. Q x y <=> Q y x)|
+both|(!x:A. P x ==> (?y. G y /\ H x y) /\ (?y. G y /\ ~H x y)) /\ (?x. J x /\ (!y. G y ==> H x y)) ==> (?x. J x /\ ~P x)|
+both|(!x:A. P x /\ (!y. G y /\ H x y ==> J x y) ==> (!y. G y /\ H x y ==> R y)) /\ ~(?y. L y /\ R y) /\ (?x. P x /\ (!y. H x y ==> L y) /\ (!y. G y /\ H x y ==> J x y)) ==> (?x. P x /\ ~(?y. G y /\ H x y))|
+both|(!x:A. P x /\ (!y. P y /\ H y x ==> G y) ==> G x) /\ ((?x. P x /\ ~G x) ==> (?x. P x /\ ~G x /\ (!y. P y /\ ~G y ==> J x y))) /\ (!x y. P x /\ P y /\ H x y ==> ~J y x) ==> (!x. P x ==> G x)|
+both|(!x:A. P1 x ==> P0 x) /\ (?x. P1 x) /\ (!x. P2 x ==> P0 x) /\ (?x. P2 x) /\ (!x y. P1 x /\ P2 y ==> R x y) ==> ?x y. P0 x /\ P0 y /\ R x y|
+# --- with equality
+both|(a = b \/ c = d) /\ (a = c \/ b = d) ==> (a:A) = d \/ b = c|
+both|(?x y. !z:A. z = x \/ z = y) /\ P (a:A) /\ P b /\ ~(a = b) ==> !x. P x|
+both|(?x:A y:A. !z. z = x \/ z = y) /\ P a /\ P b /\ ~(a = b) ==> !x. P x|
+both|(!x:A. P a x \/ (!y. P x y)) ==> ?x. !y. P x y|
+both|(?z w:A. !x y. P x y <=> (x = z /\ y = w)) ==> ?z. !x. (?w. !y. P x y <=> y = w) <=> x = z|
+both|(?z w:A. !x y. P x y <=> x = z /\ y = w) ==> ?w. !y. (?z. !x. P x y <=> x = z) <=> y = w|
+both|(?x:A. !y. F1 y = x <=> G y) ==> T|
+both|(!x:A y. ?z. FF x z /\ FF y z) /\ P (f a) (g b) /\ f a = b /\ g b = c ==> P b (c:B)|
+both|(?x:A. L x /\ K x a) /\ L ag /\ L b /\ L c /\ (!x. L x ==> x = ag \/ x = b \/ x = c) /\ (!y x. K x y ==> H x y) /\ (!x y. K x y ==> ~R x y) /\ (!x. H ag x ==> ~H c x) /\ (!x. H ag x <=> ~(x = b)) /\ (!x. H b x <=> ~R x ag) ==> T|
+both|lives(agatha) /\ lives(butler) /\ lives(charles) /\ (killed(agatha,agatha) \/ killed(butler,agatha) \/ killed(charles,agatha)) /\ (!x y. killed(x,y) ==> hates(x,y) /\ ~richer(x,y)) /\ (!x. hates(agatha,x) ==> ~hates(charles,x)) /\ (hates(agatha,agatha) /\ hates(agatha,charles)) /\ (!x. lives(x) /\ ~richer(x,agatha) ==> hates(butler,x)) /\ (!x. hates(agatha,x) ==> hates(butler,x)) /\ (!x. ~hates(x,agatha) \/ ~hates(x,butler) \/ ~hates(x,charles)) ==> killed(agatha,agatha) /\ ~killed(butler,agatha) /\ ~killed(charles,agatha:P)|
+both|(!x:A. (?y. F0 y /\ x = f y) ==> F0 x) <=> (!x. F0 x ==> F0 (f x))|
+both|P (f a b) (f b c) /\ P (f b c) (f a c) /\ (!x:A y z. P x y /\ P y z ==> P x z) ==> P (f a b) (f a c)|
+both|!f:A->A. (!x y. f(x) = y ==> f(x) = f(y)) ==> !x. f(f(x)) = f(x)|
+both|(!x:A. P x <=> ~P (f x)) ==> (?x. P x /\ ~P (f x))|
+both|!x:A. P x (f x) <=> (?y. (!z. P z y ==> P z (f x)) /\ P x y)|
+both|(!x:A. P a /\ (P x ==> P (f x)) ==> P (f (f x))) <=> (!x. (~P a \/ P x \/ P (f (f x))) /\ (~P a \/ ~P (f x) \/ P (f (f x))))|
+both|(!x:A. P a /\ (P x ==> (?y. P y /\ R x y)) ==> (?z w. P z /\ R x w /\ R w z)) <=> (!x. (~P a \/ P x \/ (?z w. P z /\ R x w /\ R w z)) /\ (~P a \/ ~(?y. P y /\ R x y) \/ (?z w. P z /\ R x w /\ R w z)))|
+both|(?x:A. x = f(g x) /\ !x'. x' = f(g x') ==> x = x') <=> (?y:B. y = g(f y) /\ !y'. y' = g(f y') ==> y = y')|
+# --- algebra
+both|(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) ==> !x. m x (i x) = e|
+both|(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) ==> !x. m x e = x|
+both|(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) ==> !x. i (i x) = x|
+both|(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x. m e x = x) /\ (!x. m (i x) x = e) /\ (!x. m x x = e) ==> !x y. m x y = m y x|
+both|(!x y z:A. m x (m y z) = m (m x y) z) /\ (!x y. m x y = m y x) ==> m (m a b) (m c d) = m (m d b) (m c a)|
+both|(!x y z:A. P x y /\ P y z ==> P x z) /\ (!x y z. Q x y /\ Q y z ==> Q x z) /\ (!x y. Q x y ==> Q y x) /\ (!x y. P x y \/ Q x y) ==> (!x y. P x y) \/ (!x y. Q x y)|
+# --- lambda terms, conditionals, select, higher order
+both|(!P. P (0 = 0) ==> P T) \/ (\x:A. x) = (\y. y)|
+both|(if p then x else y) = (z:A) ==> ~p ==> y = z|
+both|(!x:A. (if P x then f x else g x) = h x) ==> P a ==> f a = h a|
+both|(?x:A. P x) ==> P (@x. P x)|
+both|(!x:A. ?y:B. R x y) ==> ?f. !x. R x (f x)|
+both|(?!x:A. P x) ==> P a /\ P b ==> a = b|
+both|(?!x:A. P x) <=> (?x. P x) /\ (!x y. P x /\ P y ==> x = y)|
+both|(f:A->B) = g ==> f x = g x|
+both|(\x:A. f x : B) = g ==> f a = g a|
+both|(!f:A->A. f a = a) ==> g (h a) = (a:A)|
+both|(!x:A y:B. P x y) ==> P a b|
+both|p /\ (p <=> q) ==> (q <=> T)|
+# --- with theorems, and type variables
+both|!m n p. m < n /\ n < p ==> ~(p = m)|LT_TRANS; LT_REFL
+both|!m n p. m <= n /\ n <= p /\ p <= m ==> m = n|LE_TRANS; LE_ANTISYM
+both|!a b c d. (a + b) + (c + d) = (d + a) + (b + c)|ADD_ASSOC; ADD_SYM
+both|!n. 0 + n = n + 0|ADD_CLAUSES
+both|!n. EVEN n ==> ~EVEN (SUC n)|EVEN; NOT_SUC
+both|!n. EVEN n <=> ~ODD n|EVEN_OR_ODD; NOT_EVEN
+both|!m n. m <= n <=> ?d. n = m + d|LE_EXISTS; LE_ADD
+both|0 < n <=> ~(n = 0)|LT_NZ
+both|m < SUC n <=> m <= n|LE_LT; LT_SUC_LE
+both|(!n. ~(n = SUC (p n)) \/ n = 0) ==> T|num_CASES; NOT_SUC
+both|!n. ~(n = 0) ==> ?m. n = SUC m|num_CASES
+both|SUC a = SUC b ==> f a = (f b:A)|SUC_INJ
+both|(a * b) * c = (c * b) * a|MULT_SYM; MULT_ASSOC
+both|a * b + c = 0 ==> c = 0 /\ (a = 0 \/ b = 0)|MULT_EQ_0; ADD_EQ_0
+both|(a:A,b:B) = (c,d) ==> a = c /\ b = d|PAIR_EQ
+both|!x:A#B. ?a b. x = (a,b)|PAIR; FST; SND
+both|!x:A#B y. FST x = FST y /\ SND x = SND y ==> x = y|PAIR; FST; SND
+both|!x y:A. (x = y) = (y = x)|EQ_SYM_EQ
+both|x:A = y /\ y = z ==> x = z|EQ_TRANS
+both|I (I x) = (x:A)|I_THM
+both|I (x:A) = x /\ I (y:B) = y /\ I p|I_THM
+both|(f o I) (x:A) = (f x:B)|I_THM; o_THM
+both|(I o f) (x:A) = (f x:B)|CONJ I_THM o_THM
+both|(\x. f x) = (f:A->B)|ETA_AX
+both|MIN m n = m \/ MIN m n = n|MIN; LE_CASES
+both|m <= MAX m n|MAX; LE_REFL; LE_CASES; LE_TRANS
+both|~(n = 0) ==> m MOD n < n|DIVISION; LT_REFL
+both|~(n = 0) ==> ?q r. m = q * n + r /\ r < n|DIVISION
+both|a < b /\ b < c ==> a MOD c = a|MOD_LT; LT_TRANS
+both|P a /\ P b|ASSUME `!x:A. P x`
+both|(b:A) = c|ASSUME `!x:A. x = a`
+both|f x = (f y:B)|ASSUME `(x:A) = y`
+both|(x:A) = x|
+both|T|
+# --- assumptions
+goal|P (a:A) ==> (!x. P x ==> Q x) ==> Q a|e (REPEAT STRIP_TAC)|e (LEANCOP_TAC[])
+goal|P (a:A) ==> (!x. P x ==> Q x) ==> Q a|e (REPEAT STRIP_TAC)|e (NANOCOP_TAC[])
+goal|(!x:A y. R x y ==> R y x) ==> (!x y z. R x y /\ R y z ==> R x z) ==> (!x. ?y. R x y) ==> !x. R x x|e (REPEAT DISCH_TAC)|e (GEN_TAC)|e (LEANCOP_TAC[])
+goal|(!x:A y. R x y ==> R y x) ==> (!x y z. R x y /\ R y z ==> R x z) ==> (!x. ?y. R x y) ==> !x. R x x|e (REPEAT DISCH_TAC)|e (GEN_TAC)|e (NANOCOP_TAC[])
+goal|(x:A) = y ==> y = z ==> f x = (f z:B)|e (REPEAT STRIP_TAC)|e (LEANCOP_TAC[])
+goal|(x:A) = y ==> y = z ==> f x = (f z:B)|e (REPEAT STRIP_TAC)|e (NANOCOP_TAC[])
+goal|a < b ==> b < c ==> a < c|e (REPEAT STRIP_TAC)|e (LEANCOP_TAC[LT_TRANS])
+goal|a < b ==> b < c ==> a < c|e (REPEAT STRIP_TAC)|e (NANOCOP_TAC[LT_TRANS])
+goal|a < b ==> b < c ==> ~(c <= a)|e (REPEAT STRIP_TAC)|e (LEANCOP_TAC[LT_TRANS; NOT_LT])
+goal|a < b ==> b < c ==> ~(c <= a)|e (REPEAT STRIP_TAC)|e (NANOCOP_TAC[LT_TRANS; NOT_LT])
+goal|p /\ ~p ==> q|e (STRIP_TAC)|e (Leancop.PURE_LEANCOP Cop.search_opts)
+goal|p /\ ~p ==> q|e (STRIP_TAC)|e (Nanocop.PURE_NANOCOP Cop.search_opts)
+goal|p ==> F|e (STRIP_TAC)|e (Leancop.PURE_LEANCOP Cop.search_opts)
+goal|p ==> F|e (STRIP_TAC)|e (Nanocop.PURE_NANOCOP Cop.search_opts)
+goal|F ==> F|e (DISCH_TAC)|e (Leancop.PURE_LEANCOP Cop.search_opts)
+goal|F ==> F|e (DISCH_TAC)|e (Nanocop.PURE_NANOCOP Cop.search_opts)
+goal|(!x:A. P x) ==> F|e (DISCH_TAC)|e (Leancop.PURE_LEANCOP Cop.search_opts)
+goal|(!x:A. P x) ==> F|e (DISCH_TAC)|e (Nanocop.PURE_NANOCOP Cop.search_opts)
+goal|(P (x:A)) ==> ~P x ==> F|e (REPEAT DISCH_TAC)|e (Leancop.PURE_LEANCOP Cop.search_opts)
+goal|(P (x:A)) ==> ~P x ==> F|e (REPEAT DISCH_TAC)|e (Nanocop.PURE_NANOCOP Cop.search_opts)
+goal|(p \/ q) ==> (~p \/ q) ==> ~q ==> F|e (REPEAT DISCH_TAC)|e (Leancop.PURE_LEANCOP Cop.search_opts)
+goal|(p \/ q) ==> (~p \/ q) ==> ~q ==> F|e (REPEAT DISCH_TAC)|e (Nanocop.PURE_NANOCOP Cop.search_opts)
+goal|((a:A) = b \/ q) ==> ~q ==> ~(b = a) ==> F|e (REPEAT DISCH_TAC)|e (Leancop.PURE_LEANCOP Cop.search_opts)
+goal|((a:A) = b \/ q) ==> ~q ==> ~(b = a) ==> F|e (REPEAT DISCH_TAC)|e (Nanocop.PURE_NANOCOP Cop.search_opts)
+goal|(!x:A. P x ==> Q x) ==> (?x. P x) ==> ?x. Q x|e (Leancop.PREPARE_LEAN_TAC [])
+goal|(!x:A. P x ==> Q x) ==> (?x. P x) ==> ?x. Q x|e (Nanocop.PREPARE_NANOCOP_TAC [])
+goal|!m. ?n. m < n|e (Leancop.PREPARE_LEAN_TAC [LT])
+goal|!m. ?n. m < n|e (Nanocop.PREPARE_NANOCOP_TAC [LT])
+goal|!m:A. ?n. f m = g n (n:A) /\ f = h ==> (@x. P x) = g|e (Leancop.PREPARE_LEAN_TAC [])
+goal|!m:A. ?n. f m = g n (n:A) /\ f = h ==> (@x. P x) = g|e (Nanocop.PREPARE_NANOCOP_TAC [])
+both|p ==> q|
+both|P (a:A) ==> P b|
+both|(a:A) = b|
+both|?x:A. ~(x = a)|
+both|(p \/ q) /\ (p \/ ~q) ==> q|
+both|F|
+both|(!x y:A. R x y ==> R y x) ==> R a a|
+goal|p|e (LEANCOP_TAC[TRUTH; ASSUME `q:bool`])
+goal|p|e (NANOCOP_TAC[TRUTH; ASSUME `q:bool`])
+# --- options
+str|trace (Leancop.GEN_LEANCOP_TAC nocut []) `(!x:A. P x ==> P (f x)) /\ P a ==> P (f (f a))`
+str|trace (Nanocop.GEN_NANOCOP_TAC nocut []) `(!x:A. P x ==> P (f x)) /\ P a ==> P (f (f a))`
+str|trace (Leancop.GEN_LEANCOP_TAC old []) `(!x y:A. P x /\ Q y ==> R x y) /\ P a /\ Q b ==> R a b /\ P a`
+str|trace (Nanocop.GEN_NANOCOP_TAC old []) `(!x y:A. P x /\ Q y ==> R x y) /\ P a /\ Q b ==> R a b /\ P a`
+str|trace (Leancop.GEN_LEANCOP_TAC old []) `(p \/ q ==> p \/ r) ==> p \/ (q ==> r)`
+str|trace (Nanocop.GEN_NANOCOP_TAC old []) `(p \/ q ==> p \/ r) ==> p \/ (q ==> r)`
+str|trace (Leancop.GEN_LEANCOP_TAC old []) `((p <=> q) <=> r) <=> (p <=> (q <=> r))`
+str|trace (Nanocop.GEN_NANOCOP_TAC old []) `((p <=> q) <=> r) <=> (p <=> (q <=> r))`
+str|trace (Leancop.GEN_LEANCOP_TAC old []) `(a:A) = b /\ b = c ==> c = a`
+str|trace (Nanocop.GEN_NANOCOP_TAC old []) `(a:A) = b /\ b = c ==> c = a`
+str|trace (Leancop.GEN_LEANCOP_TAC cut3 []) `((p <=> q) <=> r) <=> (p <=> (q <=> r))`
+str|trace (Nanocop.GEN_NANOCOP_TAC cut3 []) `((p <=> q) <=> r) <=> (p <=> (q <=> r))`
+str|trace (Leancop.GEN_LEANCOP_TAC cut2 []) `(!x:A. P x \/ Q x) /\ (!x. P x ==> R (f x)) /\ (!x. Q x ==> R x) ==> ?x. R x`
+str|trace (Nanocop.GEN_NANOCOP_TAC cut2 []) `(!x:A. P x \/ Q x) /\ (!x. P x ==> R (f x)) /\ (!x. Q x ==> R x) ==> ?x. R x`
+str|trace (Leancop.GEN_LEANCOP_TAC cut2 []) `(!x:A y. P x y ==> Q x) /\ (!x. ?y. P x y) ==> Q a /\ Q b`
+str|trace (Nanocop.GEN_NANOCOP_TAC cut2 []) `(!x:A y. P x y ==> Q x) /\ (!x. ?y. P x y) ==> Q a /\ Q b`
+# --- nested matrices
+str|trace (NANOCOP_TAC []) `(!x:A. P x \/ (Q x /\ (!y. R x y \/ (S1 y /\ T1 x)))) /\ (!x. ~P x) /\ (!x y. ~R x y) ==> S1 a /\ T1 b`
+str|trace (NANOCOP_TAC []) `(!x:A. (P x /\ (!z. Q x z)) \/ (!y. R x y /\ (S1 y \/ P y))) /\ (!x. ~P x) /\ (!x y. ~R x y \/ ~S1 (f y)) ==> F`
+# --- the goals after preparation, with an assumption that is hashek
+goal|p ==> q ==> F|e (REPEAT DISCH_TAC)|e (Prepare.PREPARE_COP_TAC [])
+goal|!x:A. P x ==> Q x|e (Prepare.PREPARE_COP_TAC [ASSUME `!x:A. R x`])
+goal|P (a:A) ==> ~Q a|e (DISCH_TAC)|e (Prepare.PREPARE_COP_TAC [])
+goal|P (a:A) ==> Q a|e (REFUTE_THEN (LABEL_TAC "u"))|e (Hashek.MARK_CONCL "v")
+goal|~p ==> F|e (DISCH_THEN (LABEL_TAC "u"))|e (Hashek.MARK_CONCL "u")
+goal|p ==> F|e (DISCH_THEN (LABEL_TAC "u"))|e (Hashek.MARK_CONCL "u")
+goal|p ==> q|e (DISCH_THEN (LABEL_TAC "u"))|e (Hashek.MARK_ASSUMS)
+goal|q ==> p|e (DISCH_THEN (LABEL_TAC "u"))|e (Hashek.MARK_CONCL "u")
+thm|Hashek.hashek_def
+thm|Hashek.hashek_thm
+thm|Hashek.hashek_prop
+thm|Hashek.hashek_eq
+# --- strom.ml
+str|s0 []
+str|s1 [5; 0; 7; 1]
+str|s2 [4; 6; 1; 9]
+str|s2 [1; 2; 3; 4]
+# --- equality.ml
+str|eqaxs true [`(a:A) = f b \/ P (g a b)`]
+str|eqaxs false [`(a:A) = f b \/ P (g a b)`]
+str|eqaxs true [`P (g (a:A) (b:B)) : bool`]
+str|eqaxs true [`(x:A) = y`; `(p:B) = q /\ R (h p:A)`]
+str|eqaxs true [`!x:num. SUC x = y ==> x < y`]
+# --- literals and unification
+str|lits [`~P (x:A) (f y:B) : bool`; `x = (y:A)`; `p:bool`; `P (a+1) (SUC 0) : bool`]
+str|lits []
+str|unif `P (x:A) (f x:A):bool` `P (y:A) (z:A) : bool` `P (f z:A) (x:A):bool`
+str|unif `P (x:A) (f x:A):bool` `P (y:A) (y:A) : bool` `P (f z:A) (x:A):bool`
+str|unif `P (x:A) (f x:A):bool` `P (f x:A) (f(f y):A) : bool` `~P (x:A) (x:A):bool`
+str|unif `P (x:A) (y:A):bool` `P (y:A) (x:A) : bool` `P (y:A) (y:A):bool`
+str|unif `P (x:A) (y:A):bool` `P (x:A) (x:A) : bool` `P (y:A) (y:A):bool`
+str|unif `P (g x y:A) (y:A):bool` `P (z:A) (h z:A) : bool` `P (g (h x) z:A) (y:A):bool`
+str|unif `P (x:A) (y:A):bool` `P (x:A) : A->bool` `P (y:A) (y:A):bool`
+str|unif `P (x:A) (y:A):bool` `Q (x:A) (x:A):bool` `P (y:A) (y:A):bool`
+str|unif `P (f(x:A):A) (y:A):bool` `P (f(g x):A) (g(f x):A) : bool` `P (f(y:A):A) (f y:A):bool`
+str|unif `(x:num) + y = z` `SUC x + 0 = SUC(x + y)` `x = y + (z:num)`
+# --- database.ml
+str|db [SPEC_ALL LT_REFL; ASSUME `~(x < y) \/ ~(y < z) \/ x < z`] `m < n`
+str|db [SPEC_ALL LT_REFL; ASSUME `~(x < y) \/ ~(y < z) \/ x < z`] `~(m < n)`
+str|db [SPEC_ALL LT_REFL; ASSUME `~(x < y) \/ ~(y < z) \/ x < z`] `m <= n`
+str|db [ASSUME `~p \/ ~q`; ASSUME `~q \/ ~p`; ASSUME `q \/ p`] `~q`
+# --- ncmatrix.ml and extclause.ml
+str|ncmat [] `!x:A. P x /\ (Q x \/ ~R x (f x x))`
+str|ncmat [] `(!x:A. ~P x \/ (~Q x /\ (!y. ~R x y \/ (S1 y /\ T1 x)))) /\ (!x. ~P x) /\ (!x y. ~R x y \/ ~P y)`
+str|ncmat [`a:A`; `p:bool`] `(p \/ ~P (a:A) \/ (p /\ ~P a)) /\ (!x y z. R x y \/ (R y z /\ (~p \/ ~R z z)))`
+str|ncmat [] `p:bool`
+str|ncmat [] `~p \/ ~(q:bool)`
+str|ncmat [] `(!very_long_predicate_name:A. ~a_long_predicate_name very_long_predicate_name \/ (another_long_predicate (a_long_function very_long_predicate_name) /\ (!y:A. a_long_predicate_name y)))`
+# --- ncrecon.ml
+str|dcl [UNDISCH(TAUT `a ==> c \/ b \/ a`); UNDISCH(TAUT `b ==> c \/ b \/ a`); UNDISCH(TAUT `c ==> c \/ b \/ a`)] (ASSUME `a \/ b \/ c`)
+str|dcl [UNDISCH(TAUT `a ==> a \/ b`); UNDISCH(TAUT `b ==> a \/ b`)] (ASSUME `a \/ b`)
+str|dcl [UNDISCH(TAUT `a ==> a \/ b`)] (ASSUME `a:bool`)
+str|dcl [UNDISCH(TAUT `a ==> a \/ b`)] (ASSUME `a \/ b`)
+str|dcl [UNDISCH(TAUT `a ==> a \/ b`); UNDISCH(TAUT `b ==> b \/ a`)] (ASSUME `a \/ b`)
+str|contradiction (ASSUME `~p`) (ASSUME `p:bool`)
+str|contradiction (ASSUME `p:bool`) (ASSUME `~p`)
+str|contradiction (ASSUME `p:bool`) (ASSUME `q:bool`)
+str|contradiction (ASSUME `~p`) (ASSUME `~ ~p`)

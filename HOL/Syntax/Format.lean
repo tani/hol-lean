@@ -9,6 +9,8 @@ moments at which the queue would have been emptied are replayed.
 namespace HOL.Format
 
 inductive Box where
+  /-- broken at every hint -/
+  | v
   /-- never broken -/
   | h
   /-- broken at every hint, or not at all -/
@@ -108,13 +110,13 @@ def step (margin : Nat) (s : State) (t : Tok) (size : Option Nat) : State :=
     let tooBig := match size with
       | none => true
       | some n => (n + s.col : Nat) > margin
-    { s with boxes := (if tooBig then some b else none, s.col + ind) :: s.boxes }
+    { s with boxes := (if tooBig || b == .v then some b else none, s.col + ind) :: s.boxes }
   | .brk n off =>
     let same : State := { s with out := s.out.pushn ' ' n, col := s.col + n }
     match s.boxes with
     | [] => s
     | (none, _) :: _ | (some .h, _) :: _ => same
-    | (some .hv, i) :: _ => newline margin s (i + off)
+    | (some .v, i) :: _ | (some .hv, i) :: _ => newline margin s (i + off)
     | (some .hov, i) :: _ => if tooBig then newline margin s (i + off) else same
     | (some .box, i) :: _ =>
       if s.atStart then same

@@ -24,7 +24,7 @@
 | `meson.ml` | `HOL/Proof/Meson.lean` | complete, the same search, see below |
 | `firstorder.ml` | `HOL/Proof/Firstorder.lean` | complete, see below |
 | `metis.ml` | `HOL/Proof/Metis.lean`, the prover (`Metis_prover`) in `HOL/Proof/Metis/` | complete except for functions for debugging, the same search, see below |
-| `thecops.ml` | | not ported; no other file of the core uses anything from it |
+| `thecops.ml` | `HOL/Proof/Thecops.lean` | complete, the same search, see below |
 | `quot.ml` | `HOL/Proof/Quot.lean` | complete |
 | `impconv.ml` | `HOL/Proof/Impconv.lean` | complete, see below |
 | `sat.ml` | `HOL/Proof/Sat.lean` | complete, the same search |
@@ -53,7 +53,7 @@
   phrase without a value, and `hol_load f` to define the function `f : HolM Unit` that
   runs the steps before it. `loadBool` runs everything up to `tactics.ml`,
   `loadTrivia` everything up to `trivia.ml`, `loadArith` everything up to `arith.ml` (it calls
-  `loadCanon`, `loadMeson`, `loadMetis`, `loadQuot`, `loadImpconv`, `loadSat`, `loadSmt`, `loadPair`,
+  `loadCanon`, `loadMeson`, `loadMetis`, `loadThecops`, `loadQuot`, `loadImpconv`, `loadSat`, `loadSmt`, `loadPair`,
   `loadCompute`, `loadNums` and `loadArithMl`), `loadGrobner` everything up to `grobner.ml` (`loadArith`, `loadWf`,
   `loadCalcNum`, `loadNormalizer` and `loadGrobnerMl`), and `loadIndTypes` everything up to
   `ind_types.ml` (`loadGrobner`, `loadRecspace`, `loadDefineTypeRaw` and `loadIndTypesMl`). The single steps with their names are in
@@ -200,6 +200,21 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   functions upstream, are stored as `"Metis_rules.RESOLVE_1"` etc.
   As upstream, METIS ignores types while it searches, so with free variables of different types
   it can fail in the reconstruction of a proof, with a message about types.
+* `thecops.ml`: the modules of upstream are namespaces. The search (`Search`, `Ncsearch`) runs in a
+  pure monad `Cop.M`, whose state has the array of the substitution, and makes the same steps in the
+  same order.
+  * Upstream's streams (`Strom`) are functions with hidden references, which return the next element
+    at each call. Here a stream returns the next element and the rest, and `End_of_strom` is `none`.
+  * `Substarray.t` is the number of the variables bound; the array is in the state. The signature
+    `Substitution` and the functor `Substoff` are not needed: `Substlist` has the same functions as
+    `Substarray` without the monad, and `Cop.Subst` is `Substoff (Substarray)`. The array grows on
+    demand, but has the same limit of 1000000 variables.
+  * The databases of clauses are values, not global tables.
+  * With `copverb` the messages are those of upstream, also in their layout, but as for `meson.ml` they
+    are reported after the search. So an endless search, which is usual for goals that cannot be
+    proved, prints nothing. As upstream, the provers have no limit for the search.
+  * `Assert_failure`, `Invalid_argument` and `Not_found` are ordinary failures; the message of
+    assertions is "assertion". The formatter argument of the printers is left out.
 * `impconv.ml`: what upstream hides in one phrase is in the namespace `HOL.Impconv`, with the
   exception `Unchanged` as a second kind of failure of a monad `IM`. `CASE_REWRITE_TAC` fails
   with "Unchanged" if nothing can be rewritten; upstream that exception escapes, so that `TRY`
@@ -303,9 +318,13 @@ theorems and assumptions, and on random ones; after each case also the counters 
 and variables, and for a part of them the whole refutation, which are the same; and the functions
 of `firstorder.ml`. Cases that take upstream more than a second are left out.
 
+`test/thecops` compares `LEANCOP_TAC` and `NANOCOP_TAC` on the problems of `test/metis`, with and
+without the messages of `copverb`, which show each step of the search and the reconstruction. Cases
+that take upstream more than half a second are left out.
+
 ## Loading time
 
-`loadArith` (640 theorems) takes about 17 s in the interpreter and 1.2 s compiled, of which
+`loadArith` (646 theorems) takes about 17 s in the interpreter and 1.2 s compiled, of which
 `arith.ml` 13 s and 0.9 s. Hence `precompileModules = true` is set in `lakefile.toml`. The files after
 it take, compiled: `wf.ml` 0.7 s, `calc_num.ml` 0.5 s, `normalizer.ml` 0.1 s, `grobner.ml` 0.1 s, `ind_types.ml` 0.15 s.
 

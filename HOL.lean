@@ -55,6 +55,7 @@ import HOL.Proof.Metis.Net
 import HOL.Proof.Metis.Rewrite
 import HOL.Proof.Metis.Resolution
 import HOL.Proof.Metis
+import HOL.Proof.Thecops
 import HOL.Proof.Quot
 import HOL.Proof.Impconv
 import HOL.Proof.Hashtbl

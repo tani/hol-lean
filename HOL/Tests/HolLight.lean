@@ -20,6 +20,8 @@ variable {α β : Type} [Nonempty α] [Nonempty β]
 example (P Q : α → Prop) : (∃ x, P x ∨ Q x) ↔ (∃ x, P x) ∨ ∃ x, Q x := by hol_light "MESON_TAC[]"
 example (P Q : α → Prop) (a : α) : (∀ x, P x → Q x) → P a → ∃ x, Q x := by hol_light "MESON_TAC[]"
 example (P : α → α → Prop) : ¬ ∃ x, ∀ y, P y x ↔ ¬ P y y := by hol_light "METIS_TAC[]"
+example (P : α → α → Prop) : ¬ ∃ x, ∀ y, P y x ↔ ¬ P y y := by hol_light "LEANCOP_TAC[]"
+example (P : α → α → Prop) : ¬ ∃ x, ∀ y, P y x ↔ ¬ P y y := by hol_light "NANOCOP_TAC[]"
 example (m : α → α → α) (i : α → α) (e : α) (h1 : ∀ x y z, m x (m y z) = m (m x y) z)
     (h2 : ∀ x, m e x = x) (h3 : ∀ x, m (i x) x = e) : ∀ x, m x (i x) = e := by
   hol_light "ASM_METIS_TAC[]" using h1, h2, h3

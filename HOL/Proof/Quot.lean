@@ -1,4 +1,4 @@
-import HOL.Proof.Metis
+import HOL.Proof.Thecops
 /-
 Tools for defining quotient types and lifting first order theorems: `quot.ml` of HOL Light
 (John Harrison, University of Cambridge Computer Laboratory; copyright University of

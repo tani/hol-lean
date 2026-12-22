@@ -694,7 +694,9 @@ def create_congruence_axiom (pflag : Bool) : Term × Nat → HolM Thm
     let th2 : Thm ← if pflag then MATCH_MP eq_elim th1 else pure th1
     itlistM (fun e th => imp_elim_RULE (DISCH e th)) (hyp th2) th2
 
-def create_equality_axioms (tms : List Term) : HolM (List Thm) := do
+/-- `create_equality_axioms` with the theorems about an equality `(=):A->A->bool` that are
+taken for each equality -/
+def create_equality_axioms_with (eq_thms : HolM Thm) (tms : List Term) : HolM (List Thm) := do
   let (preds, funs) := itlist fm_consts tms ([], [])
   let (eqs0, noneqs) := preds.partition fun (t, _) => isEqConst t
   if eqs0.isEmpty then return [] else
@@ -708,6 +710,8 @@ def create_equality_axioms (tms : List Term) : HolM (List Thm) := do
     let tyins ← type_match (.fn aty (.fn aty .bool)) (type_of eq) []
     return unionBy equals_thm (← eq_thms.mapM fun th => INST_TYPE tyins th) acc) eqs []
   return equivs ++ pcongs ++ fcongs
+
+def create_equality_axioms : List Term → HolM (List Thm) := create_equality_axioms_with eq_thms
 
 end Meson
 

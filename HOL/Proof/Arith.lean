@@ -1824,6 +1824,7 @@ def loadArith : HolM Unit := do
   loadCanon
   loadMeson
   loadMetis
+  loadThecops
   loadQuot
   loadImpconv
   loadSat

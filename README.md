@@ -127,8 +127,7 @@ lake build
 
 | | 本家のファイル |
 |---|---|
-| 移植済み(一部の省略あり) | `fusion` `basics` `nets` `printer` `preterm` `parser` `equal` `bool` `drule` `tactics` `itab` `simp` `theorems` `ind_defs` `class` `trivia` `canon` `meson` `firstorder` `metis` `quot` `impconv` `sat` `smt` `pair` `compute` `nums` `recursion` `arith` `wf` `calc_num` `normalizer` `grobner` `ind_types`、`lib` の一部 |
-| `ind_types` までで未移植 | `thecops` |
+| 移植済み(一部の省略あり) | `fusion` `basics` `nets` `printer` `preterm` `parser` `equal` `bool` `drule` `tactics` `itab` `simp` `theorems` `ind_defs` `class` `trivia` `canon` `meson` `firstorder` `metis` `thecops` `quot` `impconv` `sat` `smt` `pair` `compute` `nums` `recursion` `arith` `wf` `calc_num` `normalizer` `grobner` `ind_types`、`lib` の一部 |
 | 未移植 | `ind_types` より後のすべて: `lists`、実数、整数、集合など、および `Library/`、`Multivariate/` など |
 
 このため、`ARITH_TAC`、`ARITH_RULE`、実数、`define` などや、リストの関数(`APPEND` など)はまだ使えません。省略と相違の一覧は [PORTING.md](PORTING.md) にあります。

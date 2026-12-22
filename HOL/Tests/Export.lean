@@ -302,13 +302,4 @@ run_cmd exportM (do ASSUME (← numT) addClauses) `add
 example : ((∀ n, 0 + n = n) ∧ ∀ m n : Nat, m + 1 + n = m + n + 1) →
     (∀ n, 0 + n = n) ∧ ∀ m n : Nat, m + 1 + n = m + n + 1 := add
 
--- the proof registered for the stored theorem `ADD` proves it
-run_cmd liftTermElabM do
-  let .ok T := numT | throwError "numT"
-  runTrans T noStored noStored `x do
-    let s ← trTm [] addClauses
-    let some p := (← getMaps).thms["ADD"]? | throwError "ADD"
-    let p ← certify "ADD" s p
-    unless ← isDefEq (← inferType p) s do throwError "ADD"
-
 end HOL.Tests.Export

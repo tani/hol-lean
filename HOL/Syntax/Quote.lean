@@ -12,7 +12,8 @@ computation runs, with the constants and the parse status of that time.  In a `d
 block one writes `(← hol!`p /\ q`)`.
 
 This is what the camlp5 extension `pa_j` does for HOL Light (John Harrison): a
-quotation beginning with a colon is a type, any other one a term.
+quotation beginning with a colon is a type, any other one a term.  Inside of the commands
+of `HOL/Frontend` quotations are written without `hol!`.
 -/
 namespace HOL
 open Lean Parser

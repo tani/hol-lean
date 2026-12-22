@@ -13,8 +13,6 @@ import HOL.Kernel.Subst
 import HOL.Kernel.Theory
 import HOL.Kernel.Thm
 import HOL.Kernel.CTerm
-import HOL.Kernel.Tests
-import HOL.Tests.Nonvacuous
 import HOL.Export.Prf
 import HOL.Export.Lemmas
 import HOL.Export.Ext
@@ -24,10 +22,6 @@ import HOL.Export.Clean
 import HOL.Export.Translate
 import HOL.Export.Export
 import HOL.Export.Reflect
-import HOL.Tests.ExportRules
-import HOL.Tests.Export
-import HOL.Tests.Export2
-import HOL.Tests.ExportReflect
 import HOL.Proof.ConvNet
 import HOL.Proof.Monad
 import HOL.Syntax.Basics
@@ -55,8 +49,9 @@ import HOL.Proof.Pair
 import HOL.Proof.Nums
 import HOL.Proof.Recursion
 import HOL.Proof.Arith
-import HOL.Tests.Syntax
-import HOL.Tests.Tactics
-import HOL.Tests.Simp
-import HOL.Tests.Arith
-import HOL.Audit
+import HOL.Frontend.State
+import HOL.Frontend.Syntax
+import HOL.Frontend.Commands
+import HOL.Frontend.Tactic
+import HOL.Library.Core
+import HOL.Library.Export

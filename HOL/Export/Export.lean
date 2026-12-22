@@ -49,11 +49,47 @@ partial def fixBinders : Expr → Expr
     else .forallE n t b bi
   | e => e
 
-/-- Fail if a theorem depends on other axioms than the three of Lean. -/
-def checkAxioms (declName : Name) : MetaM Unit := do
-  for a in ← collectAxioms declName do
+/-- Fail if one of the theorems depends on other axioms than the three of Lean. -/
+def checkAxioms (declNames : List Name) : MetaM Unit := withoutModifyingEnv do
+  -- a theorem using all of them, so that common dependencies are visited once
+  let tmp := `HOL.Export ++ `_allTheorems
+  let value ← declNames.foldlM (init := .const ``True.intro []) fun e n => do
+    return .app (.lam `h (← getConstInfo n).type e .default) (.const n [])
+  addDecl <| .thmDecl { name := tmp, levelParams := [], type := .const ``True [], value }
+  for a in ← collectAxioms tmp do
     unless [``propext, ``Classical.choice, ``Quot.sound].contains a do
-      throwError "hol export: '{declName}' depends on the axiom '{a}'"
+      throwError "hol export: the axiom '{a}' is used by one of {declNames}"
+
+/-- Translate `th` as the theorem `rawName`; return the statement and the variables
+abstracted in it. -/
+def exportRaw (th : Thm) (rawName : Name) : TransM (Expr × Array Expr) := do
+  let r ← trPrf th.prf
+  let concl ← trTm [] th.concl
+  unless concl == r.concl do
+    throwError "hol export: the proof object proves{indentExpr r.concl}\ninstead of{indentExpr concl}"
+  let hyps ← th.hyps.mapM (trTm [] · >>= hypVar)
+  -- the proof must not use more hypotheses than the theorem has
+  for h in (← collect {} r.proof).hyps do
+    unless hyps.contains (.fvar h) do throwError "hol export: undischarged hypothesis"
+  let mut vs ← collect {} concl
+  for h in hyps do vs ← collect vs h
+  let xs ← vs.sorted
+  -- hypotheses in the order of the theorem
+  let xs := xs.extract 0 (xs.size - vs.hyps.size) ++ hyps.toArray
+  let s ← abstractVars true xs concl
+  addThm rawName s (← abstractVars false xs (← closeProof xs r.proof))
+  return (s, xs)
+
+/-- Declare the native form `declName` of the theorem `rawName` with statement `s`. -/
+def exportNative (rawName : Name) (s : Expr) (declName : Name) : MetaM Unit := do
+  let (s', e) ← clean s
+  let value ← mkEqMP e (.const rawName [])
+  addDecl <| .thmDecl { name := declName, levelParams := [], type := fixBinders s', value }
+
+/-- Leave the environment unchanged by a failing computation. -/
+def restoringEnv {α : Type} (x : MetaM α) : MetaM α := do
+  let env ← getEnv
+  try x catch e => setEnv env; throw e
 
 /-- Translate the theorem `th` and declare it as the Lean theorem `declName`.
 
@@ -66,32 +102,37 @@ justified the type definitions (only needed for types without a Lean counterpart
 The unprocessed translation is `declName.raw`.  If the export fails, the environment is
 left unchanged. -/
 def exportThm (th : Thm) (stored : String → Option Thm) (declName : Name)
-    (tyWitness : String → Option Thm := fun n => stored (tyWitnessName n)) : MetaM Unit := do
-  let env ← getEnv
-  try main catch e => setEnv env; throw e
-where main : MetaM Unit := do
-  let rawName := declName ++ `raw
-  let (s, raw) ← runTrans th.thy stored tyWitness declName do
-    let r ← trPrf th.prf
-    let concl ← trTm [] th.concl
-    unless concl == r.concl do
-      throwError "hol export: the proof object proves{indentExpr r.concl}\ninstead of{indentExpr concl}"
-    let hyps ← th.hyps.mapM (trTm [] · >>= hypVar)
-    -- the proof must not use more hypotheses than the theorem has
-    for h in (← collect {} r.proof).hyps do
-      unless hyps.contains (.fvar h) do throwError "hol export: undischarged hypothesis"
-    let mut vs ← collect {} concl
-    for h in hyps do vs ← collect vs h
-    let xs ← vs.sorted
-    -- hypotheses in the order of the theorem
-    let xs := xs.extract 0 (xs.size - vs.hyps.size) ++ hyps.toArray
-    let s ← abstractVars true xs concl
-    addThm rawName s (← abstractVars false xs (← closeProof xs r.proof))
-    return (s, .const rawName [])
-  let (s', e) ← clean s
-  let value ← mkEqMP e raw
-  addDecl <| .thmDecl { name := declName, levelParams := [], type := fixBinders s', value }
-  checkAxioms declName
+    (tyWitness : String → Option Thm := fun n => stored (tyWitnessName n)) : MetaM Unit :=
+  restoringEnv do
+    let rawName := declName ++ `raw
+    let (s, _) ← runTrans th.thy stored tyWitness declName (exportRaw th rawName)
+    exportNative rawName s declName
+    checkAxioms [declName]
+
+/-- Export many theorems of the theory `T`; faster than one after the other. -/
+def exportThms (T : Theory) (ths : List (Thm × Name)) (stored : String → Option Thm)
+    (tyWitness : String → Option Thm := fun n => stored (tyWitnessName n)) : MetaM Unit :=
+  restoringEnv do
+    let l ← runTrans T stored tyWitness `HOL.Theorem do
+      ths.mapM fun (th, declName) => do
+        let rawName := declName ++ `raw
+        modify fun s => { s with auxPrefix := declName, auxIdx := 0 }
+        return (rawName, (← exportRaw th rawName).1, declName)
+    for (rawName, s, declName) in l do exportNative rawName s declName
+    checkAxioms (ths.map (·.2))
+
+/-- Define Lean counterparts for the constants and types of `T` that have none.  Done right
+after a declaration, this prevents that two modules define the same counterpart. -/
+def exportDecls (T : Theory) (stored : String → Option Thm)
+    (tyWitness : String → Option Thm := fun n => stored (tyWitnessName n)) : MetaM Unit :=
+  restoringEnv do
+    runTrans T stored tyWitness `HOL.Theorem do
+      for d in T.decls.reverse do
+        let maps ← getMaps
+        match d with
+        | .constDef c _ => unless maps.consts.contains c do discard <| constMap c
+        | .typeDef n .. => unless maps.types.contains n do discard <| typeMap n
+        | _ => pure ()
 
 /-- `exportThm` as a command. -/
 def exportThmCmd (th : Thm) (stored : String → Option Thm) (declName : Name)

@@ -1,8 +1,17 @@
 name = "HOLLight4"
 version = "0.1.0"
-defaultTargets = ["HOL"]
+defaultTargets = ["HOL", "Tests", "Examples"]
 
 [[lean_lib]]
 name = "HOL"
 # compiled code runs the theory files about 13 times as fast as the interpreter
 precompileModules = true
+
+# The tests are not imported by `HOL`, so that users do not get their definitions.
+[[lean_lib]]
+name = "Tests"
+globs = ["HOL.AllTests", "HOL.Tests.Frontend", "HOL.Tests.HolLight", "HOL.Tests.State", "HOL.Tests.State2"]
+
+[[lean_lib]]
+name = "Examples"
+globs = ["Examples.+"]

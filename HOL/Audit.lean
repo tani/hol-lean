@@ -1,5 +1,7 @@
 import HOL.Semantics.Extension
 import HOL.Kernel.CTerm
+import HOL.Library.Export
+import HOL.Frontend.Tactic
 /-
 Audit of the axioms.  The build fails if one of the results or rules below depends
 on anything but Lean's three standard axioms `propext`, `Classical.choice` and
@@ -189,3 +191,55 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 /-- info: 'HOL.Theory.join' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.Theory.join
+
+/-! ### Exported theorems
+
+`HOL.Export.checkAxioms` makes this check for every exported theorem.  Here it is repeated for
+some of them, and for all at once. -/
+
+/-- info: HOL.ADD_COMM (m n : Nat) : m + n = n + m -/
+#guard_msgs in #check HOL.ADD_COMM
+example : ∀ m n : Nat, m + n = n + m := HOL.ADD_COMM
+
+/-- info: 'HOL.ADD_COMM' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.ADD_COMM
+
+open HOL.Native in
+section
+-- theorems.ml
+example {A : Type} [Nonempty A] (P Q : A → Prop) : (∀ x, P x ∧ Q x) ↔ (∀ x, P x) ∧ ∀ x, Q x :=
+  FORALL_AND_THM P Q
+example (p q r : Prop) : (p ∧ q) ∧ r ↔ p ∧ q ∧ r := (CONJ_ASSOC p q r).symm
+-- class.ml
+example (p : Prop) : p ∨ ¬p := EXCLUDED_MIDDLE p
+example {A B : Type} [Nonempty A] [Nonempty B] (P : A → B → Prop) :
+    (∀ x, ∃ y, P x y) ↔ ∃ f : A → B, ∀ x, P x (f x) := SKOLEM_THM P
+-- pair.ml, nums.ml
+example {A B : Type} [Nonempty A] [Nonempty B] (p : A × B) : ∃ x y, p = (x, y) := PAIR_SURJECTIVE p
+example (P : Nat → Prop) : (P 0 ∧ ∀ n, P n → P (n + 1)) → ∀ n, P n := num_INDUCTION P
+-- arith.ml
+example (m n p : Nat) : m * (n + p) = m * n + m * p := LEFT_ADD_DISTRIB m n p
+example (m n : Nat) : ¬ n = 0 → m = m / n * n + m % n ∧ m % n < n := DIVISION m n
+example (P : Nat → Prop) : (∃ n, P n) ↔ ∃ n, P n ∧ ∀ m, m < n → ¬ P m := num_WOP P
+end
+
+/-- info: 'HOL.Native.FORALL_AND_THM' depends on axioms: [propext, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Native.FORALL_AND_THM
+
+/-- info: 'HOL.Native.SKOLEM_THM' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Native.SKOLEM_THM
+
+/-- info: 'HOL.Native.DIVISION' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Native.DIVISION
+
+-- all theorems of the library
+open Lean in
+run_meta do
+  let names := (← getEnv).constants.fold (init := []) fun l n _ =>
+    if (`HOL.Native).isPrefixOf n then n :: l else l
+  if names.length < 900 then throwError "{names.length}"
+  HOL.Export.checkAxioms names

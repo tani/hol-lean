@@ -1,0 +1,254 @@
+import HOL.Frontend.State
+import HOL.Proof.Tactics
+/-
+The syntax of tactics and other ML expressions in the commands of the frontend.
+
+A *HOL block* is a Lean term in which some notations of ML, as HOL Light uses it with its
+preprocessor (`pa_j`, John Harrison and others), are allowed in addition:
+
+  `!x. P x`, `:num`           quotations; elsewhere in a Lean file `` `foo`` stays a name
+  REWRITE_TAC[ADD; MULT]      no space before `[`, `(` and a quotation; `;` in lists
+  fun th -> MP_TAC th
+  MATCH_MP_TAC o GEN_ALL
+
+The namespace `HOL` is open in a block.  Quotations are parsed as HOL terms when the
+block is elaborated, so that mistakes are reported at the quotation.  Every operand of
+`THEN` etc. is marked with its position, so that a failing tactic is reported there, with
+the goal at which it failed.
+-/
+namespace HOL.Frontend
+open Lean Parser
+
+/-! ### Parsers -/
+
+/-- The parser option that is set inside of HOL blocks only. -/
+def blockOption : Name := `hol.block
+
+/-- Outside of HOL blocks, fail like a term parser at a token that begins no term. -/
+def inBlockFn : ParserFn := fun c s =>
+  if c.options.getBool blockOption then s else
+  let s := tokenFn ["term"] c s
+  if s.hasError then s else s.mkUnexpectedTokenError "term"
+
+/-- Succeeds in HOL blocks only, without consuming anything. -/
+def inBlock : Parser := { fn := inBlockFn, info := epsilonInfo }
+@[combinator_parenthesizer inBlock] def inBlock.parenthesizer : PrettyPrinter.Parenthesizer := pure ()
+@[combinator_formatter inBlock] def inBlock.formatter : PrettyPrinter.Formatter := pure ()
+
+/-- `quotation` for the tables of the term parser: with the tokens Lean sees at a backquote. -/
+def quotationTk : Parser := { quotation with info := {
+  collectTokens := ("`" :: ·)
+  firstTokens := .tokens ["`", "name", "`("] } }
+@[combinator_parenthesizer quotationTk] def quotationTk.parenthesizer := quotation.parenthesizer
+@[combinator_formatter quotationTk] def quotationTk.formatter := quotation.formatter
+
+/-- Parse with the notations of HOL blocks and the namespace `HOL` opened. -/
+def withBlockFn (p : ParserFn) : ParserFn := adaptUncacheableContextFn (fun c =>
+  let env := parserExtension.activateScoped c.env `HOL
+  { c with
+    env
+    openDecls := .simple `HOL [] :: c.openDecls
+    options := c.options.setBool blockOption true
+    tokens := (parserExtension.getState env).tokens }) p
+
+def withBlock (p : Parser) : Parser := withFn withBlockFn p
+@[combinator_parenthesizer withBlock] def withBlock.parenthesizer
+  (p : PrettyPrinter.Parenthesizer) := p
+@[combinator_formatter withBlock] def withBlock.formatter (p : PrettyPrinter.Formatter) := p
+
+/-- An ML expression of HOL Light, see the beginning of `HOL/Frontend/Syntax.lean`. -/
+def holBlock := leading_parser withBlock termParser
+@[combinator_parenthesizer holBlock] def holBlock.parenthesizer : PrettyPrinter.Parenthesizer :=
+  PrettyPrinter.Parenthesizer.node.parenthesizer ``holBlock (termParser.parenthesizer 0)
+@[combinator_formatter holBlock] def holBlock.formatter : PrettyPrinter.Formatter :=
+  PrettyPrinter.Formatter.node.formatter ``holBlock termParser.formatter
+
+/-- `` `tm` `` or `` `:ty` `` in a HOL block. -/
+@[term_parser] def blockQuote := leading_parser:maxPrec inBlock >> quotationTk
+
+private def elems : Parser :=
+  sepBy (withoutPosition termParser) ", " (symbol ", " <|> symbol "; ") (allowTrailingSep := true)
+/-- `[A; B; C]` in a HOL block. -/
+@[term_parser] def blockList := leading_parser:maxPrec inBlock >> "[" >> elems >> "]"
+/-- `fun x -> e` in a HOL block. -/
+@[term_parser] def blockFun := leading_parser:maxPrec
+  inBlock >> "fun " >> many1 (ppSpace >> termParser maxPrec) >> " -> " >> termParser
+
+private def openParenFn : ParserFn := fun c s =>
+  if h : c.atEnd s.pos then s.mkEOIError else
+  if c.get' s.pos h == '(' then s else s.mkError "'('"
+private def openParen : Parser := { fn := openParenFn, info := epsilonInfo }
+@[combinator_parenthesizer openParen] private def openParen.parenthesizer :
+  PrettyPrinter.Parenthesizer := pure ()
+@[combinator_formatter openParen] private def openParen.formatter : PrettyPrinter.Formatter := pure ()
+
+/-- An application without a space, `REWRITE_TAC[th]`, in a HOL block. -/
+@[term_parser] def blockApp := trailing_parser:maxPrec:maxPrec
+  checkNoWsBefore >> inBlock >> (blockList <|> blockQuote <|> (openParen >> termParser maxPrec))
+
+/-! ### Translation to Lean's syntax -/
+
+/-- So that functions like `TAUT` can be used as conversions, `CONV_TAC TAUT`. -/
+instance : Coe (HolM HOL.Term → HolM Thm) Conv := ⟨fun c => return fun tm => c tm⟩
+
+/-- Mark a tactic with its position in the file. -/
+def located (start stop : Nat) (tac : Tactic) : Tactic := do
+  let fail (g : Option Goal) (e : String) : HolM Goalstate := do
+    -- the innermost position counts
+    if e.startsWith "\x01" then failwith e
+    modify fun st => { st with failed_goal := g }
+    failwith s!"\x01{start}:{stop}\x01{e}"
+  let tac ← tryCatch tac fun e => do discard <| fail none e; failwith e
+  return fun g => tryCatch (tac g) (fail (some g))
+
+/-- Position, if known, and text of an error message. -/
+def splitError (e : String) : Option (Nat × Nat) × String :=
+  match e.splitOn "\x01" with
+  | "" :: pos :: msg => (do
+      let [a, b] := pos.splitOn ":" | none
+      return (← a.toNat?, ← b.toNat?), "\x01".intercalate msg)
+  | _ => (none, e)
+
+/-- The infix operators on tactics, conversions and theorem tacticals. -/
+private def operators : List (Name × Name) := [
+  (`HOL.term_THEN_, ``then_), (`HOL.term_THENL_, ``thenl_), (`HOL.term_ORELSE_, ``orelse_),
+  (`HOL.term_THENC_, ``thenc_), (`HOL.term_ORELSEC_, ``orelsec_),
+  (`HOL.term_THEN_TCL_, ``then_tcl_), (`HOL.term_ORELSE_TCL_, ``orelse_tcl_)]
+private def tacticals : List Name := [`HOL.term_THEN_, `HOL.term_THENL_, `HOL.term_ORELSE_]
+
+/-- A function and arguments, with applications without a space undone. -/
+private partial def flatten (stx : Syntax) : Syntax × Array Syntax :=
+  if stx.isOfKind ``blockApp then
+    let (f, as) := flatten stx[0]
+    (f, as.push stx[1])
+  else if stx.isOfKind ``Lean.Parser.Term.app then
+    let (f, as) := flatten stx[0]
+    (f, stx[1].getArgs.foldl (init := as) fun as a =>
+      if a.isOfKind ``blockApp then
+        let (b, bs) := flatten a
+        as.push b ++ bs
+      else as.push a)
+  else (stx, #[])
+
+/-- Translate the notations of ML and mark tactics. -/
+partial def expandBlock (stx : Syntax) : MacroM Syntax := withRef stx do
+  if stx.isOfKind choiceKind then
+    let mine := stx.getArgs.find? fun s => [``blockApp, ``blockList, ``blockFun, ``blockQuote].contains s.getKind
+    match mine with
+    | some s => return ← expandBlock s
+    | none => return stx.setArgs (← stx.getArgs.mapM expandBlock)
+  if stx.isOfKind ``blockApp || stx.isOfKind ``Lean.Parser.Term.app then
+    let (f, as) := flatten stx
+    -- `f a o g b` is `(f a) o (g b)`
+    let isO (s : Syntax) : Bool := s.isIdent && s.getId.eraseMacroScopes == `o
+    let parts := as.foldl (init := #[#[f]]) fun parts a =>
+      if isO a then parts.push #[] else parts.modify (parts.size - 1) (·.push a)
+    let parts ← parts.mapM fun p => do
+      let p ← p.mapM fun a => return (⟨← expandBlock a⟩ : Lean.Term)
+      let some f := p[0]? | Macro.throwError "an argument of `o` is missing"
+      if p.size = 1 then return f
+      let r ← `($f $(p.extract 1 p.size)*)
+      return ⟨r.raw.setInfo stx.getHeadInfo⟩
+    let some last := parts.back? | return stx
+    return ← parts.pop.foldrM (init := last.raw) fun f g => do
+      return (← `($f ∘ $(⟨g⟩))).raw
+  if stx.isOfKind ``blockList then
+    let es ← stx[1].getSepArgs.mapM fun a => return (⟨← expandBlock a⟩ : Lean.Term)
+    return (← `([$es,*])).raw
+  if stx.isOfKind ``blockFun then
+    let xs ← stx[1].getArgs.mapM fun a => return (⟨← expandBlock a⟩ : Lean.Term)
+    return (← `(fun $[$xs:term]* => $(⟨← expandBlock stx[3]⟩))).raw
+  let stx' := stx.setArgs (← stx.getArgs.mapM expandBlock)
+  let some op := operators.lookup stx.getKind | return stx'
+  let l := stx'[0]
+  let mut r := stx'[2]
+  if stx.isOfKind `HOL.term_THENL_ then
+    -- mark the tactics of the list
+    let orig := stx[2]
+    if orig.isOfKind ``blockList || orig.isOfKind `«term[_]» || orig.isOfKind choiceKind then
+      if let `([$es,*]) := r then
+        let orig := if orig.isOfKind choiceKind then orig[0] else orig
+        let es' ← (orig[1].getSepArgs.zip es.getElems).mapM fun (o, e) => do
+          return (⟨← mark o e⟩ : Lean.Term)
+        r := (← `([$es',*])).raw
+  else if tacticals.contains stx.getKind then r ← mark stx[2] r
+  let l ← if tacticals.contains stx.getKind then mark stx[0] l else pure l
+  return (← `($(mkCIdent op) $(⟨l⟩) $(⟨r⟩))).raw
+where
+  /-- Mark the tactic `stx`, which comes from `orig`. -/
+  mark (orig stx : Syntax) : MacroM Syntax := withRef orig do
+    if tacticals.contains orig.getKind then return stx else
+    let some r := orig.getRange? | return stx
+    return (← `(HOL.Frontend.located $(quote r.start.byteIdx) $(quote r.stop.byteIdx)
+      ($(⟨stx⟩) : HOL.Tactic))).raw
+
+/-- The term that a block of type `HOL.Tactic` stands for. -/
+def expandTactic (block : Syntax) : MacroM Lean.Term := do
+  return ⟨← expandBlock.mark block[0] (← expandBlock block[0])⟩
+
+/-! ### Quotations -/
+
+section
+open Elab Term
+
+/-- The text of a quotation, and whether it is a type. -/
+def quotationText (stx : Syntax) : String × Bool :=
+  let text := (stx.isLit? `HOL.quotation).getD "``"
+  let text := ((text.drop 1).dropEnd 1).toString
+  if text.startsWith ":" then ((text.drop 1).toString, true) else (text, false)
+
+variable {m : Type → Type} [Monad m] [MonadEnv m] [MonadError m] [MonadLog m] [AddMessageContext m]
+  [MonadOptions m]
+
+/-- Log the warnings of a computation. -/
+def logHolWarnings (ref : Syntax) (st : HolState) : m Unit := do
+  for w in st.messages.reverse do
+    let w := if w.startsWith "Warning: " then (w.drop 9).toString else w
+    logWarningAt ref (toMessageData w)
+
+/-- Run a computation in the present state, not changing it; errors are reported at `ref`. -/
+def runAt {α : Type} (ref : Syntax) (x : HolM α) : m α := do
+  match x.run (← getHol) with
+  | .ok a st => logHolWarnings ref st; return a
+  | .error e _ => throwErrorAt ref (toMessageData (splitError e).2)
+
+/-- The term in a quotation. -/
+def quotationTerm (stx : Syntax) : m HOL.Term := do
+  let (text, isType) := quotationText stx
+  if isType then throwErrorAt stx "a HOL term is expected here, not a type"
+  runAt stx (parse_term text)
+
+@[term_elab blockQuote] def elabBlockQuote : TermElab := fun stx ty? => do
+  let (text, isType) := quotationText stx[0]
+  if isType then
+    discard <| runAt stx[0] (parse_type text)
+    elabTerm (← `(HOL.parse_type $(quote text))) ty?
+  else
+    discard <| runAt stx[0] (parse_term text)
+    elabTerm (← `(HOL.parse_term $(quote text))) ty?
+
+/-- Elaborate an expanded block with the namespace `HOL` opened. -/
+def elabBlock (block : Lean.Term) (type : Expr) : TermElabM Expr :=
+  withTheReader Core.Context (fun c => { c with
+    openDecls := .simple `HOL [] :: c.openDecls }) do
+  withOptions (·.setBool `autoImplicit false) do
+  withoutErrToSorry do
+    let e ← withSynthesize <| elabTermEnsuringType block type
+    let e ← instantiateMVars e
+    if e.hasExprMVar then throwErrorAt block "this expression has unresolved holes{indentExpr e}"
+    return e
+
+/-- Run `e : TacticM Unit`. -/
+def evalAction (e : Expr) : Lean.Elab.Tactic.TacticM Unit := Lean.Elab.Tactic.withMainContext do
+  let e ← exprToSyntax e
+  Lean.Elab.Tactic.evalTactic (← `(tactic| run_tac $e:term))
+
+/-- Run `e : TacticM Unit` for a command. -/
+def evalActionCommand (e : Expr) : TermElabM Unit := do
+  let g ← Meta.mkFreshExprMVar (mkConst ``True)
+  discard <| Lean.Elab.Tactic.run g.mvarId! do
+    evalAction e
+    Lean.Elab.Tactic.setGoals []
+end
+
+end HOL.Frontend

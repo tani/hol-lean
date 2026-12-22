@@ -11,12 +11,13 @@ example (p q : Prop) : (p → p) ∧ (q → q) := twice p q
 run_cmd exportM (do defn (← T₂') "K-I") `KI_def
 run_cmd exportM (do return (← T₂).2.2.2) `rep_abs stored₂
 
--- nothing has been translated or defined twice
+-- nothing has been translated or defined twice; translations of stored theorems have
+-- private names
 #guard_msgs in run_cmd do
   let env ← getEnv
-  for n in [`HOL.Theorem.TWICE_1, `HOL.Theorem.IMP_REFL_1, `HOL.Const.dest_pr_1, `HOL.Types.pr_1,
-      `HOL.Const ++ .mkSimple "K-I_1"] do
-    if env.contains n then throwError "{n} is declared"
+  let new := env.constants.map₂.foldl (init := #[]) fun l n _ => l.push (privateToUserName n)
+  for n in new do
+    unless n.getString! == "congr_simp" do if [`HOL.Theorem, `HOL.Const, `HOL.Types].any (·.isPrefixOf n) then throwError "{n} is declared"
   unless env.contains (`HOL.Const ++ .mkSimple "K-I") do throwError "K-I"
 
 end HOL.Tests.Export2

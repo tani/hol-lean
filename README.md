@@ -1,0 +1,137 @@
+# HOLLight4
+
+[HOL Light](https://github.com/jrh13/hol-light)(John Harrison ほか作の定理証明器)を Lean 4 の中に再実装したものです。使うのは Lean 4(v4.37.1)本体のライブラリだけで、Mathlib には依存しません。
+
+目的は次の三つです。
+
+1. HOL Light の核(LCF カーネル)と、その上の導出規則・タクティク・理論を、名前・引数の順序・動作をできるだけ変えずに移植する。
+2. 核の規則が健全であること、および HOL Light の標準の公理が無矛盾であることを Lean で証明する。
+3. HOL で証明した定理を、`∀ m n : Nat, m + n = n + m` のような Lean 自身の言葉による定理に変換し、Lean のカーネルに検査させる。
+
+現在移植が済んでいるのは、HOL Light の中核のうち `arith.ml` の終わりまでです。HOL Light 全体ではありません。範囲は「移植の状況」と [PORTING.md](PORTING.md) を見てください。
+
+## 使い方
+
+```lean
+import HOL
+
+hol_prove ID_IMP : `!p:bool. p ==> p` by
+  GEN_TAC THEN
+  DISCH_TAC THEN
+  ACCEPT_TAC (ASSUME `p:bool`)
+
+hol_prove ADD_COMM_AGAIN : `!m n. m + n = n + m` by
+  INDUCT_TAC THEN ASM_REWRITE_TAC[ADD_CLAUSES]
+
+hol_export ADD_COMM_AGAIN as add_comm_again
+#check add_comm_again   -- add_comm_again (m n : Nat) : m + n = n + m
+
+example (P Q : Prop) : (P ∧ Q) → (Q ∧ P) := by
+  hol_light "MESON_TAC[]"
+```
+
+ほかの例は [Examples/Demo.lean](Examples/Demo.lean) にあります。
+
+### コマンド
+
+| コマンド | 意味 |
+|---|---|
+| `` hol_prove NAME : `tm` by tac `` | 定理を証明して `NAME` として登録する |
+| `` hol_define NAME : `f x = ...` `` | `new_definition` |
+| `` hol_new_recursive_definition NAME num_RECURSION : `...` `` | 再帰による定義 |
+| `` hol_new_inductive_definition (A, B, C) : `...` `` | 帰納的定義(規則、帰納法、場合分けの三定理) |
+| `hol_let NAME := e`、`hol_let (A, B) := e` など | ML の `let NAME = e;;`(`e` は定理) |
+| `hol_do e` | 状態だけを変える ML の式。例: `hol_do parse_as_infix ("<+>", (16, "right"))` |
+| `` hol_check `tm` ``、`` hol_check `:ty` `` | 項とその型、または型を表示する |
+| `hol_thm NAME`、`hol_eval e` | 定理、または式の値を表示する |
+| `hol_export NAME as leanName` | Lean の定理として書き出す |
+
+タクティクの部分は Lean の式ですが、HOL Light の書き方もそのまま使えます。バッククォートの項と型、空白なしの適用 `REWRITE_TAC[ADD; MULT]`、`fun th -> ...`、関数の合成 `o` です。これらはコマンドの中だけで有効で、他の場所での Lean の名前リテラル `` `foo `` には影響しません。
+
+構文や型の誤りはその引用の位置に、失敗したタクティクはそのタクティクの位置に、失敗したときのゴールとともに報告されます。
+
+### タクティク `hol_light`
+
+`hol_light "tac"` または `hol_light tac` は、Lean のゴールを HOL のゴールに翻訳し、HOL のタクティクで証明し、その証明を Lean の証明に翻訳し直します。`using h₁, h₂` で渡した仮定は HOL のゴールの仮定になるので、`ASM_MESON_TAC` のように仮定を見るタクティクを使います。
+
+- 翻訳できるもの: 命題論理の結合子、`=`、`↔`、`∀`、`∃`、`if`、`Nat` の数と四則・冪・剰余・比較、組、関数。
+- それ以外の項は変数とみなします。`Type` に属するそれ以外の型は型変数とみなします。
+- HOL の型は空でないので、型変数になる型 `α` には `Nonempty α` が必要です。型クラスか、`α` 型の局所変数から見つけます。
+- `Type 1` 以上の型や、束縛変数に依存する型は扱えず、その旨のエラーになります。
+
+### ファイルをまたぐ状態
+
+宣言、定理、構文の設定などの HOL の状態は `.olean` ファイルに保存され、`import` したファイルに引き継がれます。両方が宣言を加えていて、どちらも他方を `import` していない二つのモジュールを一緒に `import` すると、最初に HOL の状態を使うところでエラーになります。定理を加えただけのモジュールなら一緒に使えます。
+
+定理の名前は HOL の状態全体で一つです。別の定理に同じ名前を使うとエラーになります。
+
+## 保証とその限界
+
+保証は二段階あります。**強いのは、Lean に書き出した定理だけです。**
+
+### 1. Lean に書き出した定理(`hol_export`、`hol_light`、`HOL.Native.*`)
+
+HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean のカーネルが検査します。
+
+信頼する必要があるもの:
+
+- Lean のカーネルと、Lean の三つの公理 `propext`、`Classical.choice`、`Quot.sound`。これ以外の公理を使っていれば書き出しは失敗します。
+
+このプロジェクトの構文解析器、HOL カーネル、タクティク、翻訳器に誤りがあっても、誤った定理が書き出されることはありません。ただし、**書き出された命題が意図したものかどうかは、その Lean の命題を読んで確かめる必要があります。** HOL の定数と Lean の関数の対応(`+` は `Nat` の加法、など)は `HOL/Export/Num.lean` と `Builtin.lean` にあり、証明に現れる定義や公理が対応先で成り立つことを Lean で証明してあります。対応先のない定数は `HOL.Const.名前`、型は `HOL.Types.名前` として自動的に定義されます。
+
+### 2. HOL の中だけの定理(`hol_prove` で登録したもの)
+
+Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lean`):
+
+- `Thm` 型の値は「その理論で導出できる」ことの証明を伴う。これを作る関数は、すべて型検査を通っている。
+- 導出できる文は、理論のすべてのモデルで正しい(`HOL.soundness`、`HOL.Thm.sound'`)。
+- 公理が `ETA_AX`、`SELECT_AX`、`INFINITY_AX` だけの理論にはモデルがあり、矛盾は導けない(`HOL.standard_has_model`、`HOL.consistency_F`)。モデルは Lean の中に作るので、これは Lean の論理に対する相対的な無矛盾性である。
+
+限界:
+
+- 個々の定理は、カーネルの関数を**実行して**得た値です。その定理自体を Lean のカーネルが検査するわけではありません。したがって上に加えて、Lean のコンパイラ、インタプリタ、実行時システム(コンパイルのための C コンパイラを含む)と、`.olean` ファイルが改変されていないことを信頼する必要があります。
+- 表示された定理を信じるには、構文解析器と表示器も信頼する必要があります。
+- `new_axiom`、`mk_thm`、`CHEAT_TAC` は、本家と同じく公理を加えられます。理論が標準の公理だけを使うことは `Decls.standard` で判定できます。付属のライブラリについてはビルド時に検査しています。`hol_let` で公理を加えると警告が出ます。`hol_prove` の中で `CHEAT_TAC` を使うとエラーになります。
+
+本家の HOL Light と同じ動作をすることは証明していません。構文、タクティク、書き換え、MESON、定理の文については、動いている本家と比較する試験が `test/` にあります。
+
+## 構成
+
+| 場所 | 内容 |
+|---|---|
+| `HOL/Spec` | 型、項、理論、導出可能性の定義、標準の公理 |
+| `HOL/Meta`、`HOL/Semantics` | 代入などの補題、モデル、健全性、標準モデル |
+| `HOL/Kernel` | 理論 `Theory`、定理 `Thm`、十の基本規則 |
+| `HOL/Syntax` | 項の操作、構文解析、型推論、表示 |
+| `HOL/Proof` | 状態 `HolState` とモナド `HolM`、導出規則、タクティク、書き換え、MESON、`arith.ml` までの理論 |
+| `HOL/Export` | HOL の証明から Lean の証明への翻訳、定数と型の対応 |
+| `HOL/Frontend` | 状態の保存(`State`)、構文(`Syntax`)、コマンド(`Commands`)、タクティク `hol_light`(`Tactic`) |
+| `HOL/Library` | 理論を読み込んだ状態(`Core`)と、その全定理の Lean 版 `HOL.Native.*`(`Export`) |
+| `HOL/Audit.lean` | 公理への依存の検査 |
+| `HOL/Tests`、`test` | ビルドの中で走る試験と、本家と比較する試験 |
+
+## ビルド
+
+[elan](https://github.com/leanprover/elan) があれば、次だけで済みます。試験と例も含みます。
+
+```
+lake build
+```
+
+4 コアの計算機で、何もない状態から約 2 分 25 秒でした。うち定理全体の Lean への書き出し(`HOL/Library/Export.lean`)が約 17 秒です。理論の読み込みはビルド時に一度だけ行われ、`import HOL` したファイルで最初に状態を使うときにかかるのは約 2.5 ミリ秒です。
+
+本家との比較には、ビルド済みの HOL Light が別に必要です。`test/*/README.md` を見てください。
+
+## 移植の状況
+
+| | 本家のファイル |
+|---|---|
+| 移植済み(一部の省略あり) | `fusion` `basics` `nets` `printer` `preterm` `parser` `equal` `bool` `drule` `tactics` `itab` `simp` `theorems` `ind_defs` `class` `trivia` `canon` `meson` `pair` `nums` `recursion` `arith`、`lib` の一部 |
+| `arith` までで未移植 | `firstorder` `metis` `thecops` `quot` `impconv` `sat` `smt` `compute` |
+| 未移植 | `arith` より後のすべて: `wf`、`calc_num`、`normalizer`、`grobner`、`ind_types`、`lists`、実数、整数、集合など、および `Library/`、`Multivariate/` など |
+
+このため、`ARITH_TAC`、`ARITH_RULE`、`NUM_REDUCE_CONV`、`METIS_TAC`、`IMP_REWRITE_TAC`、リスト、実数、`define`、`define_type` などはまだ使えません。省略と相違の一覧は [PORTING.md](PORTING.md) にあります。
+
+## ライセンス
+
+HOL Light は John Harrison ほかの著作物です。本家のソースを移植したものなので、本家の著作権表示とライセンスを [LICENSE-HOL-Light](LICENSE-HOL-Light) に収めました。

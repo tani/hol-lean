@@ -9,7 +9,7 @@
 | `printer.ml` | `HOL/Syntax/Printer.lean`, `HOL/Syntax/Format.lean` | without colours and user printers |
 | `preterm.ml` | `HOL/Syntax/Preterm.lean` | complete, see below |
 | `parser.ml` | `HOL/Syntax/Parser.lean` | without user parsers |
-| `pa_j` (quotations) | `HOL/Syntax/Quote.lean` | `` hol!`...` `` for terms and types |
+| `pa_j` | `HOL/Syntax/Quote.lean`, `HOL/Frontend/Syntax.lean` | `` hol!`...` `` for terms and types in Lean code; in the commands of the frontend plain backquotes, see below |
 | `equal.ml` | `HOL/Proof/Equal.lean` | complete except `CACHE_CONV` |
 | `bool.ml` | `HOL/Proof/Bool.lean`, parse status at the beginning: `bool_syntax` in `HOL/Proof/Fusion.lean` | complete |
 | `drule.ml` | `HOL/Proof/Drule.lean` | complete |
@@ -75,6 +75,33 @@
   `"new_basic_type_definition:TYNAME"`, for the export.
 * Interactive proofs: `g`, `e`, `b`, `p`, `r` etc. in the namespace `HOL.Interactive` are
   functions in `GoalM`, `HolM` with a goalstack as state.
+
+## Frontend
+
+The commands `hol_prove`, `hol_define` etc. are described in `HOL/Frontend/Commands.lean`, the
+tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstream.
+
+* In these commands ML expressions are Lean terms with some notations of ML in addition:
+  quotations, applications without a space, `;` in lists, `fun x -> e` with one or more
+  patterns, and `o`. The rest of ML is not understood: no `let ... in`, `match`, comments
+  `(* *)`, or the operators `>>`, `|->` etc. Named Lean functions are used as they are, so
+  the differences listed below apply.
+* The state is kept in the `.olean` files, for each module what it adds. There is no
+  toplevel in which a name is bound again: a name of a theorem belongs to one theorem.
+* `hol_prove` keeps only the theorem; other changes of the state by a proof are lost.
+* No interactive display of goals: a failing or unfinished proof shows its goals in the
+  error message. `g`, `e`, `b` etc. exist as functions (`HOL.Interactive`).
+* `hol_light` cannot use types above `Type`, types that may be empty, or types that depend on
+  bound variables.
+
+## Export
+
+* Constants up to `arith.ml` with a counterpart in Lean are listed in `HOL/Export/Builtin.lean` and
+  `HOL/Export/Num.lean`, with proofs of their HOL definitions. `EVEN n` is `n % 2 = 0`,
+  `ODD n` is `n % 2 = 1`, and `FACT` is `HOL.Export.Num.FACT`, as Lean's core library has no names
+  for them. Others, such as `minimal` or `_MATCH`, become definitions `HOL.Const.«name»`.
+* All theorems without hypotheses whose names are ML identifiers are exported as
+  `HOL.Native.«NAME»` in `HOL/Library/Export.lean`.
 
 ## Omissions and differences
 
@@ -149,7 +176,14 @@ inferences of the search, which is the same.
 
 ## Loading time
 
-`loadArith` (560 theorems) takes about 20 s in the interpreter and 1.3 s compiled, of which
-`arith.ml` 17.6 s and 1.1 s. Hence `precompileModules = true` is set in `lakefile.toml`. The
-compilation adds about 20 s to a build from scratch of 85 s. Files checked with
-`lake env lean FILE` run in the interpreter; `lake lean FILE` uses the compiled code.
+`loadArith` (560 theorems) takes about 20 s in the interpreter and 1.4 s compiled, of which
+`arith.ml` 17.6 s and 1.1 s. Hence `precompileModules = true` is set in `lakefile.toml`.
+
+`HOL/Library/Core.lean` runs it once, in the build. Its `.olean` file has 5.7 MB, with all proof
+objects. A file that imports it gets the state in about 2.5 ms, also in the interpreter.
+A module that adds a few theorems or definitions stores about 0.05 to 0.5 MB.
+
+`HOL/Library/Export.lean` translates all theorems to Lean in 17 s (36 MB, mostly proofs).
+
+A build of everything from scratch takes 2 min 25 s on 4 cores, including tests. Files checked
+with `lake env lean FILE` run in the interpreter; `lake lean FILE` uses the compiled code.

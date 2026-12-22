@@ -72,6 +72,9 @@ structure State where
   /-- prefix for the names of auxiliary theorems -/
   auxPrefix : Name := `HOL.Theorem
   auxIdx : Nat := 0
+  /-- Set while a tactic runs: stored theorems that have to be translated become theorems
+  below this name, and nothing is added to the environment extension. -/
+  localPrefix? : Option Name := none
 
 abbrev TransM := ReaderT Context (StateRefT State MetaM)
 
@@ -227,6 +230,13 @@ def freshName (n : Name) : CoreM Name := do
   while (← getEnv).contains (n.appendIndexAfter k) do k := k + 1
   return n.appendIndexAfter k
 
+/-- The name for the translation of the stored theorem `n`.  It is private to the module,
+so that modules that translate the same theorem can be imported together. -/
+def storedName (n : String) : TransM Name := do
+  match (← get).localPrefix? with
+  | some p => freshName (p ++ Name.mkSimple n)
+  | none => freshName (mkPrivateName (← getEnv) (`HOL.Theorem ++ Name.mkSimple n))
+
 def addThm (name : Name) (type value : Expr) : TransM Unit :=
   addDecl <| .thmDecl { name, levelParams := [], type, value }
 
@@ -346,6 +356,8 @@ partial def typeMap (c : String) : TransM TypeMap := do
   match (← getMaps).types[c]?, (← read).types[c]? with
   | some m, _ => return m
   | none, some (.typeDef _ abs rep vs P x) =>
+    if (← get).localPrefix?.isSome then throwError "hol export: the type '{c}' has no {
+      ""}counterpart in Lean yet, and a tactic cannot define it"
     defineType c abs rep vs P x
     match (← getMaps).types[c]? with
     | some m => return m
@@ -410,6 +422,8 @@ partial def constMap (c : String) : TransM (ConstMap × Ty) := do
       checkAuto c m d σ
     return (m, σ)
   | none =>
+    if (← get).localPrefix?.isSome then throwError "hol export: the constant '{c}' has no {
+      ""}counterpart in Lean yet, and a tactic cannot define it"
     match d with
     | .constDef _ rhs =>
       let rhs' ← trTm [] rhs
@@ -656,12 +670,12 @@ partial def trStored (n : String) : TransM Unit := do
       let some th := (← read).stored n | throwError "hol export: no theorem is stored as '{n}'"
       let saved := ((← get).auxPrefix, (← get).auxIdx)
       let (_, xs, s) ← statement th
-      let name ← freshName (`HOL.Theorem ++ Name.mkSimple n)
+      let name ← storedName n
       modify fun s => { s with auxPrefix := name, auxIdx := 0 }
       let r ← trNodes nodes
       modify fun s => { s with auxPrefix := saved.1, auxIdx := saved.2 }
       addThm name s (← abstractVars false xs (← closeProof xs r.proof))
-      addEntry (.exported n name)
+      if (← get).localPrefix?.isNone then addEntry (.exported n name)
       finish n th (.const name [])
       active := active.erase n
       stack := rest

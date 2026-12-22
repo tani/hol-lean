@@ -121,6 +121,8 @@ structure HolState where
   verbose : Bool := false
   /-- warnings and remarks that upstream prints, newest first -/
   messages : List String := []
+  /-- the goal at which the last tactic failed, for error messages (`HOL/Frontend`) -/
+  failed_goal : Option (List (String × Thm) × Term) := none
   deriving Inhabited
 
 /-- Computations with the state of HOL Light that may fail (`Failure s`).  As in

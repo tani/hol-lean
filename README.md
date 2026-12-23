@@ -129,6 +129,22 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 
 このプロジェクトの構文解析器、HOL カーネル、タクティク、翻訳器に誤りがあっても、誤った定理が書き出されることはありません。ただし、**書き出された命題が意図したものかどうかは、その Lean の命題を読んで確かめる必要があります。** HOL の定数と Lean の関数の対応(`+` は `Nat` の加法、など)は `HOL/Export/Num.lean`、`Builtin.lean` と `HOL/Library/Counterparts` にあり、証明に現れる定義や公理が対応先で成り立つことを Lean で証明してあります。対応先のない定数は `HOL.Const.名前`、型は `HOL.Types.名前` として自動的に定義されます。
 
+#### `hol_export` の検証
+
+`hol_export NAME as result` が成功すると、次の三つを参照できます。公開定理名の下の `raw` と `correspondence` は予約されます。
+
+| 宣言 | 内容 |
+|---|---|
+| `result.raw` | HOL の仮定と結論から再構成した命題の証明 |
+| `result.correspondence` | 簡約前と公開時の命題が等しいことの証明 |
+| `result` | 上の等式で `result.raw` を移送した証明 |
+
+`HOL.Export.exportCertified` は元の定理と出力名を添字とする `Receipt` を返します。証明の再生とは独立に、型付き構文から束縛変数を de Bruijn 添字で表した Lean の命題を生成し、再生側と照合します。宣言後は Lean カーネルの環境に対して三つの定理の型を再検査します。対応表も検査対象の環境から読み取ります。従来の `exportThm` と一括書き出しもこの検査を通ります。`hol_light` はこのうち簡約前の検査を使い、最終的には呼び出し側のゴールに対して検査されます。
+
+`HOL.Export.Statement.hol_export_correct` が保証するのは、成功した書き出しの部分正当性です。登録された型・定数を語彙として、元の仮定と結論に対応する式が得られ、各 HOL モデルでの読みが妥当であり、公開命題との等式が Lean の定理になっていることを示します。`standard_export` は標準理論に対するモデルの存在も含みます。`recheck_correct` はインポート後の再検査について同じ保証を与えます。`HOL/Tests/ExportLibrary.lean` では公開定理 3,006 件を再検査します。語彙の解釈は `Reads.con` と `TypeReading.mapped`、カーネルとの境界は `HasTheorem` を参照してください。
+
+任意の対応表の数学的な妥当性、メタプログラムの停止性や全入力での成功、Lean カーネル自体の正しさは保証に含みません。例えば利用者が二つの定数に同じ Lean 項を登録すると、その対応での検査から元の定数の区別は復元できません。入力は HOL Lean の `Thm` で、本家 OCaml の実行との同値性は別問題です。
+
 主な対応は次のとおりです。
 
 | HOL | Lean |
@@ -176,6 +192,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 |---|---|
 | `HOL/Spec` | 型、項、理論、導出可能性の定義、標準の公理 |
 | `HOL/Meta`、`HOL/Semantics` | 代入などの補題、モデル、健全性、標準モデル |
+| `HOL/Embedding.lean`、`HOL/Certified.lean`、`HOL/Fibres.lean` | 型付き項の一意な復元、認証済み項との往復、型代入での自由変数の合流 |
 | `HOL/Kernel` | 理論 `Theory`、定理 `Thm`、十の基本規則 |
 | `HOL/Syntax` | 項の操作、構文解析、型推論、表示 |
 | `HOL/Proof` | 状態 `HolState` とモナド `HolM`、導出規則、タクティク、書き換え、MESON、SAT/SMT、数値と多項式の計算、帰納的な型の定義、実数の構成、線形算術、有理数と整数の計算、整除と gcd、集合、有限和、有限次元の直積 `A^N`、一般の再帰による定義 `define` |

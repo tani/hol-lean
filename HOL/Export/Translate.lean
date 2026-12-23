@@ -69,7 +69,7 @@ structure State where
   /-- hashes of the terms of the present proof, and the translations of its terms by their hash and
   that of the bound variables -/
   tmHashes : Squash TmTable := .mk ∅
-  terms : HashMap (UInt64 × UInt64) Expr := {}
+  terms : HashMap (UInt64 × UInt64) (Term × List (String × Ty) × Expr) := {}
   /-- automatic definitions compared with the HOL definition in this run -/
   checked : HashSet String := {}
   /-- proofs of definitions and axioms brought to the expected form -/
@@ -512,8 +512,7 @@ partial def trConst (c : String) (ty : Ty) : TransM Expr := do
   return r
 
 /-- Translation of a term; `env` lists the bound variables, innermost first.  Common subterms are
-translated once.  They are identified by their hash: a collision would lead to a wrong translation,
-which Lean's kernel rejects. -/
+translated once. Hashes select a candidate only. Check both the term and its binding environment. -/
 partial def trTm (env : List (String × Ty)) (t : Term) : TransM Expr := do
   unless t matches .comb .. | .abs .. do return ← trTmCore env t
   -- the table is taken out of the state, so that it is changed in place
@@ -521,9 +520,10 @@ partial def trTm (env : List (String × Ty)) (t : Term) : TransM Expr := do
   let (h, tb) := hashFast t tb
   modify fun s => { s with tmHashes := tb }
   let key := (h.1, hash env)
-  if let some e := (← get).terms[key]? then return e
+  if let some (u, env', e) := (← get).terms[key]? then
+    if env = env' && @decide _ (Term.fastEq t u) then return e
   let e ← trTmCore env t
-  modify fun s => { s with terms := s.terms.insert key e }
+  modify fun s => { s with terms := s.terms.insert key (t, env, e) }
   return e
 
 partial def trTmCore (env : List (String × Ty)) (t : Term) : TransM Expr := do

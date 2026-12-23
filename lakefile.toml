@@ -16,7 +16,7 @@ globs = ["HOL", "HOL.Mathlib.+", "HOL.Library.Counterparts.+", "HOL.Library.Expo
 [[lean_lib]]
 name = "HOL.Core"
 globs = [
-  "HOL.Core", "HOL.Spec.+", "HOL.Meta.+", "HOL.Semantics.+",
+  "HOL.Core", "HOL.Embedding", "HOL.Certified", "HOL.Fibres", "HOL.Spec.+", "HOL.Meta.+", "HOL.Semantics.+",
   "HOL.Kernel.CTerm", "HOL.Kernel.Order", "HOL.Kernel.Subst", "HOL.Kernel.Theory", "HOL.Kernel.Thm",
   "HOL.Syntax.+", "HOL.Proof.+", "HOL.Export.+", "HOL.Frontend.+", "HOL.Library.Core"
 ]

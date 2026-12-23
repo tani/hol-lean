@@ -13,6 +13,8 @@ import HOL.Kernel.Subst
 import HOL.Kernel.Theory
 import HOL.Kernel.Thm
 import HOL.Kernel.CTerm
+import HOL.Certified
+import HOL.Fibres
 import HOL.Export.Prf
 import HOL.Export.Lemmas
 import HOL.Export.Ext
@@ -21,6 +23,7 @@ import HOL.Export.Num
 import HOL.Export.Clean
 import HOL.Export.Translate
 import HOL.Export.Export
+import HOL.Export.Correctness
 import HOL.Export.Reflect
 import HOL.Proof.Compset
 import HOL.Proof.ConvNet

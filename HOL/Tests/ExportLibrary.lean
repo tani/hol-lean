@@ -117,12 +117,17 @@ end ExportLibraryTests
 They are those at the toplevel of upstream (`test/names`).  Lemmas inside of phrases have names with a dot. -/
 
 open Lean in
+set_option maxHeartbeats 0 in
 run_meta do
   let st ← HOL.Frontend.getHol
   let names := st.theorems.keys.filter HOL.Library.isPublic
   unless names.length = 3006 do throwError "{names.length} public theorems"
+  let env ← getEnv
   for n in names do
-    unless (← getEnv).contains (`HOL.Native ++ .mkSimple n) do throwError "{n} is not exported"
+    let some th := st.theorems[n]? | throwError "missing source {n}"
+    let name := `HOL.Native ++ .mkSimple n
+    unless (HOL.Export.Statement.validated env th name).isSome do
+      throwError "imported export for {n} failed independent validation"
   for n in ["simp1", "eq_refl", "pth_0", "pth_eq'", "elemma0", "INT_GCD_EXISTS_CASES", "NOT_SUC_0"] do
     if st.theorems.contains n then throwError "{n} is the name of a lemma"
   for n in ["SIMPLIFY_WELLDEFINEDNESS_CONV.simp1", "MATCH_CONV.pth_0", "GEN_NNF_CONV.pth_eq'", "NOT_SUC.basic"] do

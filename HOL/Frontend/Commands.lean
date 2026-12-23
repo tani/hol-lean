@@ -312,7 +312,7 @@ elab_rules : command
     let declName ← fullName l
     liftTermElabM do
       -- the proof is translated for the stored theorem, once for all uses
-      withRef n <| Export.exportThm (th.store name) st.stored? declName
+      let _ ← withRef n <| Export.exportCertified (th.store name) st.stored? declName
       addDeclarationRangesFromSyntax declName (← getRef) l
       if let some doc := _doc then addDocString declName (mkNullNode) doc
       Term.addTermInfo' l (mkConst declName) (isBinder := true)

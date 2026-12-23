@@ -1,4 +1,6 @@
 import HOL.Semantics.Extension
+import HOL.Export.Correctness
+import HOL.Fibres
 import HOL.Kernel.CTerm
 import HOL.Library.Export
 import HOL.Frontend.Tactic
@@ -37,6 +39,144 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 /-- info: 'HOL.Theory.sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.Theory.sound
+
+/-! ### Typed embedding, specialization and translation validation -/
+
+/-- info: 'HOL.Embedding.Code.exact_image' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.Code.exact_image
+
+/-- info: 'HOL.Embedding.Code.agrees' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.Code.agrees
+
+/-- info: 'HOL.Embedding.Code.term_subst' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.Code.term_subst
+
+/-- info: 'HOL.Embedding.Code.type_subst' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.Code.type_subst
+
+/-- info: 'HOL.Embedding.Code.derivation' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.Code.derivation
+
+/-- info: 'HOL.Embedding.Code.standard' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.Code.standard
+
+/-- info: 'HOL.Embedding.compatible_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.compatible_iff
+
+/-- info: 'HOL.Embedding.instance_truth' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.instance_truth
+
+/-- info: 'HOL.Embedding.Collision.nonreflection' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.Collision.nonreflection
+
+/-- info: 'HOL.Embedding.Code.erase_compile' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.Code.erase_compile
+
+/-- info: 'HOL.Embedding.roundtrip' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.roundtrip
+
+/-- info: 'HOL.Embedding.inverse' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.inverse
+
+/-- info: 'HOL.Embedding.conclusion_sound' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.conclusion_sound
+
+/-- info: 'HOL.Embedding.closed' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.closed
+
+/-- info: 'HOL.Embedding.instance_sequent' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.instance_sequent
+
+/-- info: 'HOL.Embedding.no_merge' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Embedding.no_merge
+
+/-- info: 'HOL.Export.Statement.lookup_spec' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.lookup_spec
+
+/-- info: 'HOL.Export.Statement.emit_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.emit_correct
+
+/-- info: 'HOL.Export.Statement.premises_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.premises_correct
+
+/-- info: 'HOL.Export.Statement.bind_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.bind_correct
+
+/-- info: 'HOL.Export.Statement.compile_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.compile_correct
+
+/-- info: 'HOL.Export.Statement.publish_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.publish_correct
+
+/-- info: 'HOL.Export.Statement.hasTheorem_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.hasTheorem_iff
+
+/-- info: 'HOL.Export.Statement.validate_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.validate_correct
+
+/-- info: 'HOL.Export.Statement.export_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.export_correct
+
+/-- info: 'HOL.Export.Statement.standard_export' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.standard_export
+
+/-- info: 'HOL.Export.Statement.Receipt.correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.Receipt.correct
+
+/-- info: 'HOL.Export.Statement.ty_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.ty_correct
+
+/-- info: 'HOL.Export.Statement.tys_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.tys_correct
+
+/-- info: 'HOL.Export.Statement.constant_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.constant_correct
+
+/-- info: 'HOL.Export.Statement.equality_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.equality_correct
+
+/-- info: 'HOL.Export.Statement.validate_store' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.validate_store
+
+/-- info: 'HOL.Export.Statement.hol_export_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.hol_export_correct
+
+/-- info: 'HOL.Export.Statement.recheck_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.recheck_correct
 
 /-! ### Theorems of the kernel, and the functions making them outside the rules -/
 

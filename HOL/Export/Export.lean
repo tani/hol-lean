@@ -1,4 +1,4 @@
-import HOL.Export.Translate
+import HOL.Export.Validation
 import HOL.Export.Num
 /-
 Export of HOL theorems as native Lean theorems.
@@ -67,7 +67,7 @@ where
 
 /-- Translate `th` as the theorem `rawName`; return the statement and the variables
 abstracted in it. -/
-def exportRaw (th : Thm) (rawName : Name) : TransM (Expr × Array Expr) := do
+def exportRaw (th : Thm) (rawName : Name) : TransM (Statement.Raw th × Array Expr) := do
   let r ← trPrf th.prf
   let concl ← trTm [] th.concl
   unless concl == r.concl do
@@ -82,8 +82,15 @@ def exportRaw (th : Thm) (rawName : Name) : TransM (Expr × Array Expr) := do
   -- hypotheses in the order of the theorem
   let xs := xs.extract 0 (xs.size - vs.hyps.size) ++ hyps.toArray
   let s ← abstractVars true xs concl
-  addThm rawName s (← abstractVars false xs (← closeProof xs r.proof))
-  return (s, xs)
+  let maps ← getMaps
+  let some ⟨ref, cert⟩ := Statement.checked maps th
+    | throwError "hol export: cannot reconstruct the sequent from the registered vocabulary"
+  unless s == ref do
+    throwError "hol export: replay statement{indentExpr s}does not match the HOL sequent{indentExpr ref}"
+  let raw : Statement.Raw th := ⟨maps, rawName, ref, cert⟩
+  let proof ← abstractVars false xs (← closeProof xs r.proof)
+  addDecl (raw.declaration (ShareCommon.shareCommon' proof))
+  return (raw, xs)
 
 /-- Keep the raw theorem available for replay, and prove the public presentation. -/
 def publicStatement (s : Expr) : MetaM (Expr × Expr) := do
@@ -98,16 +105,22 @@ def publicStatement (s : Expr) : MetaM (Expr × Expr) := do
     | some p => mkEqTrans h p
     | none => pure h)
 
-/-- Declare the native form `declName` of the theorem `rawName` with statement `s`. -/
-def exportNative (rawName : Name) (s : Expr) (declName : Name) : MetaM Unit := do
-  let (s', e) ← publicStatement s
-  let value ← mkEqMP e (.const rawName [])
-  addDecl <| .thmDecl { name := declName, levelParams := [], type := fixBinders s', value }
+/-- Register an explicit kernel-checked equation and the transported theorem. -/
+def exportNative {th : Thm} (raw : Statement.Raw th) (declName : Name) :
+    MetaM (Statement.Receipt th declName) := do
+  let (s', e) ← publicStatement raw.type
+  let (bridge, native) := Statement.publish raw declName (fixBinders s') e
+  addDecl bridge
+  addDecl native
+  let some receipt := Statement.validated (← getEnv) th declName
+    | throwError "hol export: kernel validation failed for {declName}"
+  return receipt
 
 /-- Leave the environment unchanged by a failing computation. -/
 def restoringEnv {α : Type} (x : MetaM α) : MetaM α := do
   let env ← getEnv
-  try x catch e => setEnv env; throw e
+  try withOptions (fun opts => Lean.debug.skipKernelTC.set opts false) x
+  catch e => setEnv env; throw e
 
 /-- Translate the theorem `th` and declare it as the Lean theorem `declName`.
 
@@ -119,13 +132,20 @@ justified the type definitions (only needed for types without a Lean counterpart
 
 The unprocessed translation is `declName.raw`.  If the export fails, the environment is
 left unchanged. -/
-def exportThm (th : Thm) (stored : String → Option Thm) (declName : Name)
-    (tyWitness : String → Option Thm := fun n => stored (tyWitnessName n)) : MetaM Unit :=
+def exportCertified (th : Thm) (stored : String → Option Thm) (declName : Name)
+    (tyWitness : String → Option Thm := fun n => stored (tyWitnessName n)) :
+    MetaM (Statement.Receipt th declName) :=
   restoringEnv do
     let rawName := declName ++ `raw
-    let (s, _) ← runTrans th.thy stored tyWitness declName (exportRaw th rawName)
-    exportNative rawName s declName
+    let (raw, _) ← runTrans th.thy stored tyWitness declName (exportRaw th rawName)
+    let receipt ← exportNative raw declName
     checkAxioms [declName]
+    return receipt
+
+/-- Backwards-compatible API for callers that only want the declaration. -/
+def exportThm (th : Thm) (stored : String → Option Thm) (declName : Name)
+    (tyWitness : String → Option Thm := fun n => stored (tyWitnessName n)) : MetaM Unit :=
+  discard <| exportCertified th stored declName tyWitness
 
 /-- Export many theorems of the theory `T`; faster than one after the other. -/
 def exportThms (T : Theory) (ths : List (Thm × Name)) (stored : String → Option Thm)
@@ -136,8 +156,8 @@ def exportThms (T : Theory) (ths : List (Thm × Name)) (stored : String → Opti
       ths.mapM fun (th, declName) => do
         let rawName := declName ++ `raw
         modify fun s => { s with auxPrefix := declName, auxIdx := 0 }
-        return (rawName, (← exportRaw th rawName).1, declName)
-    for (rawName, s, declName) in l do exportNative rawName s declName
+        return ((⟨th, (← exportRaw th rawName).1⟩ : (t : Thm) × Statement.Raw t), declName)
+    for (⟨_, raw⟩, declName) in l do discard <| exportNative raw declName
     if check then checkAxioms (ths.map (·.2))
 
 /-- Define Lean counterparts for the constants and types of `T` that have none.  Done right

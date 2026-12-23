@@ -287,6 +287,7 @@ structure Ctx (σ : Type) where
   rules : RuleTable
   truth : Thm
   inferences : ST.Ref σ Nat
+  search_limit : Option Nat
   meson_depth : Bool
   meson_prefine : Bool
   meson_dcutin : Nat
@@ -319,6 +320,8 @@ def cacheconts {α : Type} (c : Ctx σ) (f : α → Tup → M σ Result) :
 /-- Perform basic MESON expansion. -/
 def meson_single_expand (c : Ctx σ) (loffset : Nat) (rule : MesonRule) (g : FolAtom)
     (ancestors : Ancestors) (tup : Tup) : M σ (List (FolAtom × Ancestors) × Tup) := do
+  if let some limit := c.search_limit then
+    if (← c.inferences.get) ≥ limit then throw .failure
   match unify_args loffset g.2 rule.conc.2 tup.insts with
   | none => throw .failure
   | some allins =>
@@ -429,7 +432,11 @@ where
         fun _ => return none
       match r with
       | some r => return ((← c.inferences.get) :: l, some r)
-      | none => go c k (n + incsize) l
+      | none =>
+        if let some limit := c.search_limit then
+          let i ← c.inferences.get
+          if i ≥ limit then return (i :: l, none)
+        go c k (n + incsize) l
 
 /-! ### Translation between HOL and the shadow syntax -/
 
@@ -864,7 +871,8 @@ def SIMPLE_MESON_REFUTE (min max inc : Nat) (ths : List Thm) : HolM Thm := do
   let truth ← TRUTH
   let (infs, result) := solve_goal st truth (make_rule_table (optimize_rules rules)) min max inc
     (1, [])
-  modify fun st => { st with inferences := infs.headD 0 }
+  let limited := result.isNone && st.search_limit.any (infs.headD 0 ≥ ·)
+  modify fun st => { st with inferences := infs.headD 0, search_limited := st.search_limited || limited }
   if st.verbose then
     match result with
     | some _ =>
@@ -877,7 +885,7 @@ def SIMPLE_MESON_REFUTE (min max inc : Nat) (ths : List Thm) : HolM Thm := do
     | none => report (String.join (infs.reverse.map fun i => s!"{i}.."))
   match result with
   | some (proof, tup) => meson_to_hol codes truth ths' tup.insts proof
-  | none => failwith "solve_goal: Too deep"
+  | none => failwith (if limited then "solve_goal: too many inferences" else "solve_goal: Too deep")
 
 def CONJUNCTS_THEN' : Thm_tactical := fun ttac cth => do
   let cth ← cth

@@ -70,10 +70,19 @@ structure Store where
   /-- the bound variables, the last one at the end -/
   env : Array Nat := #[]
   out : Array String := #[]
+  /-- the steps that are left, if they are limited, see `HolState.search_limit` -/
+  steps : Option Nat := none
 
 abbrev M := EStateM Exn Store
 
 def failure' {α : Type} (s : String) : M α := throw (.Failure s)
+
+/-- Count a step of the search. -/
+@[inline] def step : M Unit := fun s =>
+  match s.steps with
+  | none => .ok () s
+  | some 0 => .error (.Failure "too many steps") s
+  | some (n + 1) => .ok () { s with steps := some n }
 
 /-- `try Some x with Unify -> None` -/
 @[inline] def try_unify {α : Type} (x : M α) : M (Option α) := fun s =>
@@ -96,10 +105,11 @@ structure Ctx where
 /-- Run a search and report its messages. -/
 def run {α : Type} (x : M α) : HolM (α × Store) := do
   let messages (s : Store) : HolM Unit := s.out.forM report
-  match x {} with
+  match x { steps := (← get).search_limit } with
   | .ok a s => messages s; return (a, { s with out := #[] })
   | .error e s =>
     messages s
+    if s.steps == some 0 then modify fun st => { st with search_limited := true }
     match e with
     | .Unify => failwith "Unify"
     | .Failure s => failwith s
@@ -455,9 +465,9 @@ partial def restore_subst (sub : t) : M Unit := fun s =>
   if s.env.size == sub then .ok () s
   else if s.env.size < sub then .error (.Failure "restore_subst") s
   else
-    let ⟨size, suba, env, out⟩ := s
+    let ⟨size, suba, env, out, steps⟩ := s
     let x := env.back!
-    restore_subst sub ⟨size, suba.set! x none, env.pop, out⟩
+    restore_subst sub ⟨size, suba.set! x none, env.pop, out, steps⟩
 
 partial def istriv (x : Nat) : FolTerm → M Bool
   | .fvar y => do
@@ -467,9 +477,9 @@ partial def istriv (x : Nat) : FolTerm → M Bool
     | none => return false
   | .fnapp _ a => do if ← a.anyM (istriv x) then throw .Unify else return false
 
-def bind (x : Nat) (tm : FolTerm) : M Unit := modify fun ⟨size, suba, env, out⟩ =>
+def bind (x : Nat) (tm : FolTerm) : M Unit := modify fun ⟨size, suba, env, out, steps⟩ =>
   let suba := if x < suba.size then suba else suba ++ Array.replicate (x + 1 - suba.size) none
-  ⟨size, suba.set! x (some tm), env.push x, out⟩
+  ⟨size, suba.set! x (some tm), env.push x, out, steps⟩
 
 def add_subst (x : Nat) (tm : FolTerm) : M Unit := do
   unless ← istriv x tm do bind x tm
@@ -544,7 +554,7 @@ def eq_lit (sub : t) (a b : FolAtom) : M Bool := do
   else return false
 
 def empty (n : Nat) : M t := do
-  modify fun s => { size := n, out := s.out }
+  modify fun s => { s with size := n, suba := #[], env := #[] }
   return 0
 
 def to_list (sub : t) : M (List (Nat × FolTerm)) := do
@@ -716,6 +726,7 @@ mutual
 partial def prove_lit (c : Ctx) (db : Db) (opt : Search_opts) (sub : Subst.t)
     (st : List FolAtom × List FolAtom × Int) (lit : FolAtom) :
     M (Strom (Subst.t × List FolAtom × Prf)) := do
+  step
   let (path, lem, lim) := st
   c.say fun _ => return s!"Lit: {string_of_lit c (← Subst.inst_lit sub.1 lit)}"
   c.say fun _ => return s!"Path: {string_of_lits c (← path.mapM (Subst.inst_lit sub.1))}"
@@ -1304,6 +1315,7 @@ structure St where
 mutual
 partial def prove_lit (c : Ctx) (db : Db) (opt : Search_opts) (sub : Subst.t) (st : St) (lit : FolAtom) :
     M (Strom (Subst.t × List FolAtom × Litmat Ix × Prf)) := do
+  step
   let ⟨mi, path, pi, lem, lim⟩ := st
   c.say fun _ => return s!"Lit: {string_of_lit c (← Subst.inst_lit sub.1 lit)}"
   c.say fun _ => return s!"Path: {string_of_lits c path}"

@@ -582,18 +582,22 @@ def iterate (res : Resolution σ) : M σ (State σ) := do
     let (active, cls) ← res.active.add cl
     let waiting ← waiting.add d cls
     return .Undecided { res with active, waiting }
-partial def loop (res : Resolution σ) : M σ Decision := do
+/-- `none` if there is no decision after `limit` steps -/
+partial def loop (limit : Option Nat) (res : Resolution σ) : M σ (Option Decision) := do
+  if limit == some 0 then return none
   match ← iterate res with
-  | .Decided dec => return dec
-  | .Undecided res => loop res
+  | .Decided dec => return some dec
+  | .Undecided res => loop (limit.map (· - 1)) res
 
 end Resolution
 
-/-- The refutation of the clauses by the default parameters.  (`Loop.run`) -/
-def Loop.run (rules : List Thm) : M σ Thm := do
+/-- The refutation of the clauses by the default parameters, `none` if it takes more steps than `limit`.
+(`Loop.run`) -/
+def Loop.run (limit : Option Nat) (rules : List Thm) : M σ (Option Thm) := do
   let res ← Resolution.newResolution Resolution.default { axioms_thm := rules, conjecture_thm := [] }
-  match ← res.loop with
-  | .Contradiction thm => return thm
-  | .Satisfiable _ => failwith "metis: found satisfiable assignment"
+  match ← res.loop limit with
+  | none => return none
+  | some (.Contradiction thm) => return some thm
+  | some (.Satisfiable _) => failwith "metis: found satisfiable assignment"
 
 end HOL.Metis_prover

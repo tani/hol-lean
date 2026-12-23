@@ -414,15 +414,20 @@ def run (rules : List Metis_prover.Thm) : HolM Metis_prover.Thm := do
       { generator := ← ST.mkRef st.metis_generator
         clauseId := ← ST.mkRef st.metis_clause_id
         random := ← ST.mkRef .init0 }
-    let r : Metis_prover.Thm ⊕ Metis_prover.Exn ←
-      tryCatch (.inl <$> (Metis_prover.Loop.run rules).run ctx) fun e => return .inr e
+    -- a step of this prover is much more work than an inference of MESON
+    let limit := st.search_limit.map (· / 100)
+    let r : Option Metis_prover.Thm ⊕ Metis_prover.Exn ←
+      tryCatch (.inl <$> (Metis_prover.Loop.run limit rules).run ctx) fun e => return .inr e
     return (r, ← ctx.generator.get, ← ctx.clauseId.get)
   match result with
   | .error (.Failure s) | .error (.Bug s) => failwith s -- cannot happen
   | .ok (r, generator, clauseId) =>
   set { st with metis_generator := generator, metis_clause_id := clauseId }
   match r with
-  | .inl th => return th
+  | .inl (some th) => return th
+  | .inl none =>
+    modify fun st => { st with search_limited := true }
+    failwith "metis: too many steps"
   | .inr (.Failure s) | .inr (.Bug s) => failwith s
 
 /-- Refute the clauses `ths`: `|- F` with their hypotheses. -/

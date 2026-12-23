@@ -181,6 +181,11 @@ structure HolState where
   meson_chatty : Bool := false
   /-- `Meson.inferences`: the number of inferences of the last search -/
   inferences : Nat := 0
+  /-- If this is set, a search of MESON, METIS, leanCoP or nanoCoP fails after so many steps.  Upstream has no such
+  limit; `hol_light` uses it to try several translations of a goal in turn. -/
+  search_limit : Option Nat := none
+  /-- whether a search has failed for this reason -/
+  search_limited : Bool := false
   -- `firstorder.ml`
   /-- Controls output verbosity of the CoPs -/
   copverb : Bool := false

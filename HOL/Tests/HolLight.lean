@@ -163,6 +163,78 @@ example (x : Int) : x * x + 1 ≠ 0 := by
 example (a b : Int) : (Int.gcd a b : Int) ∣ a := by hol_light "REWRITE_TAC[int_gcd]"
 example (a : Nat) (b : Nat) : Nat.gcd a b = 1 → a ∣ b * 6 → a ∣ 6 := by hol_light "REWRITE_TAC[GSYM coprime] THEN CONV_TAC NUMBER_RULE"
 
+/-! `Int.gcd`, `Int.lcm` and `Int.natAbs` with values in `Nat` -/
+
+example (a b c : Int) (h : Int.gcd a b = 1) (d : a ∣ b * c) : a ∣ c := by
+  hol_light "REPEAT(POP_ASSUM MP_TAC) THEN INTEGER_TAC" using h, d
+example (a b c : Int) (h : (Int.gcd a b : Int) = 1) (d : a ∣ b * c) : a ∣ c := by
+  hol_light "REPEAT(POP_ASSUM MP_TAC) THEN INTEGER_TAC" using h, d
+example (a b c : Int) : Int.gcd a (b * c) = 1 ↔ Int.gcd a b = 1 ∧ Int.gcd a c = 1 := by hol_light "INTEGER_TAC"
+-- the exported form of `int_coprime`, and theorems about `coprime`
+example : ∀ a b : Int, Int.gcd a b = 1 ↔ ∃ x y, a * x + b * y = 1 := HOL.Native.int_coprime
+example (a b : Int) : Int.gcd a b = 1 ↔ ∃ x y, a * x + b * y = 1 := by hol_light "MATCH_ACCEPT_TAC int_coprime"
+example (a b : Int) : Int.gcd a b = 1 ↔ ∃ x y, a * x + b * y = 1 := by hol_light "INTEGER_TAC"
+example (a b : Int) : Int.gcd a b ≠ 1 → ¬ ∃ x y, a * x + b * y = 1 := by hol_light "REWRITE_TAC[GSYM int_coprime]"
+example (a b : Int) : (Int.gcd a b : Int) = 1 → Int.gcd b a = 1 := by hol_light "INTEGER_TAC"
+example (a b : Int) (n : Nat) (h : Int.gcd a b ∣ n) : Int.gcd a b ∣ n * 3 := by
+  hol_light "POP_ASSUM MP_TAC THEN INTEGER_TAC" using h
+example (x y : Int) : (x + y).natAbs ≤ x.natAbs + y.natAbs := by hol_light "INT_ARITH_TAC"
+example (x : Int) (n : Nat) : x.natAbs < n + 1 ↔ -n ≤ x ∧ x ≤ n := by hol_light "INT_ARITH_TAC"
+example (x : Int) : x.natAbs ≠ 0 ↔ x ≠ 0 := by hol_light "INT_ARITH_TAC"
+example (x : Int) : (x * x).natAbs = x.natAbs ^ 2 := by hol_light "REWRITE_TAC[INT_ABS_MUL; INT_POW_2]"
+example (P : Nat → Prop) (x : Int) (h : ∀ n, P n → n < 5) : P x.natAbs → x.natAbs < 5 := by
+  hol_light "ASM_MESON_TAC[INT_OF_NUM_OF_INT; INT_ABS_POS; INT_OF_NUM_LT]" using h
+example : Int.natAbs (-3) + 1 = 4 := by hol_light "CONV_TAC INT_REDUCE_CONV"
+example (s : Int → Prop) (h : ∀ x, s x → x.natAbs % 2 = 1) : s 3 → Int.natAbs 3 % 2 = 1 := by
+  hol_light "ASM_MESON_TAC[]" using h
+example (f : Nat → Nat) (x : Int) : f x.natAbs = f (-x).natAbs := by hol_light "REWRITE_TAC[INT_ABS_NEG]"
+example (P : Nat → Prop) (x y : Int) (h : ∀ n, P n) : P (x.natAbs - 1) ∧ P (Int.lcm x y) := by
+  hol_light "ASM_REWRITE_TAC[]" using h
+/-- @ +3:13...19
+error: hol_light: NO_TAC
+The HOL goal is
+`lcm (a,b) divides &n /\ coprime (a,b) ==> P (num_of_int (gcd (a,b)))` -/
+#guard_msgs (positions := true) in
+example (P : Nat → Prop) (a b : Int) (n : Nat) :
+    Int.lcm a b ∣ n ∧ Int.gcd a b = 1 → P (Int.gcd a b) := by
+  hol_light "NO_TAC"
+
+/-! Congruences: `x % n = y % n` is also tried as `(x == y) (mod n)`. -/
+
+example (a b c n : Int) : a % n = b % n → (a * c) % n = (b * c) % n := by hol_light "INTEGER_TAC"
+example (a b n : Int) (h : a % n = b % n) : n ∣ a - b := by hol_light "POP_ASSUM MP_TAC THEN INTEGER_TAC" using h
+example (a b n : Int) (h : a % n = b % n) : n ∣ a - b := by
+  hol_light "POP_ASSUM MP_TAC THEN REWRITE_TAC[INT_REM_EQ] THEN INTEGER_TAC" using h
+example (a b c n : Nat) : a % n = b % n → (a * c) % n = (b * c) % n := by hol_light "NUMBER_TAC"
+example (a b c n : Nat) : Nat.gcd c n = 1 → (a * c) % n = (b * c) % n → a % n = b % n := by hol_light "NUMBER_TAC"
+-- other tactics see `%`
+example (m n : Nat) : m % 3 = n % 3 → m % 3 < 3 := by hol_light "ARITH_TAC"
+example (x y n : Int) (h : x % n = y % n) : y % n = x % n := by hol_light "ASM_REWRITE_TAC[]" using h
+/-- @ +2:13...23
+error: hol_light: tryfind
+The HOL goal is
+`a MOD n = b MOD n ==> a MOD n = c MOD n` -/
+#guard_msgs (positions := true) in
+example (a b c n : Nat) : a % n = b % n → a % n = c % n := by
+  hol_light "NUMBER_TAC"
+
+/-! ### Names of variables -/
+
+example {α : Type} [Nonempty α] (l : List α) : l ++ [] = l := by
+  hol_light "SPEC_TAC(`l:(α)list`,`l:(α)list`) THEN LIST_INDUCT_TAC THEN ASM_REWRITE_TAC[APPEND]"
+example (n₁ : Nat) : n₁ + 0 = n₁ := by
+  hol_light "SPEC_TAC(`n₁:num`,`n:num`) THEN INDUCT_TAC THEN ASM_REWRITE_TAC[ADD_CLAUSES]"
+example (β₁ β₂ : Nat) (h : β₁ = β₂) : β₂ = β₁ := by hol_light MP_TAC (ASSUME `β₁:num = β₂`) THEN MESON_TAC[] using h
+-- names that HOL reads in another way are changed
+example (T n! : Nat) (h : T = n!) : n! = T := by hol_light "MP_TAC(ASSUME `T':num = n_`) THEN MESON_TAC[]" using h
+/-- @ +2:13...19
+error: hol_light: NO_TAC
+The HOL goal is
+`((n_ + T') + a_b) + _1 = 0 ==> when' /\ (exists I'. I' = β₁)` -/
+#guard_msgs (positions := true) in
+example (n! T «a b» «1» β₁ : Nat) (when : Prop) : n! + T + «a b» + «1» = 0 → when ∧ ∃ I : Nat, I = β₁ := by
+  hol_light "NO_TAC"
+
 /-! ### `ARITH_TAC` -/
 
 example (m n : Nat) : m < n ↔ m + 1 ≤ n := by hol_light "ARITH_TAC"

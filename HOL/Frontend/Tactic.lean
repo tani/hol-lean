@@ -19,6 +19,16 @@ of the constants of HOL that are registered with `hol_map_const`: `l ++ m`, `x �
 variables it contains.  With `HOL.Library.Export` imported, all counterparts of
 `HOL/Library/Counterparts` are known.
 
+`Int.natAbs`, `Int.gcd` and `Int.lcm` have values in `Nat`, their counterparts `abs`, `gcd` and `lcm` of integers do
+not.  So `x.natAbs + 1 ≤ n` becomes `abs x + &1 <= &n`; in other places `x.natAbs` is `num_of_int (abs x)`.
+`Int.gcd a b = 1` is `coprime(a,b)`.
+
+An equation `x % n = y % n` is translated as it is.  It is also the counterpart of `(x == y) (mod n)`, which
+`INTEGER_TAC` and `NUMBER_TAC` need: if the tactic fails, it is run once more on the goal with such congruences.
+
+Variables keep their names, except for names that HOL would not read as those of variables: `x!` becomes `x_`,
+and `T` becomes `T'`.
+
 Hypotheses are used only if they are given after `using`; they become assumptions of the
 HOL goal, so use tactics that look at assumptions, such as `ASM_MESON_TAC`.
 -/
@@ -59,6 +69,13 @@ structure Context where
   /-- templates by the constant at their head, `arrow` for function types -/
   consts : Std.HashMap Name (Array Template) := {}
   types : Std.HashMap Name (Array Template) := {}
+  /-- identifiers of HOL that are no names for variables, and no names for type variables -/
+  taken : String → Bool := fun _ => false
+  takenTypes : String → Bool := fun _ => false
+  /-- `Int.gcd a b = 1` is the counterpart of a constant of HOL. -/
+  coprime : Bool := false
+  /-- Translate `x % n = y % n` to `(x == y) (mod n)`. -/
+  congruences : Bool := false
 
 abbrev M := ReaderT Context (StateRefT State MetaM)
 
@@ -71,14 +88,21 @@ def freshName (base : String) (used : List String) : String := Id.run do
     if used.contains n then n := n ++ "'"
   return n
 
-def baseName (n : Name) : String :=
+/-- A name for the variable that HOL reads as an identifier -/
+def baseName (n : Name) (taken : String → Bool) : String := Id.run do
   let s := n.eraseMacroScopes.toString (escape := false)
-  if s.isEmpty || n.isAnonymous then "x" else s
+  if s.isEmpty || n.isAnonymous then return "x"
+  let mut s := s.map fun c => if CharClass.isalnum c || CharClass.isunicode c then c else '_'
+  if s.front?.any (·.isDigit) then s := "_" ++ s
+  -- the name with a prime could be taken too
+  for _ in [0:8] do
+    if taken s then s := s ++ "'"
+  return s
 
 /-- The name of a local variable, or the given one for other terms. -/
-def localName (e : Expr) (other : String) : MetaM String := do
+def localName (e : Expr) (other : String) (taken : String → Bool) : MetaM String := do
   match e with
-  | .fvar id => return baseName (← id.getUserName)
+  | .fvar id => return baseName (← id.getUserName) taken
   | _ => return other
 
 /-- The constant at the head of a template or term, by which templates are found -/
@@ -194,7 +218,7 @@ partial def type (t : Expr) : M Ty := do
     for a in (← get).types do
       if ← withReducible (isDefEq a.value t) then return .var a.name
     let inst ← nonempty t
-    let base ← localName t "A"
+    let base ← localName t "A" (← read).takenTypes
     let name := freshName base ((← get).types.toList.map (·.name))
     modify fun s => { s with types := s.types.push { value := t, name, inst } }
     return .var name
@@ -208,7 +232,7 @@ def opaque_ (e : Expr) : M HOL.Term := do
     vars.foldl (fun f (_, x, a) => .comb f (.var x a)) (.var n ty)
   for a in (← get).terms do
     if a.ty = ty then if ← withReducible (isDefEq a.value value) then return applied a.name ty
-  let base ← localName e "t"
+  let base ← localName e "t" (← read).taken
   let used := (← get).terms.toList.map (·.name) ++ (← get).bound
   -- the names of local variables are kept for them
   let reserved := (← read).reserved
@@ -222,6 +246,7 @@ def const (c : String) (ty : Ty) : M HOL.Term := return .const c ty
 
 def bool₂ : Ty := .fn .bool (.fn .bool .bool)
 def num : Ty := .app "num" []
+def int : Ty := .app "int" []
 
 /-- Counterparts of functions of `Nat`: names and whether the value is a proposition. -/
 def natOps : List (Name × String × Bool) := [
@@ -281,7 +306,14 @@ partial def term (e : Expr) : M HOL.Term := do
     | ``True, #[] => return .const "T" .bool
     | ``False, #[] => return .const "F" .bool
     | ``Iff, #[a, b] => eq .bool a b
+    | ``Eq, #[.const ``Nat _, .app (.app (.const ``Int.gcd _) a) b, .app (.app (.app (.const ``OfNat.ofNat _) _) (.lit (.natVal 1))) _] =>
+      if (← read).coprime then
+        let p : Ty := .app "prod" [int, int]
+        let pair : HOL.Term := .comb (.comb (.const "," (.fn int (.fn int p))) (← term a)) (← term b)
+        return .comb (.const "int_coprime" (.fn p .bool)) pair
+      eq num args[1]! args[2]!
     | ``Eq, #[t, a, b] =>
+      if let some r ← congruence t a b then return r
       -- equations between proofs or types are no terms of HOL
       eq (← type t) a b
     | ``Ne, #[t, a, b] => return .comb (.const "~" (.fn .bool .bool)) (← eq (← type t) a b)
@@ -331,7 +363,7 @@ where
   binder (x : Name) (a b : Expr) (k : String → HOL.Term → M HOL.Term) : M HOL.Term := do
     let ty ← type a
     let scope := (← read).vars.map (·.2.1)
-    let x' := freshName (baseName x) (scope ++ (← read).reserved ++ (← get).terms.toList.map (·.name))
+    let x' := freshName (baseName x (← read).taken) (scope ++ (← read).reserved ++ (← get).terms.toList.map (·.name))
     modify fun s => { s with bound := x' :: s.bound }
     withLocalDeclD x a fun v =>
       withReader (fun c => { c with vars := (v.fvarId!, x', ty) :: c.vars }) do
@@ -342,6 +374,19 @@ where
     return .comb (.comb (.const c bool₂) (← term a)) (← term b)
   eq (ty : Ty) (a b : Expr) : M HOL.Term :=
     return .comb (.comb (.const "=" (.fn ty (.fn ty .bool))) (← term a)) (← term b)
+  /-- `(x == y) (mod n)` for `x % n = y % n`, if this is wanted -/
+  congruence (t a b : Expr) : M (Option HOL.Term) := do
+    unless (← read).congruences do return none
+    let some (ty, c) := (match t with
+      | .const ``Nat _ => some (num, "num_mod")
+      | .const ``Int _ => some (int, "int_mod")
+      | _ => none) | return none
+    let_expr HMod.hMod _ _ _ _ x m := a | return none
+    let_expr HMod.hMod _ _ _ _ y n := b | return none
+    unless m == n do return none
+    let rel : Ty := .fn ty (.fn ty .bool)
+    let f : HOL.Term := .const "==" (.fn ty (.fn ty (.fn rel .bool)))
+    return some (.comb (.comb (.comb f (← term x)) (← term y)) (.comb (.const c (.fn ty rel)) (← term n)))
   /-- An application of a function that is not known. -/
   app (e : Expr) : M HOL.Term := do
     let .app f a := e | opaque_ e
@@ -368,8 +413,118 @@ theorem filter_eq {A : Type} (p : A → Bool) (l : List A) :
     l.filter p = Export.filter (fun x => p x = true) l := by
   unfold Export.filter; congr; funext x; cases h : p x <;> simp [h]
 
-/-- Write `=` for `↔`, `Cond` for `if`, and predicates for functions to `Bool`; the result and, if it
-differs, a proof of `e = result`. -/
+/-! ### `Int.natAbs`, `Int.gcd` and `Int.lcm`
+
+The counterparts of the functions `abs`, `gcd` and `lcm` of HOL are these with a cast to `Int`. -/
+
+namespace NatInt
+
+theorem eq (a b : Nat) : (a = b) = ((a : Int) = b) := propext Int.ofNat_inj.symm
+theorem le (a b : Nat) : (a ≤ b) = ((a : Int) ≤ b) := propext Int.ofNat_le.symm
+theorem lt (a b : Nat) : (a < b) = ((a : Int) < b) := propext Int.ofNat_lt.symm
+theorem ge (a b : Nat) : (a ≥ b) = ((a : Int) ≥ b) := le b a
+theorem gt (a b : Nat) : (a > b) = ((a : Int) > b) := lt b a
+theorem dvd (a b : Nat) : (a ∣ b) = ((a : Int) ∣ b) := propext Int.ofNat_dvd.symm
+
+/-- the relations that are lifted from `Nat` to `Int` -/
+def relations : List (Name × Name) := [
+  (``Eq, ``eq), (``LE.le, ``le), (``LT.lt, ``lt), (``GE.ge, ``ge), (``GT.gt, ``gt), (``Dvd.dvd, ``dvd)]
+
+theorem add (a b : Nat) (x y : Int) (h : (a : Int) = x) (h' : (b : Int) = y) : ((a + b : Nat) : Int) = x + y := by
+  rw [Int.natCast_add, h, h']
+theorem mul (a b : Nat) (x y : Int) (h : (a : Int) = x) (h' : (b : Int) = y) : ((a * b : Nat) : Int) = x * y := by
+  rw [Int.natCast_mul, h, h']
+theorem div (a b : Nat) (x y : Int) (h : (a : Int) = x) (h' : (b : Int) = y) : ((a / b : Nat) : Int) = x / y := by
+  rw [Int.natCast_ediv, h, h']
+theorem mod (a b : Nat) (x y : Int) (h : (a : Int) = x) (h' : (b : Int) = y) : ((a % b : Nat) : Int) = x % y := by
+  rw [Int.natCast_emod, h, h']
+theorem pow (a b : Nat) (x : Int) (h : (a : Int) = x) : ((a ^ b : Nat) : Int) = x ^ b := by
+  rw [Int.natCast_pow, h]
+
+/-- the operations through which a cast is moved -/
+def operations : List (Name × Name) := [
+  (``HAdd.hAdd, ``add), (``HMul.hMul, ``mul), (``HDiv.hDiv, ``div), (``HMod.hMod, ``mod)]
+
+def isFunction (e : Expr) : Bool :=
+  e.isAppOfArity ``Int.natAbs 1 || e.isAppOfArity ``Int.gcd 2 || e.isAppOfArity ``Int.lcm 2
+
+/-- The term of type `Nat` has one of the functions where a cast can be moved to it. -/
+partial def exposed (e : Expr) : Bool :=
+  let e := e.consumeMData
+  isFunction e ||
+    (match e.getAppFn.constName?, e.getAppArgs with
+    | some c, #[_, _, _, _, a, b] =>
+      if (operations.lookup c).isSome then exposed a || exposed b else c == ``HPow.hPow && exposed a
+    | _, _ => false)
+
+def cast (e : Expr) : MetaM Expr := mkAppOptM ``Nat.cast #[mkConst ``Int, none, e]
+
+/-- An integer `x` and a proof of `(e : Int) = x`, with the casts moved inwards -/
+partial def push (e : Expr) : MetaM (Expr × Expr) := do
+  let e := e.consumeMData
+  let same : MetaM (Expr × Expr) := do let x ← cast e; return (x, ← mkEqRefl x)
+  if let some n := e.nat? then
+    let x := mkIntLit n
+    return (x, ← mkExpectedTypeHint (← mkEqRefl x) (← mkEq (← cast e) x))
+  let args := e.getAppArgs
+  if args.size != 6 then return ← same
+  let a := args[4]!
+  let b := args[5]!
+  let (x, h) ← push a
+  let r ← if e.isAppOf ``HPow.hPow then mkAppM ``pow #[a, b, x, h] else
+    let some thm := operations.lookup e.getAppFn.constName! | return ← same
+    let (y, h') ← push b
+    mkAppM thm #[a, b, x, y, h, h']
+  let some (_, l, x) := (← inferType r).eq? | return ← same
+  -- the operations might be others than usual
+  unless ← withReducibleAndInstances (isDefEq l (← cast e)) do return ← same
+  return (x, r)
+
+/-- Apply `f` to simplified arguments; the result is not simplified further. -/
+def congr (f : Expr) (args : Array Expr) : SimpM Simp.Result := do
+  let mut r : Simp.Result := { expr := f }
+  for a in args do r ← Simp.mkCongr r (← Simp.simp a)
+  return r
+
+/-- `(Int.gcd a b : Int)` stays, relations with `Int.gcd a b` are written for integers, except for
+`Int.gcd a b = 1`, and in other places it is `num_of_int (Int.gcd a b : Int)`. -/
+def liftToInt : Simp.Simproc := fun e => do
+  let some (c, k) := (match e.getAppFn with | .const c _ => some (c, e.getAppNumArgs) | _ => none)
+    | return .continue
+  let args := e.getAppArgs
+  if c == ``Nat.cast && k == 3 && args[0]!.isConstOf ``Int then
+    let a := args[2]!.consumeMData
+    unless isFunction a do return .continue
+    return .done (← Simp.mkCongr { expr := e.appFn! } (← congr a.getAppFn a.getAppArgs))
+  if isFunction e then
+    let r ← congr e.getAppFn args
+    let h ← mkEqSymm (← mkAppM `HOL.Export.Itg.num_of_int #[r.expr])
+    let some (_, _, e') := (← inferType h).eq? | return .continue
+    return .done (← r.mkEqTrans { expr := e', proof? := some h })
+  if c == ``Ne && k == 3 && args[0]!.isConstOf ``Nat && (exposed args[1]! || exposed args[2]!) then
+    return .visit { expr := mkNot (← mkEq args[1]! args[2]!) }
+  let some thm := relations.lookup c | return .continue
+  if k < 3 || !args[0]!.isConstOf ``Nat then return .continue
+  let a := args[k - 2]!.consumeMData
+  let b := args[k - 1]!.consumeMData
+  unless exposed a || exposed b do return .continue
+  if c == ``Eq && a.isAppOf ``Int.gcd && b.nat? == some 1 then
+    let r ← congr a.getAppFn a.getAppArgs
+    return .done (← Simp.mkCongr (← Simp.mkCongr { expr := e.appFn!.appFn! } r) { expr := b })
+  let h ← mkAppM thm #[a, b]
+  let some (_, l, r) := (← inferType h).eq? | return .continue
+  unless ← withReducibleAndInstances (isDefEq l e) do return .continue
+  let (x, h₁) ← push a
+  let (y, h₂) ← push b
+  -- replace the two casts
+  let f := r.appFn!.appFn!
+  let h' ← mkCongr (← mkCongrArg f h₁) h₂
+  return .visit { expr := mkApp2 f x y, proof? := some (← mkEqTrans h h') }
+
+end NatInt
+
+/-- Write `=` for `↔`, `Cond` for `if`, and predicates for functions to `Bool`, and move `Int.gcd` etc. to the
+integers; the result and, if it differs, a proof of `e = result`. -/
 def prepare (e : Expr) : MetaM Simp.Result := do
   let thms ← [``iff_eq, ``ite_eq_cond, ``filter_eq, ``decide_eq_true_eq, ``List.all_eq_true, ``List.any_eq_true,
     ``Bool.and_eq_true, ``Bool.or_eq_true, ``Bool.not_eq_true', ``decide_eq_false_iff_not].foldlM
@@ -378,7 +533,16 @@ def prepare (e : Expr) : MetaM Simp.Result := do
     { failIfUnchanged := false, beta := false, eta := false, iota := false, zeta := false, letToHave := false }
   let ctx ← Simp.mkContext (config := config)
     (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
-  return (← simp (← instantiateMVars e) ctx).1
+  let methods := Simp.mkDefaultMethodsCore #[]
+  -- the function `num_of_int` is known after `HOL/Library/Counterparts/Ints.lean`
+  let methods := if (← getEnv).contains `HOL.Export.Itg.num_of_int then
+      { methods with pre := NatInt.liftToInt >> methods.pre }
+    else methods
+  -- annotations of types, as in that of `Int.natAbs`, would hide numerals
+  let e ← Core.transform (← instantiateMVars e) (post := fun
+    | .mdata _ e => return .done e
+    | e => return .done e)
+  return (← Simp.main e ctx (methods := methods)).1
 
 /-- Print a goal, for messages. -/
 def goalText (st : HolState) (g : Goal) : String :=
@@ -428,9 +592,15 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
   let st ← getHol
   let maps ← Export.getMaps
   let mut reserved := []
-  for d in ← getLCtx do reserved := ToHol.baseName d.userName :: reserved
+  let keyword (s : String) := st.reswords.contains s
+  let taken (s : String) : Bool := keyword s || (st.theory.consts.contains s) || st.binder_list.contains s ||
+    st.prefix_list.contains s || st.infix_list.any (·.1 == s) || st.the_interface.any (·.1 == s)
+  let takenTypes (s : String) : Bool := keyword s || (st.theory.arity? s).isSome ||
+    st.the_type_abbreviations.any (·.1 == s)
+  for d in ← getLCtx do reserved := ToHol.baseName d.userName taken :: reserved
   let ctx : ToHol.Context := {
-    reserved
+    reserved, taken, takenTypes
+    coprime := maps.consts.contains "int_coprime"
     consts := ToHol.Template.table (maps.consts.toList.map fun (n, m) => (n, m.value))
     types := ToHol.Template.table (maps.types.toList.map fun (n, m) => (n, m.type)) }
   let r ← prepare target
@@ -440,14 +610,25 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
       let proof ← match r.proof? with
         | some e => mkEqMP e (.fvar h)
         | none => pure (.fvar h)
-      return (ToHol.baseName (← h.getUserName), ← ToHol.term r.expr, proof)
+      return ((← h.getUserName).eraseMacroScopes.toString (escape := false), ← ToHol.term r.expr, proof)
     return (← ToHol.term r.expr, asl.toList)
-  let ((tm, asl), s) ← (main.run ctx).run {}
-  -- the HOL proof
-  let mkGoal : HolM Goal := do
-    return ((← asl.mapM fun (l, t, _) => return (l, ← ASSUME t)).reverse, tm)
-  let g ← runAt ref mkGoal
-  match (TAC_PROOF (g, tac)).run { st with messages := [], failed_goal := none } with
+  -- the HOL proof, for the goal with or without congruences
+  let attempt (congruences : Bool) := do
+    let ((tm, asl), s) ← (main.run { ctx with congruences }).run {}
+    let mkGoal : HolM Goal := do
+      return ((← asl.mapM fun (l, t, _) => return (l, ← ASSUME t)).reverse, tm)
+    let g ← runAt ref mkGoal
+    return (tm, asl, s, g)
+  let prove (g : Goal) := (TAC_PROOF (g, tac)).run { st with messages := [], failed_goal := none }
+  let mut (tm, asl, s, g) ← attempt false
+  let mut result := prove g
+  if result matches .error .. then
+    let (tm', asl', s', g') ← attempt true
+    unless equals_goal g g' do
+      let result' := prove g'
+      -- a failure is reported for the goal as it was written
+      if result' matches .ok .. then (tm, asl, s, g, result) := (tm', asl', s', g', result')
+  match result with
   | .error e st' =>
     let (pos?, msg) := splitError e
     let ref := match pos? with

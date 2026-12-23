@@ -21,6 +21,10 @@ hol_prove DRINKER : `?x:A. P x ==> !y. P y` by MESON_TAC[]
 /-- info: `\x. x + 1` : num->num -/
 #guard_msgs in hol_check `\x. x + 1`
 
+-- conversions and functions on syntax can be applied to quotations
+/-- info: |- 2 EXP 64 = 18446744073709551616 -/
+#guard_msgs in hol_eval NUM_REDUCE_CONV `2 EXP 64`
+
 /-! ## 2. Commutativity of addition
 
 The library has it as `ADD_SYM`; this is its proof from the clauses for `+`. -/
@@ -106,6 +110,10 @@ example (x y : Int) : max x y + min x y = x + y := by
 example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by
   hol_light "ASM_ARITH_TAC" using h
 example (a b c : Int) : a ∣ b → a ∣ c → a ∣ b * 5 + c := by
+  hol_light "INTEGER_TAC"
+example (a b c : Int) (h : Int.gcd a b = 1) (h' : a ∣ b * c) : a ∣ c := by
+  hol_light "REPEAT(POP_ASSUM MP_TAC) THEN INTEGER_TAC" using h, h'
+example (a b c n : Int) : a % n = b % n → (a * c) % n = (b * c) % n := by
   hol_light "INTEGER_TAC"
 example (s t u : Nat → Prop) :
     HOL.Set.inter s (HOL.Set.union t u) = HOL.Set.union (HOL.Set.inter s t) (HOL.Set.inter s u) := by

@@ -41,6 +41,42 @@ example : (∑ᶠ _i ∈ (Set.univ : Set ℕ), (1 : ℕ)) = 0 := by
   apply NSUM_DEGENERATE
   simpa using Set.infinite_univ (α := ℕ)
 
+hol_prove PRODUCT_MUL : `!f g s:A->bool.
+    FINITE s ==> product s (\x. f x * g x) = product s f * product s g` by
+  SIMP_TAC[product; ITERATE_OP; MONOIDAL_REAL_MUL]
+hol_export PRODUCT_MUL as productMul
+
+example (s : Finset α) (f g : α → ℝ) :
+    (∏ i ∈ s, (f i * g i)) = s.prod f * s.prod g := productMul f g s
+example (m n : ℕ) (f g : ℕ → ℝ) :
+    (∏ i ∈ Finset.Icc m n, (f i * g i)) =
+      (Finset.Icc m n).prod f * (Finset.Icc m n).prod g := by
+  hol_light "SIMP_TAC[PRODUCT_MUL; FINITE_NUMSEG]"
+example (s : Finset α) (f : α → ℤ) : s.prod f = ∏ᶠ i ∈ (s : Set α), f i := by
+  hol_light "REWRITE_TAC[ETA_AX]"
+example (f : α → ℕ) : (∅ : Finset α).prod f = 1 := by
+  hol_light "REWRITE_TAC[NPRODUCT_CLAUSES]"
+
+open Classical in
+example (x : α) (s : Finset α) (f : α → ℝ) :
+    (insert x s).prod f = if x ∈ s then s.prod f else f x * s.prod f := by
+  rw [(PRODUCT_CLAUSES (A := α)).2 x f s]
+  by_cases hx : x ∈ s <;> simp [hx]
+
+-- On the same infinite domain, a single exceptional factor contributes to
+-- the product, whereas infinitely many zero factors give the HOL default 1.
+example : (∏ᶠ i ∈ (Set.univ : Set ℕ), if i = 3 then (7 : ℕ) else 1) = 7 := by
+  hol_light "REWRITE_TAC[nproduct; GSYM NEUTRAL_MUL] THEN SIMP_TAC[ITERATE_DELTA; MONOIDAL_MUL; IN_UNIV]"
+
+hol_prove NPRODUCT_DEGENERATE : `!f s:A->bool.
+    ~(FINITE {x | x IN s /\ ~(f x = 1)}) ==> nproduct s f = 1` by
+  REPEAT GEN_TAC THEN REWRITE_TAC[nproduct] THEN SIMP_TAC[iterate; support; NEUTRAL_MUL]
+hol_export NPRODUCT_DEGENERATE as nproductDegenerate
+example : (∏ᶠ _i ∈ (Set.univ : Set ℕ), (0 : ℕ)) = 1 := by
+  apply nproductDegenerate
+  simpa using Set.infinite_univ (α := ℕ)
+
 run_meta HOL.Export.checkAxioms [``REAL_LE_MUL, ``realDouble, ``HOL.Mathlib.sqrt_eq, ``HOL.Mathlib.finite,
-  ``HOL.Mathlib.card_eq_ncard, ``HOL.Export.St.sum_def, ``HOL.Mathlib.finset_sum]
+  ``HOL.Mathlib.card_eq_ncard, ``HOL.Export.St.sum_def, ``HOL.Mathlib.finset_sum,
+  ``HOL.Export.St.product_def, ``productMul, ``nproductDegenerate]
 end MathlibIntegration

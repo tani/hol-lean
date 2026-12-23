@@ -97,7 +97,7 @@ example (s t : Set ℕ) : s ∩ t = t ∩ s := by hol_light "SET_TAC[]"
 example (s : Finset ℕ) : (∑ _i ∈ s, (0 : ℕ)) = 0 := by hol_light "REWRITE_TAC[NSUM_0]"
 ```
 
-`HOL.Native.*` と `hol_export` は Mathlib の実数・集合・有限和を使う定理を直接生成します。
+`HOL.Native.*` と `hol_export` は Mathlib の実数・集合・有限和・有限積を使う定理を直接生成します。
 
 ```lean
 example (x y : ℝ) : |x + y| ≤ |x| + |y| := HOL.Native.REAL_ABS_TRIANGLE x y
@@ -138,6 +138,7 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 | `FINITE s` | `s.Finite` |
 | `nsum (1..n) f` | `∑ i ∈ Finset.Icc 1 n, f i` |
 | `sum s f` | 一般の集合では `∑ᶠ i ∈ s, f i`、有限集合の引数では `s.sum f` |
+| `nproduct`、`iproduct`、`product` | 一般の集合では `∏ᶠ i ∈ s, f i`、有限集合の引数では `s.prod f` |
 | `A^N`、`x$i` | `Fin (HOL.Vec.dim N) → A`、`HOL.Vec.nth x i` |
 | `real` | Mathlib の `ℝ` (`Real`) |
 | 実数の四則、`inv`、`pow`、`max`、`min`、比較、`&n` | `+` `-` `*` `/` `⁻¹` `^` `max` `min` `≤` `<`、自然数からの `↑n` と数字 |

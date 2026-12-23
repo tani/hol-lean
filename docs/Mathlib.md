@@ -21,7 +21,8 @@ end Demo
 - `HOL.Native.*` と `hol_export` では、集合演算の引数として使われる述語を `Set α` として公開します。たとえば `HOL.Native.INTER_COMM s t` は `s ∩ t = t ∩ s` の証明です。通常の述語の型は `α → Prop` のままです。
 - `CARD` は有限性が仮定や部分集合関係から確認できるとき `Set.ncard` に対応します。無限集合に対する HOL の `CARD` は未規定なので、一般の場合は `HOL.Mathlib.card` を使います。有限性を別途証明した場合は `HOL.Mathlib.card_eq_ncard` で書き換えられます。
 - `nsum`・`isum`・`sum` は Mathlib の `∑ᶠ` に対応します。無限集合でも非ゼロ項が有限個ならその和を取り、無限個なら 0 です。収束する級数を表す `∑'` ではありません。
-- 自然数区間と、`∀ s, FINITE s ⇒ …` の形で和を取る定理は `Finset.sum` を使います。たとえば `HOL.Native.NSUM_ADD f g s` の `s` は `Finset α` で、有限性の証明は不要です。
+- `nproduct`・`iproduct`・`product` は Mathlib の `∏ᶠ` に対応します。1 でない因子が有限個ならその積を取り、無限個なら 1 です。空積も 1 です。
+- 自然数区間と、`∀ s, FINITE s ⇒ …` の形で和や積を取る定理は `Finset.sum`・`Finset.prod` を使います。たとえば `HOL.Native.NSUM_ADD f g s` の `s` は `Finset α` で、有限性の証明は不要です。
 - HOL の型は非空です。多相的なゴールでは `[Nonempty α]` が必要になる場合があります。整数乗など、対応のない演算は自動で HOL の演算に翻訳されません。
 
 ## バージョン更新

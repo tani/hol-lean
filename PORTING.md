@@ -198,7 +198,7 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 | `FINITE s`, `CARD s` | `s.Finite`, `s.ncard` when justified by finiteness, otherwise `HOL.Mathlib.card s` |
 | `m..n` | `Finset.Icc m n` coerced to a set |
 | `nsum`, `isum`, `sum` | Mathlib `finsum` (zero for infinite support), `Finset.sum` on finite intervals and finite-set binders |
-| `nproduct`, `iproduct` | `HOL.Set.nproduct`, `HOL.Set.iproduct` |
+| `nproduct`, `iproduct`, `product` | Mathlib `finprod` (one for infinite multiplicative support), `Finset.prod` on finite intervals and finite-set binders |
 | `A^N`, `x$i`, `finite_image`, `finite_sum`, `finite_prod` | `Fin (HOL.Vec.dim N) → A`, `HOL.Vec.nth x i`, `Fin ...`; `dim N` is the number of elements of `N` |
 
 * `real` is Mathlib's `ℝ`. `HOL/Mathlib/Construction.lean` replays the field and completeness proofs

@@ -1,8 +1,8 @@
 import HOL.Mathlib.Sets
 import HOL.Mathlib.BigOperators
 /-
-Segments and iteration. Mathlib's `finsum` agrees with HOL even when the domain
-is infinite: it sums the support if finite and is zero otherwise.
+Segments and iteration. Mathlib's `finsum` and `finprod` agree with HOL even on
+infinite domains: they return the identity when the support is infinite.
 HOL Light is by John Harrison and others; see its LICENSE.
 -/
 namespace HOL.Set
@@ -21,10 +21,9 @@ run_meta HOL.Library.exportDeclsBefore "nproduct"
 /-- Predicate-domain representation needed for replay of higher-order HOL proofs. -/
 noncomputable def sum [AddCommMonoid B] (s : A → Prop) (f : A → B) : B :=
   ∑ᶠ x ∈ _root_.Set.ofPred s, f x
-/-- `nproduct s f` -/
-noncomputable def nproduct (s : A → Prop) (f : A → Nat) : Nat := ((elems fun x => s x ∧ f x ≠ 1).map f).prod
-/-- `iproduct s f` -/
-noncomputable def iproduct (s : A → Prop) (f : A → Int) : Int := ((elems fun x => s x ∧ f x ≠ 1).map f).prod
+
+noncomputable def product [CommMonoid B] (s : A → Prop) (f : A → B) : B :=
+  ∏ᶠ x ∈ _root_.Set.ofPred s, f x
 
 /-- The neutral element that HOL chooses for an operation is its only one. -/
 theorem neutral_eq [Nonempty B] {op : B → B → B} {e : B} (l : ∀ x, op e x = x) (r : ∀ x, op x e = x) :
@@ -70,22 +69,34 @@ theorem sum_def (B : Type) [AddCommMonoid B] :
   · rw [Set.elems_infinite h]
     exact finsum_mem_eq_zero_of_infinite fun hf => h ((Mathlib.native_finite support).mpr hf)
 
-theorem nproduct_def : @Set.nproduct A = HOL.Const.iterate fun m n => m * n :=
-  funext fun s => funext fun f => by
-    rw [Set.iterate_eq Nat.one_mul Nat.mul_one Nat.mul_left_comm, Set.nproduct, List.prod, List.foldr_map]
-theorem iproduct_def : @Set.iproduct A = HOL.Const.iterate fun m n => m * n :=
-  funext fun s => funext fun f => by
-    rw [Set.iterate_eq Int.one_mul Int.mul_one Int.mul_left_comm, Set.iproduct, List.prod, List.foldr_map]
+theorem product_def (B : Type) [CommMonoid B] :
+    @Set.product A B _ = HOL.Const.iterate fun m n => m * n := by
+  classical
+  funext s f
+  rw [Set.iterate_eq one_mul mul_one mul_left_comm, Set.product]
+  let support := fun x => s x ∧ f x ≠ 1
+  by_cases h : Set.Finite support
+  · obtain ⟨nd, mem⟩ := Set.elems_spec h
+    refine (finprod_mem_eq_prod_of_subset f (t := (Set.elems support).toFinset)
+      (fun x hx => List.mem_toFinset.mpr ((mem x).mpr hx))
+      (fun x hx => ((mem x).mp (List.mem_toFinset.mp hx)).1)).trans ?_
+    rw [List.prod_toFinset f nd, List.prod, List.foldr_map]
+  · rw [Set.elems_infinite h]
+    exact finprod_mem_eq_one_of_infinite fun hf => h ((Mathlib.native_finite support).mpr hf)
 end St
 
 hol_map_const "nsum" := fun (A : Type) [Nonempty A] => @Set.sum A ℕ _
   using fun (A : Type) [Nonempty A] => St.sum_def A ℕ
 hol_map_const "sum" := fun (A : Type) [Nonempty A] => @Set.sum A ℝ _
   using fun (A : Type) [Nonempty A] => St.sum_def A ℝ
-hol_map_const "nproduct" := fun (A : Type) [Nonempty A] => @Set.nproduct A using St.nproduct_def
+hol_map_const "nproduct" := fun (A : Type) [Nonempty A] => @Set.product A ℕ _
+  using fun (A : Type) [Nonempty A] => St.product_def A ℕ
+hol_map_const "product" := fun (A : Type) [Nonempty A] => @Set.product A ℝ _
+  using fun (A : Type) [Nonempty A] => St.product_def A ℝ
 hol_map_const "isum" := fun (A : Type) [Nonempty A] => @Set.sum A ℤ _
   using fun (A : Type) [Nonempty A] => St.sum_def A ℤ
-hol_map_const "iproduct" := fun (A : Type) [Nonempty A] => @Set.iproduct A using St.iproduct_def
+hol_map_const "iproduct" := fun (A : Type) [Nonempty A] => @Set.product A ℤ _
+  using fun (A : Type) [Nonempty A] => St.product_def A ℤ
 
 end HOL.Export
 

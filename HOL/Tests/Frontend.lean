@@ -279,6 +279,44 @@ error: SPEC -/
 #guard_msgs (positions := true) in
 hol_eval concl(SPEC `T` ADD_SYM)
 
+-- several arguments without spaces, and lists of pairs without parentheses
+/-- info: |- forall n. 1 + n = n + 1 -/
+#guard_msgs in hol_eval SPEC(`1`)(ADD_SYM)
+/-- info: |- 1 + 2 = 2 + 1 -/
+#guard_msgs in hol_eval SPEC(`2`)(SPEC(`1`)(ADD_SYM))
+/-- info: |- true -/
+#guard_msgs in hol_eval MP(TAUT `T ==> T`)(TRUTH)
+/-- info: |- 0 + x = x -/
+#guard_msgs in hol_eval (REWRITE_CONV)[ADD_CLAUSES](`0 + x`)
+/-- info: |- 1 + n = n + 1 -/
+#guard_msgs in hol_eval INST[`1`,`m:num`](SPEC_ALL ADD_SYM)
+/-- info: |- 1 + 2 = 2 + 1 -/
+#guard_msgs in hol_eval INST[`1`,`m:num`; `2`,`n:num`](SPEC_ALL ADD_SYM)
+/-- info: |- forall x. x = x -/
+#guard_msgs in hol_eval INST_TYPE[`:num`,`:A`](EQ_REFL)
+/-- info: 1 + 1 -/
+#guard_msgs in hol_eval subst [`1`,`x:num`] `x + x`
+/-- info: 1 + 2 -/
+#guard_msgs in hol_eval subst [`1`,`x:num`; `2`,`y:num`] `x + y`
+/-- info: num->num -/
+#guard_msgs in hol_eval type_subst [`:num`,`:A`] `:A->A`
+-- `,` between elements of other lists, and between pairs, is as in Lean
+/-- info: |- 1 + 2 = 2 + 1 -/
+#guard_msgs in hol_eval SPECL [`1`, `2`] ADD_SYM
+/-- info: 1 + 2 -/
+#guard_msgs in hol_eval subst [(`1`,`x:num`), (`2`,`y:num`)] `x + y`
+/-- info: 2 + 1 -/
+#guard_msgs in hol_eval subst [dest_eq `1 = y`, dest_eq `2 = x`] `x + y`
+hol_prove COMMAS : `T /\ T` by CONJ_TAC THENL [ACCEPT_TAC TRUTH, ACCEPT_TAC(TRUTH)]
+-- the time does not double with each level
+/-- info: SUC 0 -/
+#guard_msgs in
+hol_eval rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(rand(`SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC(SUC 0))))))))))))))))))))))))`))))))))))))))))))))))))
+/-- @ +1:34...40
+error: term after binary operator expected -/
+#guard_msgs (positions := true) in
+hol_eval rand(rand(rand(rand(rand(`p /\`)))))
+
 /-! ### The same theorem again under its name -/
 
 /-- the first proof -/

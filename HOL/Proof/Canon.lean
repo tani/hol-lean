@@ -121,18 +121,16 @@ To avoid some duplicate computation, this function will in general enter a recur
 where it simultaneously computes NNF representations for `p` and `~p`, so the user needs
 to supply an atomic "conversion" that does the same. -/
 
-namespace GEN_NNF_CONV
-
-hol_thm pth_not_not := TAUT hol!`~ ~ p = p`
-hol_thm pth_not_and := TAUT hol!`~(p /\ q) <=> ~p \/ ~q`
-hol_thm pth_not_or := TAUT hol!`~(p \/ q) <=> ~p /\ ~q`
-hol_thm pth_imp := TAUT hol!`p ==> q <=> ~p \/ q`
-hol_thm pth_not_imp := TAUT hol!`~(p ==> q) <=> p /\ ~q`
-hol_thm pth_eq := TAUT hol!`(p <=> q) <=> p /\ q \/ ~p /\ ~q`
-hol_thm pth_not_eq := TAUT hol!`~(p <=> q) <=> p /\ ~q \/ ~p /\ q`
-hol_thm pth_eq' := TAUT hol!`(p <=> q) <=> (p \/ ~q) /\ (~p \/ q)`
-hol_thm pth_not_eq' := TAUT hol!`~(p <=> q) <=> (p \/ q) /\ (~p \/ ~q)`
-hol_thm pth_not_quant := prove
+hol_thm GEN_NNF_CONV.pth_not_not := TAUT hol!`~ ~ p = p`
+hol_thm GEN_NNF_CONV.pth_not_and := TAUT hol!`~(p /\ q) <=> ~p \/ ~q`
+hol_thm GEN_NNF_CONV.pth_not_or := TAUT hol!`~(p \/ q) <=> ~p /\ ~q`
+hol_thm GEN_NNF_CONV.pth_imp := TAUT hol!`p ==> q <=> ~p \/ q`
+hol_thm GEN_NNF_CONV.pth_not_imp := TAUT hol!`~(p ==> q) <=> p /\ ~q`
+hol_thm GEN_NNF_CONV.pth_eq := TAUT hol!`(p <=> q) <=> p /\ q \/ ~p /\ ~q`
+hol_thm GEN_NNF_CONV.pth_not_eq := TAUT hol!`~(p <=> q) <=> p /\ ~q \/ ~p /\ q`
+hol_thm GEN_NNF_CONV.pth_eq' := TAUT hol!`(p <=> q) <=> (p \/ ~q) /\ (~p \/ q)`
+hol_thm GEN_NNF_CONV.pth_not_eq' := TAUT hol!`~(p <=> q) <=> (p \/ q) /\ (~p \/ ~q)`
+hol_thm GEN_NNF_CONV.pth_not_quant := prove
    (hol!`(~((!) P) <=> ?x:A. ~(P x)) /\
      (~((?) P) <=> !x:A. ~(P x)) /\
      (~((?!) P) <=> (!x:A. ~(P x)) \/ ?x y. P x /\ P y /\ ~(y = x))`,
@@ -141,14 +139,16 @@ hol_thm pth_not_quant := prove
     REWRITE_TAC [NOT_EXISTS_THM, NOT_FORALL_THM, EXISTS_UNIQUE_DEF,
                 DE_MORGAN_THM, NOT_IMP] THEN
     REWRITE_TAC [CONJ_ASSOC, EQ_SYM_EQ])
-hol_thm pth_not_forall := CONJUNCT1 pth_not_quant
-hol_thm pth_not_exists := CONJUNCT1 (CONJUNCT2 pth_not_quant)
-hol_thm pth_not_exu := CONJUNCT2 (CONJUNCT2 pth_not_quant)
-hol_thm pth_exu := prove
+hol_thm GEN_NNF_CONV.pth_not_forall := CONJUNCT1 GEN_NNF_CONV.pth_not_quant
+hol_thm GEN_NNF_CONV.pth_not_exists := CONJUNCT1 (CONJUNCT2 GEN_NNF_CONV.pth_not_quant)
+hol_thm GEN_NNF_CONV.pth_not_exu := CONJUNCT2 (CONJUNCT2 GEN_NNF_CONV.pth_not_quant)
+hol_thm GEN_NNF_CONV.pth_exu := prove
    (hol!`((?!) P) <=> (?x:A. P x) /\ !x y. ~(P x) \/ ~(P y) \/ (y = x)`,
     GEN_REWRITE_TAC (LAND_CONV ∘ RAND_CONV) [GSYM ETA_AX] THEN
     REWRITE_TAC [EXISTS_UNIQUE_DEF, TAUT hol!`a /\ b ==> c <=> ~a \/ ~b \/ c`] THEN
     REWRITE_TAC [EQ_SYM_EQ])
+
+namespace GEN_NNF_CONV
 
 /-- A conversion computing `|- p = p'` and `|- ~p = p''`. -/
 abbrev DConv := Term → HolM (Thm × Thm)

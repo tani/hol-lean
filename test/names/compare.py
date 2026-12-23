@@ -20,6 +20,7 @@ for line in open(sys.argv[2]):
     consts[name] = (kind, mod[0])
     suffix[name.split(".")[-1]].add((name, mod[0]))
 
+types = {}
 total, missing, order = collections.Counter(), collections.defaultdict(list), []
 for line in open(sys.argv[1]):
     f, kind, name, ty = line.rstrip("\n").split("\t")
@@ -28,6 +29,7 @@ for line in open(sys.argv[1]):
     total[f] += 1
     if name.startswith("Hol."): name = name[4:]
     path = name.split(".")
+    types[name] = ty.replace("Hol.", "")
     if ty in ("thm", "Hol.thm") and len(path) == 1:
         # a theorem: stored under its name, and a function that fetches it, except for names like _MATCH
         ok = name in theorems and (consts.get("HOL." + name, ("",))[0] == "thm" or name[0] == "_")
@@ -39,6 +41,12 @@ for line in open(sys.argv[1]):
     if not ok: missing[f].append(name)
 
 bad = False
+# Theorems that are not values of upstream's toplevel must have a name with a dot: the others are exported, and
+# their names are not free for users.  A pair NAME is stored as NAME_1 and NAME_2.
+for n in sorted(theorems):
+    pair = re.fullmatch(r"(\w+)_[12]", n)
+    if re.fullmatch(r"[\w']+", n) and types.get(n) != "thm" and not (pair and types.get(pair[1]) == "thm * thm"):
+        print(f"{n}: stored like a theorem of upstream's toplevel, which has none of this name"); bad = True
 for f in order:
     if f not in modules and f != "system.ml": print(f"{f} is not in the table of PORTING.md"); bad = True
     rest = [n for n in missing[f] if not any(fnmatch.fnmatchcase(n, p.replace("[", "[[]")) for p in excused[f])]

@@ -847,7 +847,7 @@ hol_thm WF_INT_MEASURE_2 := prove
          ==> !x:A y:B. P x y`,
   REWRITE_TAC [FORALL_UNCURRY, GSYM FORALL_PAIR_THM, WF_INT_MEASURE])
 
-hol_thm INT_GCD_EXISTS_CASES := INT_ARITH
+hol_thm INT_GCD_EXISTS.INT_GCD_EXISTS_CASES := INT_ARITH
    hol!`(a = &0 \/ b = &0) \/
     abs(a - b) + abs b < abs a + abs b \/ abs(a + b) + abs b < abs a + abs b \/
     abs a + abs(b - a) < abs a + abs b \/ abs a + abs(b + a) < abs a + abs b`
@@ -856,7 +856,7 @@ hol_thm INT_GCD_EXISTS := prove
  (hol!`!a b. ?d. d divides a /\ d divides b /\ ?x y. d = a * x + b * y`,
   MATCH_MP_TAC WF_INT_MEASURE_2 THEN EXISTS_TAC hol!`\x y. abs(x) + abs(y)` THEN
   REWRITE_TAC [] THEN REPEAT STRIP_TAC THENL [INT_ARITH_TAC, ALL_TAC] THEN
-  DISJ_CASES_THEN MP_TAC INT_GCD_EXISTS_CASES THENL
+  DISJ_CASES_THEN MP_TAC INT_GCD_EXISTS.INT_GCD_EXISTS_CASES THENL
    [STRIP_TAC THEN ASM_REWRITE_TAC [INTEGER_RULE hol!`d divides &0`] THEN
     REWRITE_TAC [INT_MUL_LZERO, INT_ADD_LID, INT_ADD_RID] THEN
     MESON_TAC [INTEGER_RULE hol!`d divides d`, INT_MUL_RID],

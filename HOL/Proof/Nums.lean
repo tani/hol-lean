@@ -63,9 +63,9 @@ hol_thm SUC_DEF := new_definition
 
 Upstream proves `NOT_SUC`, `num_INDUCTION` and `num_Axiom` about `_0` first and then
 replaces them by the versions about `0`.  As theorems are stored by name here, the first
-versions have the suffix `_0`. -/
+versions are `NOT_SUC.basic` etc. -/
 
-hol_thm NOT_SUC_0 := prove
+hol_thm NOT_SUC.basic := prove
  (hol!`!n. ~(SUC n = _0)`,
   REWRITE_TAC [SUC_DEF, ZERO_DEF] THEN
   MESON_TAC [NUM_REP_RULES, num_tydef_1, num_tydef_2, IND_SUC_0])
@@ -84,7 +84,7 @@ hol_thm SUC_INJ := prove
 
 /-! ### Induction. -/
 
-hol_thm num_INDUCTION_0 := prove
+hol_thm num_INDUCTION.basic := prove
  (hol!`!P. P(_0) /\ (!n. P(n) ==> P(SUC n)) ==> !n. P n`,
   REPEAT STRIP_TAC THEN
   MP_TAC (SPEC hol!`\i. NUM_REP i /\ P(mk_num i):bool` NUM_REP_INDUCT) THEN
@@ -103,7 +103,7 @@ hol_thm num_INDUCTION_0 := prove
 
 /-! ### Recursion. -/
 
-hol_thm num_Axiom_0 := prove
+hol_thm num_Axiom.basic := prove
  (hol!`!(e:A) f. ?!fn. (fn _0 = e) /\
                    (!n. fn (SUC n) = f (fn n) n)`,
   REPEAT GEN_TAC THEN ONCE_REWRITE_TAC [EXISTS_UNIQUE_THM] THEN CONJ_TAC THENL
@@ -112,9 +112,9 @@ hol_thm num_Axiom_0 := prove
     DISCH_THEN (CHOOSE_THEN (CONJUNCTS_THEN2 ASSUME_TAC MP_TAC)) THEN
     DISCH_THEN (CONJUNCTS_THEN2 ASSUME_TAC (ASSUME_TAC ∘ GSYM)) THEN
     SUBGOAL_THEN hol!`!n:num. ?!y:A. PRG n y` MP_TAC THENL
-     [MATCH_MP_TAC num_INDUCTION_0 THEN REPEAT STRIP_TAC THEN
+     [MATCH_MP_TAC num_INDUCTION.basic THEN REPEAT STRIP_TAC THEN
       FIRST_ASSUM (fun th => GEN_REWRITE_TAC BINDER_CONV [GSYM th]) THEN
-      REWRITE_TAC [GSYM NOT_SUC_0, NOT_SUC_0, SUC_INJ, EXISTS_UNIQUE_REFL] THEN
+      REWRITE_TAC [GSYM NOT_SUC.basic, NOT_SUC.basic, SUC_INJ, EXISTS_UNIQUE_REFL] THEN
       REWRITE_TAC [UNWIND_THM1] THEN
       UNDISCH_TAC hol!`?!y. PRG (n:num) (y:A)` THEN
       REWRITE_TAC [EXISTS_UNIQUE_THM] THEN
@@ -129,7 +129,7 @@ hol_thm num_Axiom_0 := prove
       GEN_TAC THEN FIRST_ASSUM (MATCH_MP_TAC ∘ CONJUNCT2) THEN
       FIRST_ASSUM (fun th => GEN_REWRITE_TAC I [GSYM th]) THEN REFL_TAC],
     REPEAT STRIP_TAC THEN ONCE_REWRITE_TAC [FUN_EQ_THM] THEN
-    MATCH_MP_TAC num_INDUCTION_0 THEN ASM_REWRITE_TAC [] THEN
+    MATCH_MP_TAC num_INDUCTION.basic THEN ASM_REWRITE_TAC [] THEN
     REPEAT STRIP_TAC THEN ASM_REWRITE_TAC []])
 
 /-! ### The basic numeral tag; rewrite existing instances of "_0". -/
@@ -144,7 +144,7 @@ hol_thm NUMERAL := do
 hol_thm (NOT_SUC, num_INDUCTION, num_Axiom) := do
   let th ← prove (hol!`_0 = 0`, REWRITE_TAC [NUMERAL])
   let f (th' : HolM Thm) := GEN_REWRITE_RULE DEPTH_CONV [th] th'
-  return (← f NOT_SUC_0, ← f num_INDUCTION_0, ← f num_Axiom_0)
+  return (← f NOT_SUC.basic, ← f num_INDUCTION.basic, ← f num_Axiom.basic)
 
 /-! ### Induction tactic. -/
 

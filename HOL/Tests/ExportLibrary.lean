@@ -74,3 +74,19 @@ run_meta do
 #guard_msgs in #check IN_INTER
 
 end ExportLibraryTests
+
+/-! ### Which theorems are exported
+
+They are those at the toplevel of upstream (`test/names`).  Lemmas inside of phrases have names with a dot. -/
+
+open Lean in
+run_meta do
+  let st ← HOL.Frontend.getHol
+  let names := st.theorems.keys.filter HOL.Library.isPublic
+  unless names.length = 3006 do throwError "{names.length} public theorems"
+  for n in names do
+    unless (← getEnv).contains (`HOL.Native ++ .mkSimple n) do throwError "{n} is not exported"
+  for n in ["simp1", "eq_refl", "pth_0", "pth_eq'", "elemma0", "INT_GCD_EXISTS_CASES", "NOT_SUC_0"] do
+    if st.theorems.contains n then throwError "{n} is the name of a lemma"
+  for n in ["SIMPLIFY_WELLDEFINEDNESS_CONV.simp1", "MATCH_CONV.pth_0", "GEN_NNF_CONV.pth_eq'", "NOT_SUC.basic"] do
+    unless st.theorems.contains n do throwError "there is no {n}"

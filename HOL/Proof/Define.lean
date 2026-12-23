@@ -456,7 +456,7 @@ namespace RecDef
 def LSYM (th : HolM Thm) : HolM Thm :=
   GEN_ALL (CONV_RULE (LAND_CONV (ONCE_DEPTH_CONV SYM_CONV)) (SPEC_ALL th))
 
-hol_thm evensimps := prove
+hol_thm SIMPLIFY_WELLDEFINEDNESS_CONV.evensimps := prove
      (hol!`((2 * m + 2 = 2 * n + 1) <=> F) /\
        ((2 * m + 1 = 2 * n + 2) <=> F) /\
        ((2 * m = 2 * n + 1) <=> F) /\
@@ -478,15 +478,15 @@ hol_step do
       MULT_EQ_1, LSYM MULT_EQ_1,
       ARITH_RULE hol!`(m + n = 1) <=> (m = 1) /\ (n = 0) \/ (m = 0) /\ (n = 1)`,
       ARITH_RULE hol!`(1 = m + n) <=> (m = 1) /\ (n = 0) \/ (m = 0) /\ (n = 1)`,
-      evensimps, ARITH_EQ]
+      SIMPLIFY_WELLDEFINEDNESS_CONV.evensimps, ARITH_EQ]
   save_table "RecDef.allsimps" (← itlistM (fun th l => mk_rewrites false th l) ths []).toArray
 
-hol_thms [simp1, simp2, simp3] := CONJUNCTS
+hol_thms [SIMPLIFY_WELLDEFINEDNESS_CONV.simp1, SIMPLIFY_WELLDEFINEDNESS_CONV.simp2, SIMPLIFY_WELLDEFINEDNESS_CONV.simp3] := CONJUNCTS
       (TAUT
        hol!`((a <=> F) /\ (b <=> b) ==> ((a ==> b) <=> T)) /\
         ((a <=> a') /\ (a' ==> (b <=> T)) ==> ((a ==> b) <=> T)) /\
         ((a <=> a') /\ (a' ==> (b <=> b')) ==> ((a ==> b) <=> (a' ==> b')))`)
-hol_thm eq_refl := EQT_INTRO (SPEC_ALL EQ_REFL)
+hol_thm SIMPLIFY_WELLDEFINEDNESS_CONV.eq_refl := EQT_INTRO (SPEC_ALL EQ_REFL)
 
 def SIMPLIFY_WELLDEFINEDNESS_CONV [BasicConvs] : TermConv := fun tm => do
   let net ← itlistM (fun th net => net_of_thm false th net) (← thm_table "RecDef.allsimps").toList
@@ -501,8 +501,8 @@ def SIMPLIFY_WELLDEFINEDNESS_CONV [BasicConvs] : TermConv := fun tm => do
     let atm ← rand (concl ath)
     let bth ← CONJ ath
       (if atm matches .const "F" _ then REFL cons
-       else DISCH atm (apply_conv (PURE_REWRITE_CONV [eq_refl, ASSUME atm]) cons))
-    let cth ← MATCH_MP simp1 bth <|> MATCH_MP simp2 bth <|> MATCH_MP simp3 bth
+       else DISCH atm (apply_conv (PURE_REWRITE_CONV [SIMPLIFY_WELLDEFINEDNESS_CONV.eq_refl, ASSUME atm]) cons))
+    let cth ← MATCH_MP SIMPLIFY_WELLDEFINEDNESS_CONV.simp1 bth <|> MATCH_MP SIMPLIFY_WELLDEFINEDNESS_CONV.simp2 bth <|> MATCH_MP SIMPLIFY_WELLDEFINEDNESS_CONV.simp3 bth
     itlistM (fun v th => MK_FORALL v th) avs cth
   apply_conv (DEPTH_BINOP_CONV hol!`(/\)` SIMPLIFY_CASE_DISTINCTNESS_CLAUSE THENC
     GEN_REWRITE_CONV DEPTH_CONV [FORALL_SIMP, AND_CLAUSES]) tm
@@ -524,12 +524,12 @@ where
 
 /-! ### Hack a proforma to introduce new pairing or pattern variables. -/
 
-hol_thm elemma0 := prove
+hol_thm HACK_PROFORMA.elemma0 := prove
      (hol!`((!z. GEQ (f z) (g z)) <=> (!x y. GEQ (f(x,y)) (g(x,y)))) /\
        ((\p. P p) = (\(x,y). P(x,y)))`,
       REWRITE_TAC [FUN_EQ_THM, FORALL_PAIR_THM])
 
-hol_thm elemma1 := prove
+hol_thm HACK_PROFORMA.elemma1 := prove
      (hol!`(!P. (!t:A->B->C#D->E. P t) <=> (!t. P (\a b (c,d). t a b d c))) /\
        (!P. (!t:B->C#D->E. P t) <=> (!t. P (\b (c,d). t b d c))) /\
        (!P. (!t:C#D->E. P t) <=> (!t. P (\(c,d). t d c)))`,
@@ -559,7 +559,7 @@ def HACK_PROFORMA [BasicConvs] (n : Nat) (th : HolM Thm) : HolM Thm := do
   if n ≤ 1 then th else
   let th1 := INST_TYPE [(tupleType "_P" n, hol!`:P`)] th
   let th2 := REWRITE_RULE [FORALL_PAIR_THM] th1
-  let th3 := REWRITE_RULE [elemma0, elemma1] th2
+  let th3 := REWRITE_RULE [HACK_PROFORMA.elemma0, HACK_PROFORMA.elemma1] th2
   CONV_RULE (renameConv "_P" "x" n) th3
 
 /-- Replace a variable of the type `:Q`, of a pattern, by `n` of them. -/
@@ -567,7 +567,7 @@ def EACK_PROFORMA [BasicConvs] (n : Nat) (th : HolM Thm) : HolM Thm := do
   if n ≤ 1 then th else
   let th1 := INST_TYPE [(tupleType "_Q" n, hol!`:Q`)] th
   let th2 := REWRITE_RULE [EXISTS_PAIR_THM] th1
-  let th3 := REWRITE_RULE [elemma1] th2
+  let th3 := REWRITE_RULE [HACK_PROFORMA.elemma1] th2
   let th4 := REWRITE_RULE [FORALL_PAIR_THM] th3
   CONV_RULE (renameConv "_Q" "t" n) th4
 
@@ -877,7 +877,7 @@ def GUESS_MEASURE_THEN [BasicConvs] (tac : Tactic) : Tactic :=
   (INDUCTIVE_MEASURE_THEN tac) ORELSE
   CONSTANT_MEASURE_THEN tac
 
-hol_thm pth_lexleft := prove
+hol_thm GUESS_WF_THEN.pth_lexleft := prove
      (hol!`(?r. WF(r) /\
             ?s. WF(s) /\
                 P(\(x1,y1) (x2,y2). r x1 x2 \/ (x1 = x2) /\ s y1 y2))
@@ -886,7 +886,7 @@ hol_thm pth_lexleft := prove
        hol!`\(x1:A,y1:B) (x2:A,y2:B). r x1 x2 \/ (x1 = x2) /\ s y1 y2` THEN
       ASM_SIMP_TAC [WF_LEX])
 
-hol_thm pth_lexright := prove
+hol_thm GUESS_WF_THEN.pth_lexright := prove
      (hol!`(?r. WF(r) /\
             ?s. WF(s) /\
                 P(\(x1,y1) (x2,y2). r y1 y2 \/ (y1 = y2) /\ s x1 x2))
@@ -902,14 +902,14 @@ hol_thm pth_lexright := prove
                               AP_TERM_TAC) THEN
       REWRITE_TAC [FUN_EQ_THM, FORALL_PAIR_THM])
 
-hol_thm pth_measure := prove
+hol_thm GUESS_WF_THEN.pth_measure := prove
      (hol!`(?m:A->num. P(MEASURE m)) ==> ?r:A->A->bool. WF(r) /\ P r`,
       MESON_TAC [WF_MEASURE])
 
 partial def GUESS_WF_THEN [BasicConvs] (tac : Tactic) : Tactic := return fun gl => do
-  (← (MATCH_MP_TAC pth_lexleft THEN GUESS_WF_THEN (GUESS_WF_THEN tac)) ORELSE
-     (MATCH_MP_TAC pth_lexright THEN GUESS_WF_THEN (GUESS_WF_THEN tac)) ORELSE
-     (MATCH_MP_TAC pth_measure THEN
+  (← (MATCH_MP_TAC GUESS_WF_THEN.pth_lexleft THEN GUESS_WF_THEN (GUESS_WF_THEN tac)) ORELSE
+     (MATCH_MP_TAC GUESS_WF_THEN.pth_lexright THEN GUESS_WF_THEN (GUESS_WF_THEN tac)) ORELSE
+     (MATCH_MP_TAC GUESS_WF_THEN.pth_measure THEN
       REWRITE_TAC [MEASURE, MEASURE_LE] THEN
       REWRITE_TAC [FORALL_PAIR_THM] THEN
       GUESS_MEASURE_THEN tac)) gl

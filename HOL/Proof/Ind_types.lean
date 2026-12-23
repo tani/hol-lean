@@ -1140,45 +1140,43 @@ def define_type [BasicConvs] (s : String) : HolM (Thm × Thm) := do
 
 /-! ### Unwinding, and application of patterns.  Add easy cases to default net. -/
 
-namespace MATCH_CONV
-
-hol_thm pth_0 := prove
+hol_thm MATCH_CONV.pth_0 := prove
  (hol!`(if ?!x. x = a /\ p then @x. x = a /\ p else @x. F) =
    (if p then a else @x. F)`,
   BOOL_CASES_TAC hol!`p:bool` THEN ASM_REWRITE_TAC [COND_ID] THEN
   MESON_TAC [])
-hol_thm pth_1 := prove
+hol_thm MATCH_CONV.pth_1 := prove
  (hol!`_MATCH x (_SEQPATTERN r s) =
    (if ?y. r x y then _MATCH x r else _MATCH x s) /\
   _FUNCTION (_SEQPATTERN r s) x =
    (if ?y. r x y then _FUNCTION r x else _FUNCTION s x)`,
   REWRITE_TAC [_MATCH, _SEQPATTERN, _FUNCTION] THEN
   MESON_TAC [])
-hol_thm pth_2 := prove
+hol_thm MATCH_CONV.pth_2 := prove
  (hol!`((?y. _UNGUARDED_PATTERN (GEQ s t) (GEQ u y)) <=> s = t) /\
    ((?y. _GUARDED_PATTERN (GEQ s t) p (GEQ u y)) <=> s = t /\ p)`,
   REWRITE_TAC [_UNGUARDED_PATTERN, _GUARDED_PATTERN, GEQ_DEF] THEN
   MESON_TAC [])
-hol_thm pth_3 := prove
+hol_thm MATCH_CONV.pth_3 := prove
  (hol!`(_MATCH x (\y z. P y z) = if ?!z. P x z then @z. P x z else @x. F) /\
    (_FUNCTION (\y z. P y z) x = if ?!z. P x z then @z. P x z else @x. F)`,
   REWRITE_TAC [_MATCH, _FUNCTION])
-hol_thm pth_4 := prove
+hol_thm MATCH_CONV.pth_4 := prove
  (hol!`(_UNGUARDED_PATTERN (GEQ s t) (GEQ u y) <=> y = u /\ s = t) /\
    (_GUARDED_PATTERN (GEQ s t) p (GEQ u y) <=> y = u /\ s = t /\ p)`,
   REWRITE_TAC [_UNGUARDED_PATTERN, _GUARDED_PATTERN, GEQ_DEF] THEN
   MESON_TAC [])
-hol_thm pth_5 := prove
+hol_thm MATCH_CONV.pth_5 := prove
  (hol!`(if ?!z. z = k then @z. z = k else @x. F) = k`,
   MESON_TAC [])
 
 hol_step do
-  freeze_net "MATCH_CONV.pth_0" [pth_0, pth_5]
-  freeze_net "MATCH_CONV.pth_1" [pth_1]
-  freeze_net "MATCH_CONV.pth_2" [pth_2]
-  freeze_net "MATCH_CONV.pth_3" [pth_3]
-  freeze_net "MATCH_CONV.pth_4" [pth_4]
-  freeze_net "MATCH_CONV.pth_5" [pth_5]
+  freeze_net "MATCH_CONV.pth_0" [MATCH_CONV.pth_0, MATCH_CONV.pth_5]
+  freeze_net "MATCH_CONV.pth_1" [MATCH_CONV.pth_1]
+  freeze_net "MATCH_CONV.pth_2" [MATCH_CONV.pth_2]
+  freeze_net "MATCH_CONV.pth_3" [MATCH_CONV.pth_3]
+  freeze_net "MATCH_CONV.pth_4" [MATCH_CONV.pth_4]
+  freeze_net "MATCH_CONV.pth_5" [MATCH_CONV.pth_5]
   freeze_net "MATCH_CONV.clauses" [AND_CLAUSES, OR_CLAUSES]
   freeze_net "MATCH_CONV.refl" [EQT_INTRO (SPEC_ALL EQ_REFL), AND_CLAUSES]
   freeze_net "MATCH_CONV.exists" [EXISTS_SIMP]
@@ -1186,6 +1184,8 @@ hol_step do
   freeze_net "UNWIND_CONV" [UNWIND_THM1, UNWIND_THM2,
     EQT_INTRO (SPEC_ALL EXISTS_REFL),
     EQT_INTRO (GSYM (SPEC_ALL EXISTS_REFL))]
+
+namespace MATCH_CONV
 
 partial def INSIDE_EXISTS_CONV (conv : Conv) : Conv := do
   let conv ← conv

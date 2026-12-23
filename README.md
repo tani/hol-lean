@@ -77,7 +77,7 @@ example (x y : Int) : max x y + min x y = x + y := by hol_light "INT_ARITH_TAC"
 example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by hol_light "ASM_ARITH_TAC" using h
 ```
 
-- 翻訳できるもの: 命題論理の結合子、`=`、`↔`、`∀`、`∃`、`if`、関数、組、`Nat` と `Int` の数・四則・冪・剰余・比較・整除・gcd、`List`、`Option`、`⊕` とその主な関数、集合の演算 `HOL.Set.*` など。HOL の定数との対応は [PORTING.md](PORTING.md) の Export の節にあります。
+- 翻訳できるもの: 命題論理の結合子、`=`、`↔`、`∀`、`∃`、`if`、関数、組、`Nat` と `Int` の数・四則・冪・剰余・比較・整除・gcd・合同式、`List`、`Option`、`⊕` とその主な関数、`Set` の集合演算、有限和・有限積など。HOL の定数との対応は [PORTING.md](PORTING.md) の Export の節にあります。
 - `Int.gcd`、`Int.lcm`、`Int.natAbs` の値は `Nat` ですが、HOL の `gcd`、`lcm`、`abs` の値は `int` です。まずこれらを自然数の値をとる変数とみなして翻訳します(`t x <= n`)。`Nat` についての普通の証明にはこれで足ります。タクティクが失敗したときは、整数のゴールに直してもう一度試します。`x.natAbs ≤ n` のような関係は整数の関係 `abs x <= &n` に、`Int.gcd a b = 1` は `coprime(a,b)` に、ほかの場所の `x.natAbs` は `num_of_int (abs x)` になります。
 - `x % n = y % n` は `(x == y) (mod n)` にもあたります。まず書かれたとおりに翻訳し、タクティクが失敗したときだけ、合同式に直したゴールでもう一度試します。したがって `INTEGER_TAC` と `NUMBER_TAC` がそのまま使えます。`REWRITE_TAC[INT_REM_EQ]` で明示的に直すこともできます。
 - このように翻訳が複数あるゴールでは、MESON、METIS、leanCoP、nanoCoP の探索をまず一定の手数で打ち切りながらすべての翻訳を試し、どれでも証明できなければ打ち切らずに試し直します。すべて失敗したときは、最初の翻訳についてのエラーと、ほかの翻訳のゴールが表示されます。`SMT_TAC` の探索は打ち切られないので、最初の翻訳で終わらず、次の翻訳が試されないことがあります。そのときは `METIS_TAC` などを使います。
@@ -133,9 +133,14 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 | HOL | Lean |
 |---|---|
 | `num`、`int` | `Nat`、`Int` |
+| `FACT`、`prime`、`EVEN`、`ODD` | `Nat.factorial`、`Nat.Prime`、`Even`、`Odd` |
+| 自然数の `coprime`、自然数・整数の合同式 | `Nat.Coprime`、`Nat.ModEq`、`Int.ModEq` |
 | `(A)list`、`(A)option`、`A+B`、`A#B`、`char` | `List A`、`Option A`、`A ⊕ B`、`A × B`、`UInt8` |
 | 集合 `A->bool`、`x IN s` | `Set A`、`x ∈ s`。通常の述語は `A → Prop` |
 | `FINITE s` | `s.Finite` |
+| `s HAS_SIZE n`、`COUNTABLE s` | `s.Finite ∧ s.ncard = n`、`s.Countable` |
+| `s <=_c t`、`s =_c t`、`s <_c t` | `Cardinal.mk ↥s` と `Cardinal.mk ↥t` の比較 |
+| `UNIONS S`、`INTERS S` | `S : Set (Set α)` に対する `⋃₀ S`、`⋂₀ S` |
 | `nsum (1..n) f` | `∑ i ∈ Finset.Icc 1 n, f i` |
 | `sum s f` | 一般の集合では `∑ᶠ i ∈ s, f i`、有限集合の引数では `s.sum f` |
 | `nproduct`、`iproduct`、`product` | 一般の集合では `∏ᶠ i ∈ s, f i`、有限集合の引数では `s.prod f` |
@@ -183,7 +188,10 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 [elan](https://github.com/leanprover/elan) があれば、次だけで済みます。試験と例も含みます。
 
 ```
-lake exe cache get Mathlib.Algebra.Field.MinimalAxioms Mathlib.Algebra.Order.CompleteField Mathlib.Analysis.Real.Sqrt Mathlib.Algebra.BigOperators.Finprod Mathlib.Data.Set.Card Mathlib.Order.Interval.Finset.Nat
+lake exe cache get Mathlib.Algebra.Field.MinimalAxioms Mathlib.Algebra.Order.CompleteField \
+  Mathlib.Analysis.Real.Sqrt Mathlib.Algebra.BigOperators.Finprod Mathlib.Data.Set.Card \
+  Mathlib.Order.Interval.Finset.Nat Mathlib.Algebra.Ring.Parity Mathlib.Data.Nat.Factorial.Basic \
+  Mathlib.Data.Nat.Prime.Defs Mathlib.Data.Int.ModEq
 lake build
 ```
 

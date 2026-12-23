@@ -15,6 +15,11 @@ end Demo
 
 ## 変換の境界
 
+- 自然数の階乗・素数・偶奇・互いに素は `Nat.factorial`、`Nat.Prime`、`Even`、`Odd`、`Nat.Coprime` を使います。整数の `coprime` は `Int.gcd a b = 1` のままです。
+- 合同式は `Nat.ModEq` と `Int.ModEq` に対応します。剰余の等式を直接書いた箇所は等式のままなので、`HOL.Native.CONG` で両者を書き換えられます。
+- `UNIONS`・`INTERS` は `Set (Set α)` を引数に取ります。たとえば `HOL.Native.IN_UNIONS S x` は `x ∈ ⋃₀ S ↔ ∃ s ∈ S, x ∈ s` の証明です。
+- `COUNTABLE` は `Set.Countable`、濃度の比較は `Cardinal.mk` を使います。`s HAS_SIZE n` では `s.Finite ∧ s.ncard = n` の有限性を残します。無限集合でも `s.ncard = 0` になるためです。
+
 - `HOL/Mathlib/Real.lean` で `hol_map_type "real" := ℝ` を登録します。`HOL.Native.*` と `hol_export` のどちらも最初から Mathlib の `Real` を使います。四則・自然数乗・自然数と整数のキャスト・比較・絶対値・最大最小も Lean の演算です。
 - `HOL/Mathlib/Construction.lean` は `realax.ml` の商型構成について体の公理と完備性を証明し、Mathlib の順序体同型から `mk_real`、`dest_real` と基本演算の対応を証明します。これは定義の正当化に必要な内部処理で、ゴールや定理を別の実数型に移送する処理ではありません。
 - HOL の平方根は負の実数でも符号を保ち、Mathlib の平方根は負の実数で 0 です。無条件には置換せず、`HOL.Mathlib.sqrt_eq` は `0 ≤ x` を要求します。上限も空集合や上に有界でない集合での仕様が異なります。
@@ -31,4 +36,4 @@ end Demo
 2. `lake update mathlib` で `lake-manifest.json` を更新します。
 3. `lake build HOL.Tests.Mathlib Examples.Demo` で公開 API を検査し、`lake build` で公理監査と全試験を実行します。
 
-`import HOL.Core` は証明器と HOL の理論だけを読み込み、Mathlib や `HOL.Native.*` を読み込みません。Mathlib の直接の import は `HOL/Mathlib/Imports.lean` と `HOL/Mathlib/BigOperators.lean` にまとめています。
+`import HOL.Core` は証明器と HOL の理論だけを読み込み、Mathlib や `HOL.Native.*` を読み込みません。Mathlib の直接の import は `HOL/Mathlib/` の `Imports.lean`、`NumberTheory.lean`、`BigOperators.lean` にまとめています。

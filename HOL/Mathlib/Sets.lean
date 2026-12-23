@@ -90,24 +90,73 @@ variable (p q : α → Prop)
   rw [Set.BijOn, native_inj, native_surj, _root_.Set.BijOn]
   exact propext ⟨fun h => ⟨h.1.1, h.1.2, h.2.2⟩, fun h => ⟨⟨h.1, h.2.1⟩, h.1, h.2.2⟩⟩
 
+-- A family has two predicate layers. Transport its elements as well as its
+-- outer binder, so membership and the argument of ⋃₀ / ⋂₀ share one type.
+def family (F : _root_.Set (α → Prop)) : _root_.Set (_root_.Set α) := pred ⁻¹' F
+def rawFamily (S : _root_.Set (_root_.Set α)) : _root_.Set (α → Prop) := ofPred ⁻¹' S
+
 @[hol_native] theorem native_unions (F : (α → Prop) → Prop) :
-    Set.unions F = pred (⋃₀ (ofPred '' ofPred F)) := by
+    Set.unions F = pred (⋃₀ family (ofPred F)) := by
   funext x
-  apply propext
-  constructor
-  · rintro ⟨s, hs, hx⟩
-    exact ⟨ofPred s, ⟨s, hs, rfl⟩, hx⟩
-  · rintro ⟨_, ⟨s, hs, rfl⟩, hx⟩
-    exact ⟨s, hs, hx⟩
+  exact propext ⟨fun ⟨s, hs, hx⟩ => ⟨ofPred s, hs, hx⟩,
+    fun ⟨s, hs, hx⟩ => ⟨pred s, hs, hx⟩⟩
 @[hol_native] theorem native_inters (F : (α → Prop) → Prop) :
-    Set.inters F = pred (⋂₀ (ofPred '' ofPred F)) := by
+    Set.inters F = pred (⋂₀ family (ofPred F)) := by
   funext x
   apply propext
-  change (∀ u, F u → u x) ↔ ∀ u ∈ ofPred '' ofPred F, x ∈ u
+  change (∀ u, F u → u x) ↔ ∀ u ∈ family (ofPred F), x ∈ u
+  exact ⟨fun h u => h (pred u), fun h u => h (ofPred u)⟩
+
+variable (S T : _root_.Set (_root_.Set α))
+@[hol_native] theorem family_raw : family (rawFamily S) = S := rfl
+@[hol_native] theorem family_mem : (p ∈ rawFamily S) = (ofPred p ∈ S) := rfl
+@[hol_native] theorem family_subset : (rawFamily S ⊆ rawFamily T) = (S ⊆ T) :=
+  propext ⟨fun h _ hs => h (show pred _ ∈ rawFamily S from hs), fun h _ hs => h hs⟩
+@[hol_native] theorem family_eq : (rawFamily S = rawFamily T) = (S = T) :=
+  propext ⟨congrArg family, congrArg rawFamily⟩
+@[hol_native] theorem family_finite : (rawFamily S).Finite = S.Finite := by
+  apply propext
   constructor
-  · rintro h _ ⟨s, hs, rfl⟩
-    exact h s hs
-  · exact fun h s hs => h _ ⟨s, hs, rfl⟩
+  · intro h
+    change (pred ⁻¹' rawFamily S).Finite
+    exact h.preimage fun _ _ _ _ e => congrArg ofPred e
+  · intro h
+    change (ofPred ⁻¹' S).Finite
+    exact h.preimage fun _ _ _ _ e => congrArg pred e
+@[hol_native] theorem family_empty : family (∅ : _root_.Set (α → Prop)) = ∅ := rfl
+@[hol_native] theorem family_union (F G : _root_.Set (α → Prop)) :
+    family (F ∪ G) = family F ∪ family G := rfl
+@[hol_native] theorem family_insert (F : _root_.Set (α → Prop)) :
+    family (Insert.insert p F) = Insert.insert (ofPred p) (family F) := by
+  ext s
+  change (pred s = p ∨ pred s ∈ F) ↔ (s = ofPred p ∨ pred s ∈ F)
+  rw [pred_eq]
+
+@[hol_light_simp] theorem sUnion : pred (⋃₀ S) = Set.unions (pred (rawFamily S)) :=
+  (native_unions (pred (rawFamily S))).symm
+@[hol_light_simp] theorem sInter : pred (⋂₀ S) = Set.inters (pred (rawFamily S)) :=
+  (native_inters (pred (rawFamily S))).symm
+@[hol_light_simp] theorem family_apply (s : _root_.Set α) :
+    pred S s = Set.mem (pred s) (pred (rawFamily S)) := rfl
+@[hol_light_simp] theorem pred_ofPred : pred (ofPred p) = p := rfl
+@[hol_light_simp] theorem exists_set (P : _root_.Set α → Prop) :
+    (∃ s, P s) = (∃ p, P (ofPred p)) :=
+  propext ⟨fun ⟨s, h⟩ => ⟨pred s, h⟩, fun ⟨p, h⟩ => ⟨ofPred p, h⟩⟩
+@[hol_light_simp] theorem forall_set (P : _root_.Set α → Prop) :
+    (∀ s, P s) = (∀ p, P (ofPred p)) :=
+  propext ⟨fun h p => h (ofPred p), fun h s => h (pred s)⟩
+@[hol_light_simp] theorem raw_union : rawFamily (S ∪ T) = rawFamily S ∪ rawFamily T := rfl
+@[hol_light_simp] theorem raw_empty : rawFamily (∅ : _root_.Set (_root_.Set α)) = ∅ := rfl
+@[hol_light_simp] theorem raw_insert (s : _root_.Set α) :
+    rawFamily (Insert.insert s S) = Insert.insert (pred s) (rawFamily S) :=
+  congrArg rawFamily (family_insert (pred s) (rawFamily S)).symm
+
+theorem forallFamily (P : ((α → Prop) → Prop) → Prop) :
+    (∀ F, P F) = (∀ S : _root_.Set (_root_.Set α), P (pred (rawFamily S))) :=
+  propext ⟨fun h S => h (pred (rawFamily S)), fun h F => h (family (ofPred F))⟩
+theorem existsFamily (P : ((α → Prop) → Prop) → Prop) :
+    (∃ F, P F) = (∃ S : _root_.Set (_root_.Set α), P (pred (rawFamily S))) :=
+  propext ⟨fun ⟨F, h⟩ => ⟨family (ofPred F), h⟩, fun ⟨S, h⟩ => ⟨pred (rawFamily S), h⟩⟩
 
 -- A HOL predicate may be a set or an ordinary propositional function.
 -- Change the binder only when an operation above uses it as a set.
@@ -125,9 +174,14 @@ private def setBinder (n : Name) (t body : Expr) (ex : Bool) : SimpM Simp.Step :
   unless ((body.instantiate1 marker).find? fun e =>
       e.isAppOfArity ``_root_.Set.ofPred 2 && e.appArg! == marker).isSome do return .continue
   let p := .lam n t body .default
-  let pf := mkApp2 (.const (if ex then ``existsSet else ``forallSet) []) a p
-  let set := mkApp (.const ``_root_.Set [0]) a
-  let b := (body.liftLooseBVars 1 1).instantiate1 (mkApp2 (.const ``pred []) a (.bvar 0))
+  let mkSet := fun ty => mkApp (.const ``_root_.Set [0]) ty
+  let (lemmaName, arg, set, value) := match a with
+    | .forallE _ u (.sort .zero) _ =>
+      (if ex then ``existsFamily else ``forallFamily, u, mkSet (mkSet u),
+        mkApp2 (.const ``rawFamily []) u (.bvar 0))
+    | _ => (if ex then ``existsSet else ``forallSet, a, mkSet a, Expr.bvar 0)
+  let pf := mkApp2 (.const lemmaName []) arg p
+  let b := (body.liftLooseBVars 1 1).instantiate1 (mkApp2 (.const ``pred []) a value)
   let out := if ex then mkApp2 (.const ``Exists [1]) set (.lam n set b .default)
     else Expr.forallE n set b .default
   return .visit { expr := out, proof? := some pf }

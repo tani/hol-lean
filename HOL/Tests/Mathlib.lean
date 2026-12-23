@@ -41,6 +41,44 @@ example : (∑ᶠ _i ∈ (Set.univ : Set ℕ), (1 : ℕ)) = 0 := by
   apply NSUM_DEGENERATE
   simpa using Set.infinite_univ (α := ℕ)
 
+example (n : ℕ) : 0 < n.factorial := by hol_light "REWRITE_TAC[FACT_LT]"
+example (m n : ℕ) : Even (m + n) ↔ (Even m ↔ Even n) := by hol_light "REWRITE_TAC[EVEN_ADD]"
+example (m n : ℕ) : Odd (m + n) ↔ ¬(Odd m ↔ Odd n) := by hol_light "REWRITE_TAC[ODD_ADD]"
+example (p : ℕ) : p.Prime ↔ ∀ n, p.Coprime n ↔ ¬p ∣ n := by
+  hol_light "REWRITE_TAC[PRIME_COPRIME_EQ_NONDIVISIBLE]"
+example (x y n : ℕ) : Nat.ModEq n (x % n) y ↔ Nat.ModEq n x y := by
+  hol_light "REWRITE_TAC[CONG_LMOD]"
+example (x y n : ℤ) : Int.ModEq n x y → Int.ModEq n (x + 1) (y + 1) := by
+  hol_light "INTEGER_TAC"
+
+example (s : Set α) : s.Finite ∧ s.ncard = 0 ↔ s = ∅ := by hol_light "REWRITE_TAC[HAS_SIZE_0]"
+example (s : Set α) : s.Countable ↔ Cardinal.mk ↥s ≤ Cardinal.mk ↥(Set.univ : Set ℕ) := by
+  hol_light "REWRITE_TAC[COUNTABLE; ge_c]"
+
+hol_prove CARDINAL_STRICT : `!s:A->bool t:B->bool. s <_c t <=> (s <=_c t /\ ~(t <=_c s))` by
+  REWRITE_TAC[lt_c]
+hol_export CARDINAL_STRICT as cardinalStrict
+example {β : Type} [Nonempty β] (s : Set α) (t : Set β) :
+    Cardinal.mk ↥s < Cardinal.mk ↥t ↔ Cardinal.mk ↥s ≤ Cardinal.mk ↥t ∧ ¬Cardinal.mk ↥t ≤ Cardinal.mk ↥s :=
+  cardinalStrict s t
+example {β : Type} [Nonempty β] (s : Set α) (t : Set β) :
+    Cardinal.mk s > Cardinal.mk t ↔ Cardinal.mk t < Cardinal.mk s := by
+  hol_light "REWRITE_TAC[gt_c]"
+
+hol_prove CARDINAL_EQ_SELF : `!s:A->bool. s =_c s` by
+  REWRITE_TAC[eq_c] THEN GEN_TAC THEN EXISTS_TAC `\x:A. x` THEN SET_TAC[]
+hol_export CARDINAL_EQ_SELF as cardinalEqSelf
+example (s : Set α) : Cardinal.mk s = Cardinal.mk s := cardinalEqSelf s
+
+example (S T : Set (Set α)) : ⋃₀ (S ∪ T) = ⋃₀ S ∪ ⋃₀ T := by
+  hol_light "REWRITE_TAC[UNIONS_UNION]"
+example (s : Set α) (S : Set (Set α)) : ⋂₀ insert s S = s ∩ ⋂₀ S := by
+  hol_light "REWRITE_TAC[INTERS_INSERT]"
+example (x : α) (S : Set (Set α)) : x ∈ ⋃₀ S ↔ ∃ s ∈ S, x ∈ s := by
+  hol_light "REWRITE_TAC[IN_UNIONS; IN]"
+example (x : α) (S : Set (Set α)) : x ∈ ⋂₀ S ↔ ∀ s ∈ S, x ∈ s := by
+  hol_light "REWRITE_TAC[IN_INTERS; IN]"
+
 hol_prove PRODUCT_MUL : `!f g s:A->bool.
     FINITE s ==> product s (\x. f x * g x) = product s f * product s g` by
   SIMP_TAC[product; ITERATE_OP; MONOIDAL_REAL_MUL]
@@ -78,5 +116,5 @@ example : (∏ᶠ _i ∈ (Set.univ : Set ℕ), (0 : ℕ)) = 1 := by
 
 run_meta HOL.Export.checkAxioms [``REAL_LE_MUL, ``realDouble, ``HOL.Mathlib.sqrt_eq, ``HOL.Mathlib.finite,
   ``HOL.Mathlib.card_eq_ncard, ``HOL.Export.St.sum_def, ``HOL.Mathlib.finset_sum,
-  ``HOL.Export.St.product_def, ``productMul, ``nproductDegenerate]
+  ``HOL.Export.St.product_def, ``productMul, ``nproductDegenerate, ``cardinalStrict, ``cardinalEqSelf]
 end MathlibIntegration

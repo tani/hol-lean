@@ -1,5 +1,6 @@
 import HOL.Library.Export.Reals
 import HOL.Frontend.Tactic
+import HOL.Mathlib.Numbers
 /-
 The type `int` of `int.ml`, a subset of the reals, and the operations on it correspond to `Int` of Lean;
 so do divisibility, congruences, `gcd` etc. of integers and natural numbers.
@@ -146,15 +147,12 @@ hol_map_const "rem" := fun m n : Int => m % n using Itg.rem_def
 
 /-! ### Divisibility, congruences, greatest common divisors
 
-`(x == y) (mod n)` is `x % n = y % n`, and `gcd(a,b)`, for integers a non-negative integer, is that of Lean. -/
+`(x == y) (mod n)` is `ModEq n x y`, and `gcd(a,b)`, for integers a non-negative integer, is that of Lean. -/
 
 namespace Itg
 
-theorem mod_iff (n x y : Int) : x % n = y % n ↔ n ∣ x - y := Int.emod_eq_emod_iff_emod_sub_eq_zero.trans
-  (Int.dvd_iff_emod_eq_zero ..).symm
-
-theorem mod_def : (fun n x y : Int => x % n = y % n) = fun n x y => n ∣ x - y :=
-  funext fun n => funext fun x => funext fun y => propext (mod_iff n x y)
+theorem mod_def : Int.ModEq = fun n x y => n ∣ x - y :=
+  funext fun _ => funext fun _ => funext fun _ => propext (Int.modEq_comm.trans Int.modEq_iff_dvd)
 
 theorem bezout (a b : Int) : ∃ x y, (Int.gcd a b : Int) = a * x + b * y := by
   refine ⟨a.sign * (Nat.extendedGcd a.natAbs b.natAbs).coeffA,
@@ -200,7 +198,7 @@ hol_map_const "==" := fun (A : Type) [Nonempty A] => fun (x y : A) (rel : A → 
   using fun (A : Type) [Nonempty A] => (rfl : (fun (x y : A) (rel : A → A → Prop) => rel x y) = _)
 hol_map_const "int_divides" := fun a b : Int => a ∣ b
   using (rfl : (fun a b : Int => a ∣ b) = fun a b => ∃ x, b = a * x)
-hol_map_const "int_mod" := fun n x y : Int => x % n = y % n using Itg.mod_def
+hol_map_const "int_mod" := Int.ModEq using Itg.mod_def
 hol_map_const "int_coprime" := fun p : Int × Int => Int.gcd p.1 p.2 = 1 using Itg.coprime_def
 hol_map_const "int_gcd" := fun p : Int × Int => (Int.gcd p.1 p.2 : Int) using Itg.gcd_def
 hol_map_const "int_lcm" := fun p : Int × Int => (Int.lcm p.1 p.2 : Int) using Itg.lcm_def
@@ -215,15 +213,14 @@ theorem num_of_int (n : Nat) : HOL.Const.num_of_int n = n :=
 
 theorem num_divides_def : (fun a b : Nat => a ∣ b) = fun a b : Nat => (a : Int) ∣ (b : Int) :=
   funext fun _ => funext fun _ => propext Int.ofNat_dvd.symm
-theorem num_mod_def : (fun n x y : Nat => x % n = y % n) = fun n x y : Nat => (x : Int) % (n : Int) = y % (n : Int) :=
-  funext fun n => funext fun x => funext fun y => propext <| by
-    rw [← Int.natCast_emod, ← Int.natCast_emod]; exact Int.ofNat_inj.symm
+theorem num_mod_def : Nat.ModEq = fun n x y : Nat => Int.ModEq n x y :=
+  funext fun _ => funext fun _ => funext fun _ => propext Int.natCast_modEq_iff.symm
 end Itg
 
 hol_map_const "num_divides" := fun a b : Nat => a ∣ b using Itg.num_divides_def
-hol_map_const "num_mod" := fun n x y : Nat => x % n = y % n using Itg.num_mod_def
-hol_map_const "num_coprime" := fun p : Nat × Nat => Nat.gcd p.1 p.2 = 1
-  using (rfl : (fun p : Nat × Nat => Nat.gcd p.1 p.2 = 1) = fun p => Int.gcd p.1 p.2 = 1)
+hol_map_const "num_mod" := Nat.ModEq using Itg.num_mod_def
+hol_map_const "num_coprime" := fun p : Nat × Nat => Nat.Coprime p.1 p.2 using rfl
+hol_map_const "prime" := Nat.Prime using HOL.Mathlib.prime_def
 hol_map_const "num_gcd" := fun p : Nat × Nat => Nat.gcd p.1 p.2
   using funext fun p : Nat × Nat => (Itg.num_of_int (Nat.gcd p.1 p.2)).symm
 hol_map_const "num_lcm" := fun p : Nat × Nat => Nat.lcm p.1 p.2

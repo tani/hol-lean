@@ -9,6 +9,14 @@ variable {A B C : Type} [Nonempty A] [Nonempty B] [Nonempty C]
 
 /-! ### Each statement is what is written here, up to reducible definitions -/
 
+-- Arithmetic predicates are not confused with literal remainder equations.
+example (n : ℕ) : 0 < n.factorial := FACT_LT n
+example (n : ℕ) : Even n ↔ n % 2 = 0 := EVEN_MOD n
+example (n : ℕ) : Odd n ↔ n % 2 = 1 := ODD_MOD n
+example (p : ℕ) : p.Prime ↔ ∀ n, p.Coprime n ↔ ¬p ∣ n := PRIME_COPRIME_EQ_NONDIVISIBLE p
+example (x y n : ℕ) : Nat.ModEq n x y ↔ x % n = y % n := CONG x y n
+example (x y n : ℤ) : x % n = y % n ↔ Int.ModEq n x y := INT_REM_EQ x y n
+
 -- lists.ml, ind_types.ml
 example (l m : List A) : (l ++ m).length = l.length + m.length := LENGTH_APPEND l m
 example (f : A → B) (l m : List A) : (l ++ m).map f = l.map f ++ m.map f := MAP_APPEND f l m
@@ -34,10 +42,17 @@ example (a b : Int) : 0 ≤ (Int.gcd a b : Int) ∧ (Int.gcd a b : Int) ∣ a �
 example (a b : Nat) : a ∣ b ↔ ∃ x, b = a * x := divides a b
 
 -- sets.ml: set arguments are distinct from ordinary predicates
+example (s : Set A) : s.Finite ∧ s.ncard = 0 ↔ s = ∅ := HAS_SIZE_0 s
+example (s : Set A) : s.Countable ↔ Cardinal.mk ↥s ≤ Cardinal.mk ↥(Set.univ : Set ℕ) :=
+  COUNTABLE s
 example (s t : Set A) : s ⊆ t ↔ ∀ x ∈ s, x ∈ t := SUBSET s t
 example (s t : Set A) : s ∩ t = t ∩ s := INTER_COMM s t
 example (s t : Set A) : t.Finite ∧ s ⊆ t → s.Finite := FINITE_SUBSET s t
 example (s t : Set A) : s ⊆ t ∧ t.Finite → s.ncard ≤ t.ncard := CARD_SUBSET s t
+example (S : Set (Set A)) (x : A) : x ∈ ⋃₀ S ↔ ∃ s ∈ S, x ∈ s := IN_UNIONS S x
+example (S : Set (Set A)) (x : A) : x ∈ ⋂₀ S ↔ ∀ s ∈ S, x ∈ s := IN_INTERS S x
+example (S : Set (Set A)) : (⋃₀ S).Finite ↔ S.Finite ∧ ∀ s ∈ S, s.Finite := FINITE_UNIONS S
+example (s : Set A) (S : Set (Set A)) : ⋃₀ insert s S = s ∪ ⋃₀ S := UNIONS_INSERT s S
 
 -- iterate.ml
 example (f g : A → Nat) (s : Finset A) :

@@ -184,7 +184,7 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 
 | HOL | Lean |
 |---|---|
-| `EVEN n`, `ODD n`, `FACT` | `n % 2 = 0`, `n % 2 = 1`, `HOL.Export.Num.FACT` |
+| `EVEN n`, `ODD n`, `FACT n`, `prime n` | `Even n`, `Odd n`, `n.factorial`, `n.Prime` |
 | `(A)option`, `A+B`, `(A)list` | `Option A`, `A ⊕ B`, `List A` with their constructors |
 | `APPEND` `REVERSE` `LENGTH` `MAP` `BUTLAST` `REPLICATE` `ITLIST` `MEM` | `++` `reverse` `length` `map` `dropLast` `replicate` `foldr` `∈` |
 | `FILTER P l`, `NULL l`, `list_of_seq s n` | `l.filter fun x => decide (P x)`, `l = []`, `(List.range n).map s` |
@@ -192,10 +192,13 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 | `char`, `string`, `ASCII` | `UInt8`, `List UInt8`, `HOL.Export.byte` |
 | `int` with `+` `-` `*` `pow` `<=` `<` `>=` `>` `max` `min`, `&n` | `Int`, the same, the cast of `n` |
 | `abs x`, `int_sgn x`, `x div y`, `x rem y` | `x.natAbs`, `x.sign`, `x / y`, `x % y` (Euclidean division) |
-| `a divides b`, `(x == y) (mod n)`, `coprime`, `gcd`, `lcm`, for `int` and `num` | `a ∣ b`, `x % n = y % n`, `gcd a b = 1`, `Int.gcd`, `Nat.gcd` etc. |
+| `a divides b`, `(x == y) (mod n)`, `coprime`, `gcd`, `lcm` | `a ∣ b`, `Nat.ModEq n x y` or `Int.ModEq n x y`, `Nat.Coprime a b` or `Int.gcd a b = 1`, `Int.gcd`, `Nat.gcd` etc. |
 | `x IN s`, `{x \| P x}` | `x ∈ s`, `{x \| P x}`; sets use `Set A`, plain predicates still use `A → Prop` |
 | `EMPTY` `UNIV` `INSERT` `DELETE` `UNION` `INTER` `DIFF` `SUBSET` `IMAGE` | Mathlib set operations |
 | `FINITE s`, `CARD s` | `s.Finite`, `s.ncard` when justified by finiteness, otherwise `HOL.Mathlib.card s` |
+| `UNIONS S`, `INTERS S` | `⋃₀ S`, `⋂₀ S` for `S : Set (Set A)` |
+| `s HAS_SIZE n`, `COUNTABLE s` | `s.Finite ∧ s.ncard = n`, `s.Countable` |
+| `<=_c`, `=_c`, `<_c`, `>=_c`, `>_c` | comparisons of `Cardinal.mk ↥s` and `Cardinal.mk ↥t` |
 | `m..n` | `Finset.Icc m n` coerced to a set |
 | `nsum`, `isum`, `sum` | Mathlib `finsum` (zero for infinite support), `Finset.sum` on finite intervals and finite-set binders |
 | `nproduct`, `iproduct`, `product` | Mathlib `finprod` (one for infinite multiplicative support), `Finset.prod` on finite intervals and finite-set binders |
@@ -211,7 +214,7 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
   leaves their values open for some arguments, and nothing about these can be proved for a function of
   Lean. For the other arguments `HOL/Library/Counterparts/Lemmas.lean` says what `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`,
   `CARD` and `ITSET` are. See also `HOL/Mathlib/Card.lean`.
-* `iterate`, `cartesian_product`, `lambda`, `pastecart`, `finite_diff`, `tybit0`, `prime`, cardinal comparisons and
+* `iterate`, `cartesian_product`, `lambda`, `pastecart`, `finite_diff`, `tybit0` and
   the rest are automatic too.
 * The statements are simplified a little, by unfolding and the rules tagged `hol_clean`. Conjuncts share their outer
   quantifiers, as in HOL. Theorems about notation, such as `IN_ELIM_THM`, can become trivial.

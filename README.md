@@ -56,7 +56,11 @@ example (P Q : Prop) : (P ∧ Q) → (Q ∧ P) := by
 hol_eval NUM_REDUCE_CONV `2 EXP 64`          -- |- 2 EXP 64 = 18446744073709551616
 hol_eval concl(REWRITE_CONV[ADD_CLAUSES] `0 + x`)   -- 0 + x = x
 hol_let TWO_POW := NUM_REDUCE_CONV `2 EXP 10`
+hol_eval SPEC(`1`)(ADD_SYM)                  -- |- forall n. 1 + n = n + 1
+hol_eval INST[`1`,`m:num`](SPEC_ALL ADD_SYM) -- |- 1 + n = n + 1
 ```
+
+リストの要素は `;` でも `,` でも区切れます。`;` のあるリストの中の `,` と、組のリストが必要な場所で要素が組でないときの `,` は、ML と同じく組を作ります。
 
 引用の中の識別子には、本家の文字のほかに `α`、`n₁`、`é` など、Lean の識別子に使える文字も使えます(`λ`、`Π`、`Σ` は使えません)。`hol_do` で状態の `unicode_identifiers` を `false` にすると、本家と同じくエラーになります。
 
@@ -74,8 +78,9 @@ example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by hol_light "ASM_ARITH_TAC" 
 ```
 
 - 翻訳できるもの: 命題論理の結合子、`=`、`↔`、`∀`、`∃`、`if`、関数、組、`Nat` と `Int` の数・四則・冪・剰余・比較・整除・gcd、`List`、`Option`、`⊕` とその主な関数、集合の演算 `HOL.Set.*` など。HOL の定数との対応は [PORTING.md](PORTING.md) の Export の節にあります。
-- `Int.gcd`、`Int.lcm`、`Int.natAbs` の値は `Nat` ですが、HOL の `gcd`、`lcm`、`abs` の値は `int` です。`x.natAbs ≤ n` のような関係は整数の関係 `abs x <= &n` に直し、`Int.gcd a b = 1` は `coprime(a,b)` にします。ほかの場所の `x.natAbs` は `num_of_int (abs x)` になります。
+- `Int.gcd`、`Int.lcm`、`Int.natAbs` の値は `Nat` ですが、HOL の `gcd`、`lcm`、`abs` の値は `int` です。まずこれらを自然数の値をとる変数とみなして翻訳します(`t x <= n`)。`Nat` についての普通の証明にはこれで足ります。タクティクが失敗したときは、整数のゴールに直してもう一度試します。`x.natAbs ≤ n` のような関係は整数の関係 `abs x <= &n` に、`Int.gcd a b = 1` は `coprime(a,b)` に、ほかの場所の `x.natAbs` は `num_of_int (abs x)` になります。
 - `x % n = y % n` は `(x == y) (mod n)` にもあたります。まず書かれたとおりに翻訳し、タクティクが失敗したときだけ、合同式に直したゴールでもう一度試します。したがって `INTEGER_TAC` と `NUMBER_TAC` がそのまま使えます。`REWRITE_TAC[INT_REM_EQ]` で明示的に直すこともできます。
+- このように翻訳が複数あるゴールでは、`MESON_TAC` などの探索をまず一定の手数で打ち切りながらすべての翻訳を試し、どれでも証明できなければ打ち切らずに試し直します。すべて失敗したときは、最初の翻訳についてのエラーと、ほかの翻訳のゴールが表示されます。
 - それ以外の項は変数とみなします。`Type` に属するそれ以外の型は型変数とみなします。
 - `List`、`Int` などの対応は、`import HOL`(または `HOL.Library.Export`)をしたファイルで使えます。
 - HOL の型は空でないので、型変数になる型 `α` には `Nonempty α` が必要です。型クラスか、`α` 型の局所変数から見つけます。

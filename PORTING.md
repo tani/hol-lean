@@ -143,6 +143,10 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   `` concl(NUM_REDUCE_CONV `1 + 1`) `` and `` REWRITE_CONV[ADD] `0 + x` `` (`elabQuoteApp` in `HOL/Frontend/Syntax.lean`).
   This looks at the types of the function's parameters; other applications are elaborated as usual. It does not
   apply to compositions with `o`, whose functions must fit together.
+* Application associates to the left with or without spaces, so `` SPEC(`1`)(ADD_SYM) `` has two arguments. In a list both
+  `;` and `,` separate elements, as in Lean. `,` makes a pair in a list that has a `;` as well, and in one
+  without `;` where a list of pairs is expected and the first element is none: `` INST[`1`,`m:num`] ``, but
+  `` SPECL [`1`, `2`] ``. A list of pairs whose type is not known when it is elaborated needs parentheses around them.
 * Quotations can have identifiers with the letters and subscripts beyond ASCII that Lean allows, such as `α` and
   `n₁`. The setting `HolState.unicode_identifiers` says so. It is off by default, so that everything is read as
   upstream, and `HOL/Library/Core.lean` sets it.
@@ -152,9 +156,14 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
 * `hol_prove` keeps only the theorem; other changes of the state by a proof are lost.
 * No interactive display of goals: a failing or unfinished proof shows its goals in the
   error message. `g`, `e`, `b` etc. exist as functions (`HOL.Interactive`).
-* `hol_light` runs a tactic that has failed once more, if the goal has equations `x % n = y % n`, with
-  `(x == y) (mod n)` in their place. The messages are about the first run. So `INTEGER_TAC` and `NUMBER_TAC` understand
-  congruences in the form in which they are exported, and other tactics see `%`.
+* `hol_light` tries up to four translations of a goal in turn, those that differ: equations `x % n = y % n` as they are and
+  as `(x == y) (mod n)`, and `Int.natAbs`, `Int.gcd` and `Int.lcm` as variables with values in `num` and as the
+  functions `abs`, `gcd` and `lcm` of integers (see Export). So `INTEGER_TAC` and `NUMBER_TAC` understand congruences in
+  the form in which they are exported, and other tactics see `%`; and tactics for `num` work with `x.natAbs` as with
+  any other number. The messages are about the first translation and list the others.
+* With several translations the searches of MESON, METIS, leanCoP and nanoCoP are first limited to
+  `searchLimit` steps (`HolState.search_limit`, about a second). If no translation is proved, those in which a search met
+  the limit are tried again without it. So a tactic that fails for all of them can take several times as long.
 * `hol_light` cannot use types above `Type`, types that may be empty, or types that depend on
   bound variables.
 
@@ -200,11 +209,11 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 * The statements are simplified a little, by unfolding and the rules tagged `hol_clean`. Conjuncts share their outer
   quantifiers, as in HOL. Theorems about notation, such as `IN_ELIM_THM`, can become trivial.
 * `hol_light` recognizes the counterparts of all registered types and constants, except for those that are
-  logical formulas, such as that of `ALL`; these are translated as such. Of the formulas, `Int.gcd a b = 1` is
+  logical formulas, such as that of `ALL`; these are translated as such. Of the formulas, `Int.gcd a b = 1` can be
   read as `coprime(a,b)`, while `Nat.gcd a b = 1` is `gcd(a,b) = 1`; for `x % n = y % n` see above. `Int.gcd`,
-  `Int.lcm` and `Int.natAbs` have values in `Nat`: relations (`=`, `<=`, `<`, `divides`) in which they occur,
-  also below `+`, `*`, `^`, `/` and `%`, are written for integers, and elsewhere they become
-  `num_of_int(gcd(a,b))` etc.
+  `Int.lcm` and `Int.natAbs` have values in `Nat`. In the first translation they are variables, `t a b`, unless they
+  are cast to `Int`. In the second, relations (`=`, `<=`, `<`, `divides`) in which they occur, also below `+`, `*`,
+  `^`, `/` and `%`, are written for integers, and elsewhere they become `num_of_int(gcd(a,b))` etc.
 
 ## Omissions and differences
 
@@ -253,7 +262,8 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
   number of inferences of the last search (`inferences`). The search is a pure function
   in Lean's monad `EST` of local references. The stores of the translation to first
   order terms are made for each search. As progress is reported after the search, an
-  endless search prints nothing.
+  endless search prints nothing. `HolState.search_limit` can limit the number of inferences, also for `metis.ml`
+  and `thecops.ml`; it is not set by default.
 * `firstorder.ml`: `Mapping` works in a monad `MapM` with the stores of the translation as state;
   `Mapping.hol_of_var` keeps its new variables in a state of its own, for which upstream has
   the closure made by `mk_hol_of_var`. The functions of `Utils` that can fail return an

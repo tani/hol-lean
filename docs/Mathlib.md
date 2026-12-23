@@ -30,6 +30,18 @@ end Demo
 - 自然数区間と、`∀ s, FINITE s ⇒ …` の形で和や積を取る定理は `Finset.sum`・`Finset.prod` を使います。たとえば `HOL.Native.NSUM_ADD f g s` の `s` は `Finset α` で、有限性の証明は不要です。
 - HOL の型は非空です。多相的なゴールでは `[Nonempty α]` が必要になる場合があります。整数乗など、対応のない演算は自動で HOL の演算に翻訳されません。
 
+## 有限次元の直積
+
+`real^3` は `Fin 3 → ℝ` です。添字型が次元にしか使われない定理では長さ `n : ℕ` を引数から推論します。HOL の型は非空なので、一般の長さには `[NeZero n]` が必要です。添字型そのものを使う場合、有限なら `HOL.Vec.dim_fintype` で `Fintype.card` に変換できます。無限なら HOL の次元は 1 です。
+
+```lean
+example (x : Fin 2 → ℝ) (y : Fin 3 → ℝ) :
+    (fun i => Fin.append x y (Fin.castAdd 3 i)) = x :=
+  HOL.Native.FSTCART_PASTECART x y
+```
+
+`1 ≤ i ∧ i ≤ n` の範囲で量化した HOL の成分番号は `j : Fin n` の `j.val + 1` に対応します。範囲制限のない `$` は、従来の証明再生と同じく 0 と上限を超える番号を先頭に対応させます。`Fin.ofNat` で単純に剰余を取るのとは異なります。
+
 ## バージョン更新
 
 1. `lean-toolchain` と `lakefile.toml` の Mathlib の `rev` を同じリリースに合わせます。

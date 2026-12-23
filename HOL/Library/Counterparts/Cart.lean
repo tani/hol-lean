@@ -1,29 +1,32 @@
 import HOL.Library.Counterparts.Iterate
+import HOL.Mathlib.Card
 /-
 Finite Cartesian products.  A vector `x : A^N` of HOL Light has `dimindex(:N)` components, where `N` is
-a type; that is its number of elements if it is finite, and else 1.  In Lean this is a function
-`Fin (HOL.Vec.dim N) → A`.  The components `x$1, x$2, ...` are counted from 1, so `x$i`, in Lean
-`HOL.Vec.nth x i`, is `x ⟨i - 1, _⟩`.
+a type; that is its number of elements if it is finite, and else 1. Proof replay keeps the type
+parameter and one-based coordinates. `HOL.Mathlib.Cart` exports ordinary `Fin n → A` tuples.
 HOL Light is by John Harrison and others; see its LICENSE.
 -/
 namespace HOL.Vec
-open HOL.Set (univ elems)
+open HOL.Set (univ)
 
 /-- `dimindex(:N)`, the number of elements of `N`, or 1 if `N` is infinite -/
 noncomputable def dim (N : Type) [Nonempty N] : Nat := HOL.Const.dimindex (@univ N)
 
-theorem dim_pos (N : Type) [h : Nonempty N] : 0 < dim N := by
-  show 0 < Export.Cond (Set.Finite (@univ N)) (HOL.Const.ITSET (fun _ n => n + 1) univ 0) 1
-  unfold Export.Cond; split
-  · next hf =>
-    have : HOL.Const.ITSET (fun (_ : N) n => n + 1) univ 0 = _ := Set.itset_unique (fun _ _ _ => rfl) 0 hf
-    rw [this]
-    have hm := (Set.elems_spec hf).2 (Classical.choice h)
-    generalize elems (@univ N) = l at hm
-    cases l with
-    | nil => exact (List.not_mem_nil (hm.mpr trivial)).elim
-    | cons x l => exact Nat.succ_pos _
-  · decide
+/-- HOL assigns dimension one to infinite index types, unlike `Nat.card`. -/
+theorem dim_eq (N : Type) [Nonempty N] : dim N = max (Nat.card N) 1 := by
+  classical
+  change Export.Cond (Set.Finite (@Set.univ N)) (Const.CARD Set.univ) 1 = _
+  rw [Export.Cond, Mathlib.native_finite]
+  change (if (_root_.Set.univ : _root_.Set N).Finite then Mathlib.card (_root_.Set.univ : _root_.Set N) else 1) = _
+  cases finite_or_infinite N with
+  | inl h =>
+    rw [ite_eq_left _root_.Set.finite_univ, Mathlib.card_eq_ncard _root_.Set.finite_univ,
+      _root_.Set.ncard_univ, max_eq_left (show 1 ≤ Nat.card N from Nat.card_pos)]
+  | inr h => rw [ite_eq_right _root_.Set.infinite_univ, Nat.card_eq_zero_of_infinite]; rfl
+
+theorem dim_pos (N : Type) [Nonempty N] : 0 < dim N := by
+  rw [dim_eq]
+  exact le_max_right _ 1
 
 namespace Seg
 /-! A type defined by the segment `1..k` is `Fin k`. -/

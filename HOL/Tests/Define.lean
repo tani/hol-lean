@@ -70,5 +70,5 @@ end HOL.Tests.Define
 
 /-! Single theorems of `cart.ml` can be exported, with the type of Cartesian powers. -/
 hol_export DIMINDEX_GE_1 as HOL.Tests.Define.dimindex_ge_1
-example (N : Type) [Nonempty N] : ∀ s : N → Prop, 1 ≤ HOL.Const.dimindex s :=
-  HOL.Tests.Define.dimindex_ge_1
+example (N : Type) [Nonempty N] : ∀ _ : N → Prop, 1 ≤ max (Nat.card N) 1 :=
+  HOL.Tests.Define.dimindex_ge_1 (A := N)

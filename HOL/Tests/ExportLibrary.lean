@@ -62,16 +62,33 @@ example (f g : A → ℝ) (s : Finset A) :
 example (m : Nat) (f : Nat → Nat) : (Finset.Icc m 0).sum f = if m = 0 then f 0 else 0 :=
   by rw [(NSUM_CLAUSES_NUMSEG f).1 m]; congr
 
--- cart.ml: `A^N` is `Fin (dim N) → A`
-example (x y : Fin (HOL.Vec.dim B) → A) :
-    x = y ↔ ∀ i, 1 ≤ i ∧ i ≤ HOL.Vec.dim B → HOL.Vec.nth x i = HOL.Vec.nth y i := CART_EQ x y
+-- cart.ml: tuple lengths are inferred from the arguments.
+section
+variable {m n : ℕ} [NeZero m] [NeZero n]
+
+example (x y : Fin n → A) : x = y ↔ ∀ i, x i = y i := CART_EQ x y
+example (x : Fin n → A) (g : ℕ → A) :
+    (∀ i, x i = g (i.val + 1)) ↔ (fun i => g (i.val + 1)) = x := LAMBDA_UNIQUE x g
+example (x : Fin m → A) (y : Fin n → A) :
+    (fun i => Fin.append x y (Fin.castAdd n i)) = x := FSTCART_PASTECART x y
+example (x : Fin m → A) (y : Fin n → A) :
+    (fun i => Fin.append x y (Fin.natAdd m i)) = y := SNDCART_PASTECART x y
+example (z : Fin (m + n) → A) :
+    Fin.append (fun i => z (Fin.castAdd n i)) (fun i => z (Fin.natAdd m i)) = z :=
+  PASTECART_FST_SND (M := m) (N := n) z
+example (s : Set (Fin m → A)) (t : Set (Fin n → A)) (x : Fin m → A) (y : Fin n → A) :
+    Fin.append x y ∈ Set.image2 Fin.append s t ↔ x ∈ s ∧ y ∈ t :=
+  PASTECART_IN_PCROSS s t x y
+end
 
 /-! ### Constants that are specified for a part of the arguments only (`Counterparts/Lemmas.lean`) -/
 
 example : HOL.Const.HD [1, 2, 3] = 1 := HOL.HD_eq_head (l := [1, 2, 3]) (by simp)
 example : HOL.Const.EL 2 [4, 5, 6] = 6 := HOL.EL_eq_getElem (l := [4, 5, 6]) (by decide)
 example : HOL.Const.CARD (· ∈ [1, 2, 3]) = 3 := HOL.Set.CARD_mem (by decide)
-example : HOL.Vec.dim (Fin 3) = 3 := HOL.Vec.dim_fin 2
+example : HOL.Vec.dim (Fin 3) = 3 := HOL.Vec.dim_fin 3
+example (N : Type) [Nonempty N] [Fintype N] : HOL.Vec.dim N = Fintype.card N := HOL.Vec.dim_fintype N
+example : HOL.Vec.dim ℕ = 1 := by rw [HOL.Vec.dim_eq, Nat.card_eq_zero_of_infinite]; rfl
 example : (Finset.Icc 3 5 : Set ℕ).Finite := FINITE_NUMSEG 3 5
 
 /-! ### The theorems in tables of lemmas have kept their proofs -/

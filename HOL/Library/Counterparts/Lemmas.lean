@@ -80,12 +80,4 @@ theorem ITSET_eq {f : A → B → B} (comm : ∀ x y z, f x (f y z) = f y (f x z
 
 end Set
 
-/-- `Fin n` has dimension `n`. -/
-theorem Vec.dim_fin (n : Nat) : Vec.dim (Fin (n + 1)) = n + 1 := by
-  have e : (fun i => i ∈ List.finRange (n + 1)) = @Set.univ (Fin (n + 1)) :=
-    funext fun i => eq_true (List.mem_finRange i)
-  have hf : Set.Finite (@Set.univ (Fin (n + 1))) := ⟨List.finRange (n + 1), fun i _ => List.mem_finRange i⟩
-  show Export.Cond (Set.Finite Set.univ) (CARD Set.univ) 1 = _
-  rw [Export.Cond, ite_eq_left hf, ← e, Set.CARD_mem (List.nodup_finRange _), List.length_finRange]
-
 end HOL

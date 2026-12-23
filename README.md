@@ -102,6 +102,7 @@ example (s : Finset ℕ) : (∑ _i ∈ s, (0 : ℕ)) = 0 := by hol_light "REWRIT
 ```lean
 example (x y : ℝ) : |x + y| ≤ |x| + |y| := HOL.Native.REAL_ABS_TRIANGLE x y
 example (s t : Set ℕ) : s ∩ t = t ∩ s := HOL.Native.INTER_COMM s t
+example (x y : Fin 3 → ℝ) : x = y ↔ ∀ i, x i = y i := HOL.Native.CART_EQ x y
 example (s : Finset ℕ) (f g : ℕ → ℝ) :
     (∑ i ∈ s, (f i + g i)) = s.sum f + s.sum g := HOL.Native.SUM_ADD f g s
 ```
@@ -144,7 +145,9 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 | `nsum (1..n) f` | `∑ i ∈ Finset.Icc 1 n, f i` |
 | `sum s f` | 一般の集合では `∑ᶠ i ∈ s, f i`、有限集合の引数では `s.sum f` |
 | `nproduct`、`iproduct`、`product` | 一般の集合では `∏ᶠ i ∈ s, f i`、有限集合の引数では `s.prod f` |
-| `A^N`、`x$i` | `Fin (HOL.Vec.dim N) → A`、`HOL.Vec.nth x i` |
+| `A^N`、`x$i` | `Fin n → A`、`x i`（範囲付きの添字は `i : Fin n`） |
+| `pastecart`、`fstcart`、`sndcart` | `Fin.append`、`Fin.castAdd` と `Fin.natAdd` による射影 |
+| `s PCROSS t` | `Set.image2 Fin.append s t` |
 | `real` | Mathlib の `ℝ` (`Real`) |
 | 実数の四則、`inv`、`pow`、`max`、`min`、比較、`&n` | `+` `-` `*` `/` `⁻¹` `^` `max` `min` `≤` `<`、自然数からの `↑n` と数字 |
 | `real_abs`、`real_of_int` | 絶対値、`ℤ` から `ℝ` へのキャスト |

@@ -202,7 +202,9 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 | `m..n` | `Finset.Icc m n` coerced to a set |
 | `nsum`, `isum`, `sum` | Mathlib `finsum` (zero for infinite support), `Finset.sum` on finite intervals and finite-set binders |
 | `nproduct`, `iproduct`, `product` | Mathlib `finprod` (one for infinite multiplicative support), `Finset.prod` on finite intervals and finite-set binders |
-| `A^N`, `x$i`, `finite_image`, `finite_sum`, `finite_prod` | `Fin (HOL.Vec.dim N) → A`, `HOL.Vec.nth x i`, `Fin ...`; `dim N` is the number of elements of `N` |
+| `A^N`, `lambda`, `x$i` | `Fin n → A` with `[NeZero n]` for a dimension parameter, ordinary functions and application; `i : Fin n` corresponds to HOL index `i.val + 1` |
+| `pastecart`, `fstcart`, `sndcart`, `PCROSS` | `Fin.append`, restriction along `Fin.castAdd` and `Fin.natAdd`, `Set.image2 Fin.append` |
+| `dimindex`, `finite_image`, `finite_sum`, `finite_prod` | `Fintype.card` for finite nonempty index types, otherwise `max (Nat.card N) 1`; `Fin n`, `Fin (m + n)`, `Fin (m * n)` |
 
 * `real` is Mathlib's `ℝ`. `HOL/Mathlib/Construction.lean` replays the field and completeness proofs
   on the quotient of `realax.ml` to justify the interpretation of `mk_real`, `dest_real` and the lifted
@@ -214,7 +216,7 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
   leaves their values open for some arguments, and nothing about these can be proved for a function of
   Lean. For the other arguments `HOL/Library/Counterparts/Lemmas.lean` says what `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`,
   `CARD` and `ITSET` are. See also `HOL/Mathlib/Card.lean`.
-* `iterate`, `cartesian_product`, `lambda`, `pastecart`, `finite_diff`, `tybit0` and
+* `iterate`, `cartesian_product`, `finite_diff`, `tybit0` and
   the rest are automatic too.
 * The statements are simplified a little, by unfolding and the rules tagged `hol_clean`. Conjuncts share their outer
   quantifiers, as in HOL. Theorems about notation, such as `IN_ELIM_THM`, can become trivial.

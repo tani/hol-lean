@@ -114,7 +114,42 @@ example : (∏ᶠ _i ∈ (Set.univ : Set ℕ), (0 : ℕ)) = 1 := by
   apply nproductDegenerate
   simpa using Set.infinite_univ (α := ℕ)
 
+-- Numeral dimensions are read from the HOL type, not supplied by the caller.
+hol_prove TUPLE_EQ_3 : `!x y:real^3. x = y <=> !i. 1 <= i /\ i <= dimindex(:3) ==> x$i = y$i` by
+  REWRITE_TAC[CART_EQ]
+hol_export TUPLE_EQ_3 as tupleEq3
+example (x y : Fin 3 → ℝ) : x = y ↔ ∀ i, x i = y i := tupleEq3 x y
+
+hol_prove TUPLE_LEFT : `!x:real^2 y:real^3. fstcart (pastecart x y) = x` by
+  REWRITE_TAC[FSTCART_PASTECART]
+hol_export TUPLE_LEFT as tupleLeft
+example (x : Fin 2 → ℝ) (y : Fin 3 → ℝ) :
+    (fun i => Fin.append x y (Fin.castAdd 3 i)) = x := tupleLeft x y
+
+example [Fintype α] : 1 ≤ Fintype.card α := by hol_light "REWRITE_TAC[DIMINDEX_GE_1]"
+section
+variable {m n : ℕ} [NeZero m] [NeZero n] (x : Fin m → ℝ) (y : Fin n → ℝ)
+
+example : (fun i => Fin.append x y (Fin.castAdd n i)) = x := by
+  hol_light "REWRITE_TAC[FSTCART_PASTECART]"
+example : (fun i => Fin.append x y (Fin.natAdd m i)) = y := by
+  hol_light "REWRITE_TAC[SNDCART_PASTECART]"
+example (z : Fin (m + n) → ℝ) :
+    Fin.append (fun i => z (Fin.castAdd n i)) (fun i => z (Fin.natAdd m i)) = z := by
+  hol_light "REWRITE_TAC[PASTECART_FST_SND]"
+example (w : Fin m → ℝ) (z : Fin n → ℝ) : Fin.append x y = Fin.append w z ↔ x = w ∧ y = z := by
+  hol_light "REWRITE_TAC[PASTECART_INJ]"
+end
+
+-- HOL replay uses the first component for an out-of-range index, not wraparound.
+example :
+    HOL.Vec.Seg.abs 3 (by decide) 0 = 0 ∧ HOL.Vec.Seg.abs 3 (by decide) 1 = 0 ∧
+    HOL.Vec.Seg.abs 3 (by decide) 3 = 2 ∧ HOL.Vec.Seg.abs 3 (by decide) 5 = 0 := by
+  simp only [HOL.Mathlib.total_index]
+  decide
+
 run_meta HOL.Export.checkAxioms [``REAL_LE_MUL, ``realDouble, ``HOL.Mathlib.sqrt_eq, ``HOL.Mathlib.finite,
   ``HOL.Mathlib.card_eq_ncard, ``HOL.Export.St.sum_def, ``HOL.Mathlib.finset_sum,
-  ``HOL.Export.St.product_def, ``productMul, ``nproductDegenerate, ``cardinalStrict, ``cardinalEqSelf]
+  ``HOL.Export.St.product_def, ``productMul, ``nproductDegenerate, ``cardinalStrict, ``cardinalEqSelf,
+  ``tupleEq3, ``tupleLeft, ``HOL.Mathlib.forallDim]
 end MathlibIntegration

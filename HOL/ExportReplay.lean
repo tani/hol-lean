@@ -1,4 +1,5 @@
 import HOL.ExportRules
+import HOL.ExportHistory
 
 namespace HOL.Export.Execution
 open Lean
@@ -629,6 +630,40 @@ structure Publication (k : Frame) (w : World) (th : Thm) (store witness : String
     RawReady raw n (env (start k w th store witness n).1.parent steps.last) →
     NativeSteps (checkedFrame k w).1 (leave (start k w th store witness n).1 steps.last) raw n
 
+/-- Local requirements at the replay and publication sites. The predicate
+    C is checked at the last vocabulary read before adding the raw theorem.
+    In particular it need not mention the final environment. -/
+def LocalSteps (k : Frame) (w : World) (th : Thm) (store witness : Store)
+    (n : Name) (key : String) (dag : Dependencies store [key]) (I : World → Prop)
+    (C : Maps → Prop) : Prop :=
+  let (a,b) := start k w (th.store key) store witness n
+  StoreRules a (resolved a) I dag.vertices (snapshot a b) ∧
+  Extends a I (state a b).state (current a.parent (state a b).state).state ∧
+  I b ∧ (∀ z, I z → Done a z key → Done a (reset a z) key) ∧
+  ∀ z x, I z → (state a (reset a z)).val.storedDone[key]? = some x →
+    ∀ src, store key = some src → ∃ p : Publication k w (src.store key) store witness n
+      (Replay.stats [] x) (state a (reset a z)).state, C (vocabulary a p.steps.w8)
+
+private theorem run_with {k : Frame} {th : Thm} {store witness : Store}
+    {key : String} {n : Name} {C : Maps → Prop} {dag : Dependencies store [key]}
+    (entry : store key = some th) (localSteps : LocalSteps k w th store witness n key dag I C)
+    (coverage : ∀ m, C m → Covers ⟨th.thy,m⟩) :
+    ∃ (receipt : Receipt (th.store key) n) (z : World),
+      Runs k w (exportCertified (th.store key) store n witness) receipt z ∧
+      receipt.env = env k z ∧ C (mapExt.getState (env k z)) := by
+  let a := (start k w (th.store key) store witness n).1
+  let b := (start k w (th.store key) store witness n).2
+  obtain ⟨laws,maps,h,keep,pub⟩ := localSteps
+  obtain ⟨v,x,run,inv,hit⟩ := runs_named (r := a) (w := b) (key := key) dag laws
+    (fun _ => maps) h keep
+  obtain ⟨p,hp⟩ := pub v x inv hit th entry
+  have replay : RunsT a b (trPrf (th.store key).prf) p.steps.res p.steps.w1 := by
+    rw [p.result,p.world]
+    exact run
+  obtain ⟨receipt,z,ok,saved,_,stable⟩ := runs_certified (k := k) (w := w) (store := store)
+    (witness := witness) p.steps (coverage _ hp) replay p.preserve p.nativeSteps
+  exact ⟨receipt,z,ok,saved,by rwa [stable]⟩
+
 /-- The actual call made by the frontend, conditional on local replay,
     heap, proof construction and kernel laws. The graph hypothesis concerns
     the original store. The meaning concerns the final environment, including
@@ -636,15 +671,7 @@ structure Publication (k : Frame) (w : World) (th : Thm) (store witness : String
 theorem runs_hol_export {k : Frame} {th : Thm} {store witness : String → Option Thm}
     {key : String} {n : Name} (entry : store key = some th)
     (std : th.thy.decls.standard = true) (dag : Dependencies store [key])
-    (localSteps :
-      let (a,b) := start k w (th.store key) store witness n
-      StoreRules a (resolved a) I dag.vertices (snapshot a b) ∧
-      Extends a I (state a b).state (current a.parent (state a b).state).state ∧
-      I b ∧ (∀ z, I z → Done a z key → Done a (reset a z) key) ∧
-      ∀ z x, I z → (state a (reset a z)).val.storedDone[key]? = some x →
-        ∀ src, store key = some src →
-        Nonempty (Publication k w (src.store key) store witness n
-          (Replay.stats [] x) (state a (reset a z)).state)) :
+    (localSteps : LocalSteps k w th store witness n key dag I (fun m => Covers ⟨th.thy,m⟩)) :
     ∃ (receipt : Receipt (th.store key) n) (z : World),
       Runs k w (exportCertified (th.store key) store n witness) receipt z ∧
       receipt.env = env k z ∧ HasTheorem (env k z) n receipt.target ∧
@@ -655,20 +682,48 @@ theorem runs_hol_export {k : Frame} {th : Thm} {store witness : String → Optio
         (∃ M, Model th.thy.decls M) ∧
         ∀ M, Model th.thy.decls M → ∀ D : Interpretation M,
           Faithful ⟨th.thy,mapExt.getState (env k z)⟩ D → ∀ δ, D.closed [] δ raw := by
-  let a := (start k w (th.store key) store witness n).1
-  let b := (start k w (th.store key) store witness n).2
-  obtain ⟨laws,maps,h,keep,pub⟩ := localSteps
-  obtain ⟨v,x,run,inv,hit⟩ := runs_named (r := a) (w := b) (key := key) dag laws
-    (fun _ => maps) h keep
-  obtain ⟨p⟩ := pub v x inv hit th entry
-  have replay : RunsT a b (trPrf (th.store key).prf) p.steps.res p.steps.w1 := by
-    rw [p.result,p.world]
-    exact run
-  obtain ⟨receipt,z,ok,saved,_⟩ := runs_certified (k := k) (w := w) (store := store)
-    (witness := witness) p.steps replay p.preserve p.nativeSteps
+  obtain ⟨receipt,z,ok,saved,_⟩ := run_with entry localSteps (fun _ h => h)
   obtain ⟨decl,raw,rep,reg,eq,hs⟩ := hol_export_correct receipt
   refine ⟨receipt,z,ok,saved,?_⟩
   rw [← saved]
   exact ⟨decl,raw,rep,reg,eq,standard_has_model th.thy.wf std,fun M hM _ f δ => (hs M hM δ).closed f⟩
+
+/-- The *input* table determines the raw statement in the final kernel
+    environment. Replay may populate caches. The remaining local laws
+    include the preservation of the type and constant registrations until
+    the raw statement is closed, but no final coverage or faithfulness. -/
+theorem runs_eligible {k : Frame} {th : Thm} {store witness : Store}
+    {key : String} {n : Name} {dag : Dependencies store [key]}
+    {M : Interp} {D : Interpretation M} (entry : store key = some th)
+    (h : Eligible (env k w) th.thy store key dag D)
+    (steps : LocalSteps k w th store witness n key dag I (SameSymbols (mapExt.getState (env k w)))) :
+    ∃ (receipt : Receipt (th.store key) n) (z : World) (raw : Expr),
+      Runs k w (exportCertified (th.store key) store n witness) receipt z ∧
+      receipt.env = env k z ∧
+      compile (mapExt.getState (env k w)) th = some raw ∧
+      compile (mapExt.getState (env k z)) th = some raw ∧
+      HasTheorem (env k z) (n ++ `raw) raw ∧
+      HasTheorem (env k z) (n ++ `correspondence)
+        (mkApp3 (.const ``Eq [1]) (.sort 0) raw receipt.target) ∧
+      HasTheorem (env k z) n receipt.target ∧ ∀ δ, D.closed [] δ raw := by
+  obtain ⟨receipt,z,ok,saved,stable⟩ := run_with entry steps (fun _ s => s.covers h.faithful.toCovers)
+  obtain ⟨raw,hc⟩ := compile_total th h.faithful.toCovers
+  have hc' := (stable.compile_eq th).symm.trans hc
+  have accepted : validate (env k z) (mapExt.getState (env k z)) th n = some receipt.target := by
+    rw [← saved]
+    exact receipt.accepted
+  have checked : (validated (env k z) th n).isSome = true := by
+    unfold validated
+    split <;> simp_all
+  obtain ⟨info,lookup,reg,eq,pub⟩ := (validated_iff hc').mp checked
+  have target : info.type = receipt.target := by
+    simp [validate,hc',lookup,(hasTheorem_iff ..).mpr reg,(hasTheorem_iff ..).mpr eq,
+      (hasTheorem_iff ..).mpr pub,guard] at accepted
+    exact accepted
+  rw [target] at eq pub
+  refine ⟨receipt,z,raw,ok,saved,hc,hc',reg,eq,pub,?_⟩
+  let src : Thm := ⟨th.thy,th.hyps,th.concl,th.prf,h.derive (dag.roots_mem _ (.head _)) entry⟩
+  have rep : Represents (mapExt.getState (env k w)) src raw := compile_correct hc
+  exact fun δ => (rep.satisfies h.model δ).closed h.faithful
 
 end HOL.Export.Execution

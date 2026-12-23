@@ -70,6 +70,17 @@ where
   chunks (l : List Name) : List (List Name) :=
     (List.range ((l.length + 199) / 200)).map fun i => (l.drop (200 * i)).take 200
 
+/-- Determine the public telescope from the HOL syntax. A template may
+erase a parameter, and distinct HOL types may have the same Lean type. -/
+def sourceBinders (th : Thm) (hyps : List Expr) : TransM (Array Expr) := do
+  let mut xs := #[]
+  for a in Statement.typeNames th do
+    let (t, i) ← tyVar a
+    xs := (xs.push t).push i
+  for v in Statement.freeNames th do
+    xs := xs.push (← trTm [] (.var v.1 v.2))
+  return xs ++ hyps.toArray
+
 /-- Translate `th` as the theorem `rawName`; return the statement and the variables
 abstracted in it. -/
 def exportRaw (th : Thm) (rawName : Name) : TransM (Statement.Raw th × Array Expr) := do
@@ -81,11 +92,7 @@ def exportRaw (th : Thm) (rawName : Name) : TransM (Statement.Raw th × Array Ex
   -- the proof must not use more hypotheses than the theorem has
   for h in (← collect {} r.proof).hyps do
     unless hyps.contains (.fvar h) do throwError "hol export: undischarged hypothesis"
-  let mut vs ← collect {} concl
-  for h in hyps do vs ← collect vs h
-  let xs ← vs.sorted
-  -- hypotheses in the order of the theorem
-  let xs := xs.extract 0 (xs.size - vs.hyps.size) ++ hyps.toArray
+  let xs ← sourceBinders th hyps
   let s ← abstractVars true xs concl
   let maps ← getMaps
   let some ⟨ref, cert⟩ := Statement.checked maps th
@@ -208,9 +215,7 @@ def nativeStatement (th : Thm) (stored : String → Option Thm := fun _ => none)
   let s ← runTrans th.thy stored tyWitness `HOL.Theorem do
     let concl ← trTm [] th.concl
     let hyps ← th.hyps.mapM (trTm [] · >>= hypVar)
-    let mut vs ← collect {} concl
-    for h in hyps do vs ← collect vs h
-    abstractVars true (← vs.sorted) concl
+    abstractVars true (← sourceBinders th hyps) concl
   return fixBinders (← publicStatement s).1
 
 end HOL.Export

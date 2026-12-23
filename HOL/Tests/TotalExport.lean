@@ -36,6 +36,69 @@ run_meta withoutModifyingEnv do
   unless (validated (← getEnv) r `HOL.Export._allTheorems).isSome do
     throwError "audit name collided with the exported theorem"
 
+-- A phantom parameter must still be quantified. Also distinguish two
+-- HOL variables with the same name whose source types erase to Nat.
+run_meta withoutModifyingEnv do
+  let .ok T := HOL.Kernel.newType .initial "phantom" 1 | throwError "invalid theory"
+  let ph := fun a => Ty.app "phantom" [a]
+  let x := fun a => Term.var "x" (ph a)
+  let .ok base := HOL.Kernel.REFL T (x (.var "A")) | throwError "invalid term"
+  unless T.decls.standard do throwError "nonstandard"
+  mapType "phantom" (.lam `A (.sort 1)
+    (.lam `i (.app (.const ``Nonempty [1]) (.bvar 0)) (.const ``Nat []) .instImplicit) .default)
+  let store := fun s : String => if s == "leaf" then some base else none
+  let preview ← nativeStatement base
+  let r ← exportCertified (base.store "leaf") store `HOL.Tests.TotalExport.phantom
+  unless preview == r.target do throwError "preview disagrees with export"
+  unless r.target.isForall && r.target.bindingDomain! == .sort 1 do
+    throwError "lost phantom parameter"
+  let .ok sub := HOL.Kernel.INST_TYPE [(.bool,"A")] base | throwError "type substitution"
+  let .ok eq := HOL.Kernel.REFL T (x (.fn .bool .bool)) | throwError "second term"
+  let .ok both := HOL.Kernel.DEDUCT_ANTISYM_RULE sub eq | throwError "two variables"
+  let .ok new := HOL.Kernel.INST [(.var "y" (ph .bool),"x",ph .bool)] both
+    | throwError "term substitution"
+  let _ ← exportCertified both store `HOL.Tests.TotalExport.distinct
+  let _ ← exportCertified new store `HOL.Tests.TotalExport.onlyOne
+
+-- A propositionally equal implementation of the HOL quantifier.
+-- The defining equations check, but eta needs a corresponding axiom proof.
+def altAll (A : Type) [Nonempty A] (P : A → Prop) : Prop := (∀ x, P x) ∧ True
+theorem altAll_eq (A : Type) [Nonempty A] : altAll A = @All A := by
+  funext P
+  exact propext ⟨And.left,fun h => ⟨h,trivial⟩⟩
+theorem altAll_def (A : Type) [Nonempty A] : altAll A = fun P => P = fun _ => True :=
+  (altAll_eq A).trans (all_def A)
+theorem alt_eta (A : Type) [Nonempty A] (B : Type) [Nonempty B] :
+    altAll (A → B) (fun t => (fun x => t x) = t) := by
+  rw [altAll_eq]
+  exact eta_ax A B
+
+run_meta withoutModifyingEnv do
+  mapConst "!" (mkConst ``altAll) (some (mkConst ``altAll_def))
+  let defn (T : Theory) (d : Decl) : MetaM Theory := do
+    let .constDef c rhs := d | throwError "expected definition"
+    let .ok (T,th) := HOL.Kernel.newBasicDefinition T (Term.mkEq (.var c rhs.typeOf) rhs)
+      | throwError "definition"
+    let some s := Statement.compile (← getMaps) th | throwError "compile equation"
+    let some reg := (← getMaps).consts[c]? | throwError "unregistered"
+    let some p := reg.proof? | throwError "missing proof"
+    let .ok t := Lean.Kernel.check (← getEnv) {} p | throwError "kernel"
+    unless Lean.Kernel.isDefEqGuarded (← getEnv) {} t s do throwError "certificate of {c} : {t} vs {s}"
+    return T
+  let T ← defn .initial HOL.Std.defT
+  let T ← defn T HOL.Std.defAll
+  let .ok (T,th) := HOL.Kernel.newAxiom T HOL.Std.etaAx | throwError "eta"
+  unless T.decls.standard do throwError "not standard"
+  let store := fun k : String => if k == "eta" then some th else none
+  let n := `HOL.Tests.TotalExport.eta
+  let some e := Statement.compile (← getMaps) th | throwError "no compilation"
+  unless (← getMaps).axs.size ≥ 3 do throwError "expected the standard registrations"
+  mustFail "unknown axiom" (exportThm (th.store "eta") store n)
+  mapAxiom (mkConst ``alt_eta)
+  unless Statement.compile (← getMaps) th == some e do throwError "statement changed"
+  exportThm (th.store "eta") store n
+  unless (Statement.validated (← getEnv) th n).isSome do throwError "not registered"
+
 -- A legitimate definition from the kernel, one stored theorem, and the
 -- standard Lean interpretation. The definition proof is a separate input.
 run_meta do

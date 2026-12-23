@@ -1,4 +1,4 @@
-import HOL.ExportReplay
+import HOL.ExportProviders
 
 /- A missing certificate has an observable effect on the actual translator.
    Prove failure even if the attempt to print the diagnostic also fails. -/
@@ -59,31 +59,7 @@ private theorem diagnostic (msg : MessageData) :
   rintro ⟨_,_⟩ s _
   exact ⟨_,_,rfl⟩
 
-private theorem maps_read (r : LocalFrame) (w : World) :
-    RunsT r w (liftM getMaps) (vocabulary r w) (current r.parent w).state := rfl
-
 variable {c : String} {m : HOL.Export.ConstMap} {σ : Ty} {rhs : Term} {d : String}
-
-private theorem manual {s : Replay.Signature}
-    (decl : r.context.consts[c]? = some (.constDef d rhs,σ))
-    (hm : (vocabulary r w).consts[c]? = some m) (ha : m.auto = false) :
-    ∃ v, RunsT r w ((Replay.resolve s).constMap c) (m,σ) v := by
-  rw [Replay.resolve.eq_def]
-  dsimp only
-  split
-  · unfold Replay.constMap
-    refine ⟨(state r (current r.parent w).state).state,?_⟩
-    apply RunsT.bind (show RunsT r w read r.context w from rfl)
-    simp only [decl]
-    apply RunsT.bind (maps_read r w)
-    simp only [hm,ha]
-    rfl
-  · refine ⟨(current r.parent w).state,?_⟩
-    apply RunsT.bind (show RunsT r w read r.context w from rfl)
-    simp only [decl]
-    apply RunsT.bind (maps_read r w)
-    simp only [hm]
-    rfl
 
 theorem missing_definition {s : Replay.Signature}
     (decl : r.context.consts[c]? = some (.constDef d rhs,σ))
@@ -98,6 +74,32 @@ theorem missing_definition {s : Replay.Signature}
   intro _ _ _
   exact diagnostic _
 
+private theorem failed_singleton {s : Replay.Resolver} {p : Prf}
+    (leaf : linearize p = #[⟨p,[],0⟩])
+    (ready : Replay.preparePremises (linearize p) (Array.mkEmpty 1) ⟨p,[],0⟩ =
+      pure (Array.mkEmpty 1))
+    (bad : FailsT r (reset r w) (Replay.trNode s p [])) :
+    FailsT r w (Replay.trNodes s (linearize p)) := by
+  rw [leaf] at ready
+  rw [leaf]
+  unfold Replay.trNodes
+  apply afterT (show RunsT r w Replay.resetTerms () (reset r w) from rfl)
+  dsimp only
+  rw [_root_.Std.Legacy.Range.forIn_eq_forIn_range']
+  have size : (#[⟨p,[],0⟩] : Array Node).size = 1 := rfl
+  simp only [size,_root_.Std.Legacy.Range.size,Nat.sub_zero,Nat.add_sub_cancel,
+    Nat.div_one,List.range'_succ,List.range'_zero,List.forIn_cons]
+  apply firstT
+  apply firstT
+  apply firstT
+  unfold Replay.trAt
+  dsimp only
+  apply afterT (show RunsT r (reset r w)
+    (Replay.preparePremises #[⟨p,[],0⟩] (Array.mkEmpty 1) ⟨p,[],0⟩)
+    (Array.mkEmpty 1) (reset r w) from by rw [ready]; rfl)
+  apply firstT
+  exact bad
+
 theorem missing_nodes {s : Replay.Signature}
     (decl : r.context.consts[c]? = some (.constDef d rhs,σ))
     (hm : (vocabulary r (reset r w)).consts[c]? = some m) (ha : m.auto = false)
@@ -107,22 +109,7 @@ theorem missing_nodes {s : Replay.Signature}
     unfold linearize
     rw [(annotateFast _).property]
     simp [annotate,HPrf.leaf,linearize.go,indexOf?,HPrf.hash,HPrf.prf,HPrf.premises]
-  rw [leaf]
-  unfold Replay.trNodes
-  apply afterT (show RunsT r w Replay.resetTerms () (reset r w) from rfl)
-  dsimp only
-  rw [_root_.Std.Legacy.Range.forIn_eq_forIn_range']
-  have size : (#[⟨.definition c,[],0⟩] : Array Node).size = 1 := rfl
-  simp only [size,_root_.Std.Legacy.Range.size,Nat.sub_zero,Nat.add_sub_cancel,
-    Nat.div_one,List.range'_succ,List.range'_zero,List.forIn_cons]
-  apply firstT
-  apply firstT
-  apply firstT
-  unfold Replay.trAt
-  dsimp only
-  refine afterT (a := Array.mkEmpty 1) (u := reset r w) (by rfl) ?_
-  apply firstT
-  exact missing_definition decl hm ha hp
+  exact failed_singleton leaf (by rfl) (missing_definition decl hm ha hp)
 
 variable {th : Thm} {key : String}
 
@@ -140,9 +127,12 @@ def StableEntry (r : LocalFrame) (w : World) (key : String) (th : Thm)
     (vocabulary r (reset r (update r t fun a => {a with auxPrefix := name, auxIdx := 0}))).consts[c]? =
       some m
 
-private theorem missing_fresh (hd : th.prf = .definition c)
-    (decl : r.context.consts[c]? = some (.constDef d rhs,σ))
-    (stable : StableEntry r w key th c m) (ha : m.auto = false) (hp : m.proof? = none) :
+private theorem failed_fresh
+    (bad : ∀ l xs s v name t,
+      RunsT r (state r (state r w).state).state (Replay.storedStatement (resolved r) th) (l,xs,s) v →
+      RunsT r v (storedName key) name t →
+      FailsT r (update r t fun a => {a with auxPrefix := name, auxIdx := 0})
+        (Replay.trNodes (resolved r) (linearize th.prf))) :
     FailsT r w (Replay.replayFresh (resolved r) key th (linearize th.prf)) := by
   unfold Replay.replayFresh
   apply afterT (local_read r w)
@@ -154,26 +144,27 @@ private theorem missing_fresh (hd : th.prf = .definition c)
   refine afterT (a := ()) (u := update r t fun a => {a with auxPrefix := name, auxIdx := 0})
     (by rfl) ?_
   apply firstT
-  rw [hd]
-  exact missing_nodes decl (stable l xs s v name t stmt hn) ha hp
+  exact bad l xs s v name t stmt hn
 
 def planner (r : LocalFrame) (w : World) := (current r.parent (state r w).state).state
 def jobStart (r : LocalFrame) (w : World) := (state r (planner r w)).state
 
 /-- An uncached first visit. The occurrences of state reads are distinguished
     because the primitives implementing references are opaque to Lean. -/
-structure Cold (r : LocalFrame) (w : World) (key : String) (th : Thm)
-    (c : String) : Prop where
+structure Uncached (r : LocalFrame) (w : World) (key : String) : Prop where
   absent : ¬ Done r w key
   planning : ¬ Done r (planner r w) key
   scheduled : ¬ Done r (jobStart r w) key
   noShortcut : (snapshot r w).thms[key]? = none
   noCache : (snapshot r w).exported[key]? = none
   sameMaps : snapshot r (jobStart r w) = snapshot r w
+
+structure Cold (r : LocalFrame) (w : World) (key : String) (th : Thm)
+    (c : String) : Prop extends Uncached r w key where
   stable : ∀ m, (snapshot r w).consts[c]? = some m →
     StableEntry r (planner r (jobStart r w)) key th c m
 
-private theorem no_hint (cold : Cold r w key th c) :
+private theorem no_hint (cold : Uncached r w key) :
     RunsT r (state r (jobStart r w)).state (Replay.knownProof (resolved r) key th)
       none (planner r (jobStart r w)) := by
   have same : vocabulary r (state r (jobStart r w)).state = snapshot r w := cold.sameMaps
@@ -183,16 +174,11 @@ private theorem no_hint (cold : Cold r w key th c) :
   rfl
 
 private theorem plan_leaf (entry : r.context.stored key = some th)
-    (hd : th.prf = .definition c) (cold : Cold r w key th c) :
+    (fresh : storedNames (linearize th.prf) = []) (cold : Uncached r w key) :
     plan (fromStore r.context.stored fun n =>
       (state r (planner r w)).val.storedDone.contains n ||
       (snapshot r w).thms.contains n || (snapshot r w).exported.contains n)
       [key] = some (.ok [(key,linearize th.prf)]) := by
-  have fresh : storedNames (linearize th.prf) = [] := by
-    rw [hd]
-    unfold linearize
-    rw [(annotateFast _).property]
-    simp [annotate,HPrf.leaf,linearize.go,indexOf?,HPrf.hash,HPrf.prf,HPrf.premises,storedNames]
   have none := cold.planning
   unfold Done at none
   have no : (snapshot r w).thms.contains key = false := by
@@ -207,10 +193,10 @@ private theorem plan_leaf (entry : r.context.stored key = some th)
   rw [walk.eq_def]
   exact ⟨_,rfl,rfl⟩
 
-theorem missing_stored (entry : r.context.stored key = some th)
-    (hd : th.prf = .definition c) (decl : r.context.consts[c]? = some (.constDef d rhs,σ))
-    (cold : Cold r w key th c) (hm : (snapshot r w).consts[c]? = some m)
-    (ha : m.auto = false) (hp : m.proof? = none) :
+private theorem failed_stored (entry : r.context.stored key = some th)
+    (fresh : storedNames (linearize th.prf) = []) (cold : Uncached r w key)
+    (bad : FailsT r (planner r (jobStart r w))
+      (Replay.replayFresh (resolved r) key th (linearize th.prf))) :
     FailsT r w (trPrf (.stored key)) := by
   have absent := cold.absent
   have scheduled := cold.scheduled
@@ -232,7 +218,7 @@ theorem missing_stored (entry : r.context.stored key = some th)
   apply afterT (maps_read r _)
   rw [Replay.trStoredLoop.eq_def]
   apply afterT (local_read r (planner r w))
-  have plan := plan_leaf entry hd cold
+  have plan := plan_leaf entry fresh cold
   unfold snapshot at plan
   simp only [plan]
   apply firstT
@@ -245,7 +231,23 @@ theorem missing_stored (entry : r.context.stored key = some th)
   unfold snapshot at nc
   simp only [nc,Bool.false_eq_true,↓reduceIte]
   apply firstT
-  exact missing_fresh hd decl (cold.stable m hm) ha hp
+  exact bad
+
+theorem missing_stored (entry : r.context.stored key = some th)
+    (hd : th.prf = .definition c) (decl : r.context.consts[c]? = some (.constDef d rhs,σ))
+    (cold : Cold r w key th c) (hm : (snapshot r w).consts[c]? = some m)
+    (ha : m.auto = false) (hp : m.proof? = none) :
+    FailsT r w (trPrf (.stored key)) := by
+  have fresh : storedNames (linearize th.prf) = [] := by
+    rw [hd]
+    unfold linearize
+    rw [(annotateFast _).property]
+    simp [annotate,HPrf.leaf,linearize.go,indexOf?,HPrf.hash,HPrf.prf,HPrf.premises,storedNames]
+  apply failed_stored entry fresh cold.toUncached
+  apply failed_fresh
+  intro l xs s v name t stmt hn
+  rw [hd]
+  exact missing_nodes decl (cold.stable m hm l xs s v name t stmt hn) ha hp
 
 private theorem fails_options (f : Options → Options) {x : MetaM α}
     (h : Fails (enter k f w).1 (enter k f w).2 x) : Fails k w (withOptions f x) := by
@@ -362,5 +364,191 @@ theorem faithful_obstruction {M : Interp} {D : Interpretation M} {maps : Maps}
   intro k w witness n eq cold d rhs σ decl
   exact missing_export (m := {m with proof? := none}) (by simp [store]) hd ha rfl decl cold
     ((congrArg (fun v : Maps => v.consts[c]?) eq).trans missing)
+
+/-- State-threaded observations on an array scan. No termination or
+    success for worlds outside the actual scan is required. -/
+inductive Miss (test : Expr → World → World → Prop) : List Expr → World → World → Prop where
+  | nil {w : World} : Miss test [] w w
+  | cons {p ps} {w v u : World} : test p w v → Miss test ps v u → Miss test (p :: ps) w u
+
+private theorem Miss.runs {test : Expr → World → World → Prop} {xs : List Expr}
+    {f : Expr → Option Expr → TransM (ForInStep (Option Expr))}
+    (h : Miss test xs w u)
+    (skip : ∀ p i j, test p i j → RunsT r i (f p none) (.yield none) j) :
+    RunsT r w (forIn xs (none : Option Expr) f) none u := by
+  induction h with
+  | nil => rfl
+  | cons hit _ ih =>
+    rw [List.forIn_cons]
+    apply RunsT.bind (skip _ _ _ hit)
+    exact ih
+
+/-- Neither exact lookup nor conversion after cleaning the goal finds a
+    registered proof. This allows a nonempty standard axiom registry. -/
+def NoMatch (r : LocalFrame) (w : World) (s : Expr) (axs : Array Expr) : Prop :=
+  ∃ u, Miss (fun p i j => ∃ ty, RunsT r i (liftM (Meta.inferType p)) ty j ∧
+      (ty == s) = false) axs.toList w u ∧
+    ∀ t eq v, RunsT r u (liftM (clean s)) (t,eq) v →
+    ∃ z, Miss (fun p i j => ∃ ty l, RunsT r i (liftM (Meta.inferType p)) ty l ∧
+      RunsT r l (liftM (Meta.isDefEq ty t)) false j) axs.toList v z
+
+def NoProvider (r : LocalFrame) (w : World) (φ : Term) : Prop :=
+  ∀ a i vs j xs l s t,
+    RunsT r w (Replay.trTm (resolved r) [] φ) a i →
+    RunsT r i (collect {} a) vs j →
+    RunsT r j vs.sorted xs l →
+    RunsT r l (abstractVars true xs a) s t →
+    NoMatch r (current r.parent t).state s (vocabulary r t).axs
+
+theorem unmatched_axiom {φ : Term} (miss : NoProvider r w φ) :
+    FailsT r w (Replay.trNode (resolved r) (.ax φ) []) := by
+  rw [Replay.trNode,Replay.trAxiom]
+  apply failureT_bind
+  intro a i tm
+  apply failureT_bind
+  intro vs j free
+  apply failureT_bind
+  intro xs l order
+  apply failureT_bind
+  intro s t abs
+  apply afterT (maps_read r t)
+  dsimp only
+  obtain ⟨u,exactMiss,afterClean⟩ := miss a i vs j xs l s t tm free order abs
+  refine afterT (a := none) (u := u) ?_ ?_
+  · rw [← Array.forIn_toList]
+    apply exactMiss.runs
+    rintro p i j ⟨ty,hi,ne⟩
+    apply RunsT.bind hi
+    simp only [ne,Bool.false_eq_true,↓reduceIte]
+    rfl
+  simp only [Option.isNone_none,↓reduceIte]
+  apply failureT_bind
+  rintro ⟨t',e⟩ v hc
+  obtain ⟨z,convMiss⟩ := afterClean t' e v hc
+  refine afterT (a := none) (u := z) ?_ ?_
+  · rw [← Array.forIn_toList]
+    apply convMiss.runs
+    rintro p i j ⟨ty,l,hi,ne⟩
+    apply RunsT.bind hi
+    apply RunsT.bind ne
+    rfl
+  exact diagnostic _
+
+theorem empty_axioms {φ : Term} (stable : ∀ a i vs j xs l s t,
+    RunsT r w (Replay.trTm (resolved r) [] φ) a i →
+    RunsT r i (collect {} a) vs j →
+    RunsT r j vs.sorted xs l →
+    RunsT r l (abstractVars true xs a) s t →
+    (vocabulary r t).axs = #[]) :
+    FailsT r w (Replay.trNode (resolved r) (.ax φ) []) := by
+  apply unmatched_axiom
+  intro a i vs j xs l s t tm free order abs
+  rw [stable a i vs j xs l s t tm free order abs]
+  exact ⟨_,.nil,fun _ _ _ _ => ⟨_,.nil⟩⟩
+
+/-- A cold run, with no matching provider at the axiom lookup site. -/
+structure AxFrame (r : LocalFrame) (w : World) (key : String) (th : Thm)
+    (φ : Term) : Prop extends Uncached r w key where
+  miss :
+    let b := planner r (jobStart r w)
+    ∀ l xs s v name t,
+      RunsT r (state r (state r b).state).state (Replay.storedStatement (resolved r) th) (l,xs,s) v →
+      RunsT r v (storedName key) name t →
+      NoProvider r (reset r (update r t fun a => {a with auxPrefix := name, auxIdx := 0})) φ
+
+theorem missing_axiom {φ : Term} (entry : store key = some th) (hd : th.prf = .ax φ)
+    (frame : AxFrame (start k w (th.store key) store witness n).1
+      (start k w (th.store key) store witness n).2 key th φ) :
+    Fails k w (exportCertified (th.store key) store n witness) := by
+  have one : linearize (.ax φ) = #[⟨.ax φ,[],0⟩] := by
+    unfold linearize
+    rw [(annotateFast _).property]
+    simp [annotate,HPrf.leaf,linearize.go,indexOf?,HPrf.hash,HPrf.prf,HPrf.premises]
+  have fresh : storedNames (linearize th.prf) = [] := by rw [hd,one]; rfl
+  apply fails_replay
+  apply failed_stored entry fresh frame.toUncached
+  apply failed_fresh
+  intro l xs s v name t stmt hn
+  rw [hd]
+  exact failed_singleton one (by rfl) (unmatched_axiom (frame.miss l xs s v name t stmt hn))
+
+private theorem ax_leaf {p : Prf} {φ : Term} (h : Graph.Subproof (.ax φ) p) :
+    p = .ax φ := by
+  induction h with
+  | here => rfl
+  | child _ mem ih => simp [ih,children] at mem
+
+/-- A single declared axiom has a consistent history and no missing defining
+    equation in that history. The model and interpretation are parameters,
+    as in Eligible. A cold miss at both lookup passes rules out *every*
+    successful result for this input, even though compilation succeeds. -/
+theorem eligible_axiom {M : Interp} {D : Interpretation M} {φ : Term}
+    (std : th.thy.decls.standard = true) (model : Model th.thy.decls M)
+    (faithful : Faithful ⟨th.thy,mapExt.getState (env k w)⟩ D)
+    (decl : Decl.newAxiom φ ∈ th.thy.decls)
+    (hd : th.prf = .ax φ) (empty : th.hyps = []) (concl : th.concl = φ)
+    (key : String) :
+    let store : Store := fun s => if s = key then some th else none
+    ∃ (dag : Dependencies store [key]) (raw : Expr),
+      Eligible (env k w) th.thy store key dag D ∧
+      compile (mapExt.getState (env k w)) th = some raw ∧ (∀ δ, D.closed [] δ raw) ∧
+      ∀ witness n,
+        let (a,b) := start k w (th.store key) store witness n
+        AxFrame a b key th φ → ∀ receipt z,
+          ¬ Runs k w (exportCertified (th.store key) store n witness) receipt z := by
+  intro store
+  have entry : store key = some th := by simp [store]
+  have only (n j : String) (h : Depends store n j) : False := by
+    induction h with
+    | direct h sub =>
+      simp only [store] at h
+      split at h
+      · cases h
+        rw [hd] at sub
+        cases ax_leaf sub
+      · contradiction
+    | trans _ _ ih _ => exact ih
+  let dag : Dependencies store [key] := {
+    vertices := [key]
+    roots_mem := fun _ h => h
+    closed := by
+      intro n hn
+      obtain rfl := List.mem_singleton.mp hn
+      exact ⟨th,entry,fun j h => False.elim (only n j (.direct entry h))⟩
+    acyclic := fun n _ => only n n }
+  obtain ⟨raw,hc,_,hs⟩ := compile_total_correct th faithful.toCovers
+  refine ⟨dag,raw,⟨std,model,faithful,?_,?_⟩,hc,fun δ => (hs M model δ).closed faithful,?_⟩
+  · intro j hj t ht
+    obtain rfl := List.mem_singleton.mp hj
+    cases Option.some.inj (entry.symm.trans ht)
+    rw [hd,empty,concl]
+    exact .ax decl
+  · intro j hj t ht p sub c ψ e
+    obtain rfl := List.mem_singleton.mp hj
+    cases Option.some.inj (entry.symm.trans ht)
+    rw [hd] at sub
+    cases ax_leaf sub
+    cases e
+  · intro witness n frame receipt z
+    exact (missing_axiom (k := k) (w := w) (witness := witness) (n := n) entry hd frame).not_runs
+
+/-- The command checks the public name. A conflict at either *other*
+    required name can still make publication impossible. This argument uses
+    only the receipt and preservation of the one pre-existing declaration.
+    In particular it is independent of proof search and of the ST model. -/
+theorem occupied_name {E : Environment} {name : Name} {info : ConstantInfo}
+    (part : name = n ∨ name = n ++ `raw ∨ name = n ++ `correspondence)
+    (occupied : E.toKernelEnv.find? name = some info)
+    (other : ∀ t, info ≠ .thmInfo t) :
+    ¬ ∃ receipt : Receipt th n, receipt.env.toKernelEnv.find? name = E.toKernelEnv.find? name := by
+  rintro ⟨receipt,keep⟩
+  have no {s : Expr} : ¬ HasTheorem receipt.env name s := by
+    rintro ⟨t,read,_⟩
+    exact other t (Option.some.inj (occupied.symm.trans (keep.symm.trans read)))
+  obtain ⟨_,_,raw,bridge,publicDecl⟩ := receipt.correct
+  rcases part with rfl|rfl|rfl
+  · exact no publicDecl
+  · exact no raw
+  · exact no bridge
 
 end HOL.Export.Execution

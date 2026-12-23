@@ -265,8 +265,71 @@ theorem Scan.runs {step : β → α → TransM β} {xs : List α} {b b' : β}
     rw [List.forIn_cons]
     exact RunsT.bind (RunsT.bind hx (RunsT.pure _)) ih
 
-def binders (vs : Vars) (xs : Array Expr) (hyps : List Expr) :=
-  xs.extract 0 (xs.size - vs.hyps.size) ++ hyps.toArray
+/-- Simulate allocation in source order. In particular a type parameter
+    cannot disappear merely because a type template ignores its argument. -/
+inductive TypeParams (r : LocalFrame) :
+    List String → World → List (Expr × Expr) → World → Prop where
+  | nil {w : World} : TypeParams r [] w [] w
+  | cons {a as' t i ps} {w u z : World} : RunsT r w (tyVar a) (t,i) u → TypeParams r as' u ps z →
+    TypeParams r (a::as') w ((t,i)::ps) z
+
+inductive TermParams (r : LocalFrame) :
+    List (String × Ty) → World → List Expr → World → Prop where
+  | nil {w : World} : TermParams r [] w [] w
+  | cons {v : String × Ty} {vs e es} {w u z : World} : RunsT r w (trTm [] (.var v.1 v.2)) e u → TermParams r vs u es z →
+    TermParams r (v::vs) w (e::es) z
+
+theorem TypeParams.runs {as' ps} (h : TypeParams r as' w ps z) (xs : Array Expr) :
+    RunsT r w (forIn as' xs fun a acc => do
+      let (t,i) ← tyVar a
+      pure (.yield ((acc.push t).push i))) (ps.foldl (fun acc p => (acc.push p.1).push p.2) xs) z := by
+  induction h generalizing xs with
+  | nil => rfl
+  | cons step _ ih =>
+    rw [List.forIn_cons,List.foldl_cons]
+    refine RunsT.bind (a := .yield _) ?_ (ih _)
+    apply RunsT.bind step
+    rfl
+
+theorem TermParams.runs {vs es} (h : TermParams r vs w es z) (xs : Array Expr) :
+    RunsT r w (forIn vs xs fun v acc => do pure (.yield (acc.push (← trTm [] (.var v.1 v.2)))))
+      (es.foldl Array.push xs) z := by
+  induction h generalizing xs with
+  | nil => rfl
+  | cons step _ ih =>
+    rw [List.forIn_cons,List.foldl_cons]
+    refine RunsT.bind (a := .yield _) ?_ (ih _)
+    apply RunsT.bind step
+    rfl
+
+def binders (ps : List Pair) (es : List Expr) (hyps : List Expr) :=
+  es.foldl Array.push (args ps) ++ hyps.toArray
+
+theorem runs_binders {th : Thm} {ps es}
+    (ht : TypeParams r (typeNames th) w ps u) (he : TermParams r (freeNames th) u es z)
+    (hyps : List Expr) :
+    RunsT r w (sourceBinders th hyps) (binders ps es hyps) z := by
+  unfold sourceBinders
+  apply RunsT.bind (ht.runs #[])
+  apply RunsT.bind (he.runs (args ps))
+  rfl
+
+theorem binder_count {th : Thm} {ps es}
+    (ht : TypeParams r (typeNames th) w ps u) (he : TermParams r (freeNames th) u es z)
+    (hyps : List Expr) :
+    (binders ps es hyps).size =
+      2 * (typeNames th).length + (freeNames th).length + hyps.length := by
+  have sizeT {ts w ps u} (h : TypeParams r ts w ps u) (xs : Array Expr) :
+      (ps.foldl (fun acc p => (acc.push p.1).push p.2) xs).size = xs.size + 2 * ts.length := by
+    induction h generalizing xs with
+    | nil => simp
+    | cons _ _ ih => simp only [List.foldl_cons,ih,Array.size_push,List.length_cons]; omega
+  have sizeE {vs w es u} (h : TermParams r vs w es u) (xs : Array Expr) :
+      (es.foldl Array.push xs).size = xs.size + vs.length := by
+    induction h generalizing xs with
+    | nil => simp
+    | cons _ _ ih => simp only [List.foldl_cons,ih,Array.size_push,List.length_cons]; omega
+  simp only [binders,Array.size_append,sizeE he,args,sizeT ht,List.length_nil,Nat.zero_add,List.size_toArray]
 
 def vocabulary (r : LocalFrame) (w : World) := mapExt.getState (env r.parent w)
 
@@ -279,9 +342,8 @@ structure RawSteps (r : LocalFrame) (th : Thm) (name : Name) where
   concl : Expr
   hyps : List Expr
   used : Vars
-  start : Vars
-  vars : Vars
-  sorted : Array Expr
+  params : List Pair
+  terms : List Expr
   statement : Expr
   closed : Expr
   proof : Expr
@@ -290,7 +352,6 @@ structure RawSteps (r : LocalFrame) (th : Thm) (name : Name) where
   w3 : World
   w4 : World
   w5 : World
-  w6 : World
   w7 : World
   w8 : World
   w9 : World
@@ -301,14 +362,12 @@ structure RawSteps (r : LocalFrame) (th : Thm) (name : Name) where
   assumptions : RunsT r w2 (th.hyps.mapM (fun t => trTm [] t >>= hypVar)) hyps w3
   free : RunsT r w3 (collect {} res.proof) used w4
   discharged : ∀ h ∈ used.hyps, hyps.contains (.fvar h) = true
-  initial : RunsT r w4 (collect {} concl) start w5
-  traversal : Scan r collect hyps start w5 vars w6
-  order : RunsT r w6 vars.sorted sorted w7
-  abstracted : RunsT r w7 (abstractVars true (binders vars sorted hyps) concl) statement w8
-  covered : Covers ⟨th.thy,vocabulary r w8⟩
+  typeParams : TypeParams r (typeNames th) w4 params w5
+  termParams : TermParams r (freeNames th) w5 terms w7
+  abstracted : RunsT r w7 (abstractVars true (binders params terms hyps) concl) statement w8
   agrees : ∀ e, compile (vocabulary r w8) th = some e → (statement == e) = true
-  close : RunsT r (current r.parent w8).state (closeProof (binders vars sorted hyps) res.proof) closed w9
-  lambda : RunsT r w9 (abstractVars false (binders vars sorted hyps) closed) proof w10
+  close : RunsT r (current r.parent w8).state (closeProof (binders params terms hyps) res.proof) closed w9
+  lambda : RunsT r w9 (abstractVars false (binders params terms hyps) closed) proof w10
   stable : vocabulary r w10 = vocabulary r w8
   insertRaw : ∀ e (cert : Represents (vocabulary r w8) th e),
     compile (vocabulary r w8) th = some e →
@@ -316,17 +375,18 @@ structure RawSteps (r : LocalFrame) (th : Thm) (name : Name) where
       (ShareCommon.shareCommon' proof)) last
 
 theorem runs_raw {th : Thm} {name : Name} (s : RawSteps r th name)
+    (covered : Covers ⟨th.thy,vocabulary r s.w8⟩)
     (replay : RunsT r w (trPrf th.prf) s.res s.w1) :
     ∃ raw xs, RunsT r w (exportRaw th (name ++ `raw)) (raw,xs) s.last ∧
-      RawReady raw name (env r.parent s.last) := by
-  obtain ⟨e,hc⟩ := compile_total th s.covered
+      RawReady raw name (env r.parent s.last) ∧ vocabulary r s.last = vocabulary r s.w8 := by
+  obtain ⟨e,hc⟩ := compile_total th covered
   let raw : Raw th := ⟨vocabulary r s.w8,name ++ `raw,e,compile_correct hc⟩
   have hcheck : checked (vocabulary r s.w8) th = some ⟨e,raw.cert⟩ := by
     unfold checked
     split <;> simp_all <;> grind
   have inserted := s.insertRaw e raw.cert hc
   have read : RunsT r s.w8 (liftM getMaps) (vocabulary r s.w8) (current r.parent s.w8).state := rfl
-  refine ⟨raw,binders s.vars s.sorted s.hyps,?_,raw_insert rfl ?_ inserted.change⟩
+  refine ⟨raw,binders s.params s.terms s.hyps,?_,raw_insert rfl ?_ inserted.change,inserted.change.maps.trans s.stable⟩
   · unfold exportRaw
     apply RunsT.bind replay
     apply RunsT.bind s.conclusion
@@ -335,9 +395,7 @@ theorem runs_raw {th : Thm} {name : Name} (s : RawSteps r th name)
     apply RunsT.bind s.free
     rw [array_guard (by intros; rfl) _ _ (by intro a ha; simp only [s.discharged a ha,↓reduceIte])]
     apply RunsT.bind (RunsT.pure _)
-    apply RunsT.bind s.initial
-    apply RunsT.bind s.traversal.runs
-    apply RunsT.bind s.order
+    apply RunsT.bind (runs_binders s.typeParams s.termParams s.hyps)
     apply RunsT.bind s.abstracted
     apply RunsT.bind read
     simp only [hcheck,s.agrees e hc,↓reduceIte]
@@ -497,6 +555,7 @@ private theorem sameEnv (k : Frame) (w z : World) :
     including kernel admission and the axiom audit. -/
 theorem runs_certified {th : Thm} {store witness : String → Option Thm} {n : Name}
     (s : RawSteps (start k w th store witness n).1 th n)
+    (covered : Covers ⟨th.thy,vocabulary (start k w th store witness n).1 s.w8⟩)
     (replay : RunsT (start k w th store witness n).1 (start k w th store witness n).2
       (trPrf th.prf) s.res s.w1)
     (preserve : env (checkedFrame k w).1 (leave (start k w th store witness n).1 s.last) =
@@ -506,8 +565,9 @@ theorem runs_certified {th : Thm} {store witness : String → Option Thm} {n : N
       NativeSteps (checkedFrame k w).1 (leave (start k w th store witness n).1 s.last) raw n) :
     ∃ (receipt : Receipt th n) (z : World),
       Runs k w (exportCertified th store n witness) receipt z ∧
-      receipt.env = env k z ∧ Exported (env k z) receipt.maps th n receipt.target := by
-  obtain ⟨raw,xs,hr,ready⟩ := runs_raw s replay
+      receipt.env = env k z ∧ Exported (env k z) receipt.maps th n receipt.target ∧
+      mapExt.getState (env k z) = vocabulary (start k w th store witness n).1 s.w8 := by
+  obtain ⟨raw,xs,hr,ready,unchanged⟩ := runs_raw s covered replay
   let ns := nativeSteps raw ready
   have ok : RawReady raw n (env (checkedFrame k w).1 ns.shownAt) := by
     rw [ns.stable,preserve]
@@ -515,8 +575,12 @@ theorem runs_certified {th : Thm} {store witness : String → Option Thm} {n : N
   obtain ⟨receipt,hp,he,_⟩ := runs_native (runs_presentation ns.present) ok ns.bridge ns.publicDecl ns.readback
   obtain ⟨check,restored⟩ := runs_audit ns.audit
   have saved := he.trans (restored.symm.trans (sameEnv k w ns.last))
-  refine ⟨receipt,ns.last,?_,saved,?_⟩
+  refine ⟨receipt,ns.last,?_,saved,?_,?_⟩
   case refine_2 => rw [← saved]; exact receipt.correct
+  case refine_3 =>
+    rw [← sameEnv k w ns.last,restored,ns.publicDecl.change.maps,ns.bridge.change.maps,
+      ns.stable,preserve]
+    exact unchanged
   unfold exportCertified
   apply runs_restore
   apply Runs.bind (runs_trans (T := th.thy) (store := store) (witness := witness)

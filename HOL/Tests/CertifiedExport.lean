@@ -2,6 +2,15 @@ import HOL.Core
 
 namespace HOL.Tests.CertifiedExport
 
+-- The public name is free, but its raw declaration cannot be installed.
+hol_let NAME_TEST := REFL `x:bool`
+def occupied.raw : Nat := 0
+/-- error: (kernel) constant has already been declared 'HOL.Tests.CertifiedExport.occupied.raw' -/
+#guard_msgs in
+hol_export NAME_TEST as occupied
+hol_export NAME_TEST as available
+example (x : Prop) : x ↔ x := available x
+
 -- The input theorem is a hypothesis, never an axiom.
 hol_let FLT_FOR_TEST := ASSUME `!n x y z:num.
   3 <= n /\ ~(x = 0) /\ ~(y = 0) /\ ~(z = 0)

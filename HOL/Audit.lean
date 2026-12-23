@@ -229,6 +229,98 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.Export.Statement.Faithful.withProof
 
+/-- info: 'HOL.Export.Statement.SameSymbols.compile_eq' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.SameSymbols.compile_eq
+
+/-- info: 'HOL.Export.Equation.derives' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Equation.derives
+
+/-- info: 'HOL.Export.History.subproof' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.History.subproof
+
+/-- info: 'HOL.Export.History.derives' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.History.derives
+
+/-- info: 'HOL.Export.Eligible.derive' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Eligible.derive
+
+/-- info: 'HOL.Export.Eligible.node' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Eligible.node
+
+/-- info: 'HOL.Export.Eligible.scheduled' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Eligible.scheduled
+
+/-- info: 'HOL.Export.Execution.runs_binders' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_binders
+
+/-- info: 'HOL.Export.Execution.binder_count' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.binder_count
+
+/-- info: 'HOL.Export.Execution.context_const' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.context_const
+
+/-- info: 'HOL.Export.Execution.context_type' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.context_type
+
+/-- info: 'HOL.Export.Execution.ProofOps.certify' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.ProofOps.certify
+
+/-- info: 'HOL.Export.Execution.runs_given' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_given
+
+/-- info: 'HOL.Export.Execution.definition_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.definition_step
+
+/-- info: 'HOL.Export.Execution.absRep_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.absRep_step
+
+/-- info: 'HOL.Export.Execution.repAbs_step' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.repAbs_step
+
+/-- info: 'HOL.Export.Execution.eligible_definition' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.eligible_definition
+
+/-- info: 'HOL.Export.Execution.runs_eligible' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_eligible
+
+/-- info: 'HOL.Export.Execution.unmatched_axiom' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.unmatched_axiom
+
+/-- info: 'HOL.Export.Execution.empty_axioms' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.empty_axioms
+
+/-- info: 'HOL.Export.Execution.missing_axiom' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.missing_axiom
+
+/-- info: 'HOL.Export.Execution.eligible_axiom' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.eligible_axiom
+
+/-- info: 'HOL.Export.Execution.occupied_name' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.occupied_name
+
 /-- info: 'HOL.Export.Execution.registration' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.Export.Execution.registration

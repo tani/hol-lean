@@ -170,6 +170,54 @@ private theorem same_tys (h : v.maps.types = w.maps.types) (Γ : Scope) :
   | t :: ts => by simp only [tys, same_ty h Γ t, same_tys h Γ ts]
 end
 
+/-- Caching a theorem or registering an axiom does not affect compilation. -/
+structure SameSymbols (a b : Maps) : Prop where
+  types : a.types = b.types
+  consts : a.consts = b.consts
+
+variable {a b : Maps}
+
+theorem SameSymbols.covers {T : Theory} (s : SameSymbols a b)
+    (h : Covers ⟨T,a⟩) : Covers ⟨T,b⟩ := by
+  constructor
+  · intro c k mem
+    change ∃ m, b.types[c]? = some m
+    rw [← s.types]
+    exact h.types c k mem
+  · intro c σ ne mem
+    change ∃ m, b.consts[c]? = some m
+    rw [← s.consts]
+    exact h.consts c σ ne mem
+
+theorem SameSymbols.compile_eq (s : SameSymbols a b) (th : Thm) : compile a th = compile b th := by
+  let v := Vocabulary.mk th.thy a
+  let u := Vocabulary.mk th.thy b
+  have ht : v.maps.types = u.maps.types := s.types
+  have hc : v.maps.consts = u.maps.consts := s.consts
+  have con (Γ c σ) : constant v Γ c σ = constant u Γ c σ := by
+    unfold constant
+    simp only [same_ty ht Γ, same_tys ht Γ, hc]
+    rfl
+  have em {σ} (p : HOL.Embedding.Code th.thy.decls σ) (Γ) : emit v p Γ = emit u p Γ := by
+    induction p generalizing Γ with
+    | var => rfl
+    | con => exact con _ _ _
+    | app _ _ ih jh => simp only [emit, ih, jh]
+    | lam _ _ _ _ ih => simp only [emit, same_ty ht Γ, ih]
+  have pre (hs Γ) : premises v (HOL.Embedding.conclusion th) hs Γ = premises u (HOL.Embedding.conclusion th) hs Γ := by
+    induction hs generalizing Γ with
+    | nil => exact em _ _
+    | cons _ _ ih => simp only [premises, em, ih]
+  have bt (xs Γ) :
+      bindTerms v (premises v (HOL.Embedding.conclusion th) (assumptions th)) xs Γ =
+      bindTerms u (premises u (HOL.Embedding.conclusion th) (assumptions th)) xs Γ := by
+    induction xs generalizing Γ with
+    | nil => exact pre _ _
+    | cons x xs ih => cases x; simp only [bindTerms, same_ty ht Γ, ih]
+  unfold compile
+  dsimp only
+  rw [bt]
+
 /-- Replacing a definition certificate does not change a single denotation.
     In particular a missing certificate cannot be detected from semantic
     faithfulness, even if the theory and all templates are fixed. -/

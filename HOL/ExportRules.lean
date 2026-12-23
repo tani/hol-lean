@@ -19,16 +19,16 @@ inductive TermSeed (r : LocalFrame) (f : Replay.Resolver) :
     TmSubst → Seed → World → Seed → World → Prop where
   | nil {s w} : TermSeed r f [] s w s w
   | cons {t x a is' s w v u y b i e d l z} :
-    RunsT r w (Replay.trTy f a) (b,i) v → RunsT r v (termVar x b i) e u →
+    RunsT r w (Replay.trTy f a) (b,i) v → RunsT r v (termVar x a b i) e u →
     RunsT r u (Replay.trTm f [] t) d y →
     TermSeed r f is' (s.insert e.fvarId! d) y l z →
     TermSeed r f ((t,x,a)::is') s w l z
 
 /-- Substitution shares its local variable cache between the conclusion
     and the proof. -/
-def Substitution (r : LocalFrame) (s : Seed) (p : Res) (w : World) (q : Res) (z : World) : Prop :=
-  ∃ c b l m u, RunsT r w (substExpr s p.concl ∅) (c,l) u ∧
-    RunsT r u (substExpr s p.proof l) (b,m) z ∧ q = {p with concl := c, proof := b}
+def Substitution (r : LocalFrame) (types : TySubst) (s : Seed) (p : Res) (w : World) (q : Res) (z : World) : Prop :=
+  ∃ c b l m u, RunsT r w (substExpr s p.concl types ∅) (c,l) u ∧
+    RunsT r u (substExpr s p.proof types l) (b,m) z ∧ q = {p with concl := c, proof := b}
 
 def lam (x : String) (a v e : Expr) : Expr := .lam (.mkSimple x) a (e.abstract #[v]) .default
 
@@ -51,7 +51,7 @@ inductive Step (r : LocalFrame) (f : Replay.Resolver) (w : World) :
       Step r f w (.mkComb p q) [l,h] ⟨mkEq' b (.app g x) (.app k y),
         mkAppN (.const ``congr [1,1]) #[a,b,g,k,x,y,l.proof,h.proof],1,1⟩ w
   | abs {p l x ty a i v u z b g k} :
-      RunsT r w (Replay.trTy f ty) (a,i) u → RunsT r u (termVar x a i) v z →
+      RunsT r w (Replay.trTy f ty) (a,i) u → RunsT r u (termVar x ty a i) v z →
       l.concl = mkEq' b g k →
       Step r f w (.abs x ty p) [l] ⟨mkEq' (.forallE `a a b .default) (lam x a v g) (lam x a v k),
         mkApp5 (.const ``Export.abs []) a b (lam x a v g) (lam x a v k) (lam x a v l.proof),1,1⟩ z
@@ -71,9 +71,9 @@ inductive Step (r : LocalFrame) (f : Replay.Resolver) (w : World) :
       Step r f w (.deductAntisym p q) [l,h] ⟨mkEq' (.sort 0) l.concl h.concl,
         mkApp4 (.const ``deduct []) l.concl h.concl
           (lam "h" l.concl v h.proof) (lam "h" h.concl t l.proof),1,1⟩ z
-  | instType {i p l s u y z} : TypeSeed r f i.reverse ∅ w s u → Substitution r s l u y z →
+  | instType {i p l s u y z} : TypeSeed r f i.reverse ∅ w s u → Substitution r i s l u y z →
       Step r f w (.instType i p) [l] y z
-  | inst {θ p l s u y z} : TermSeed r f θ.reverse ∅ w s u → Substitution r s l u y z →
+  | inst {θ p l s u y z} : TermSeed r f θ.reverse ∅ w s u → Substitution r [] s l u y z →
       Step r f w (.inst θ p) [l] y z
   | ax {t y z} : RunsT r w (Replay.trAxiom f t) y z → Step r f w (.ax t) [] y z
   | definition {c y z} : RunsT r w (Replay.trDefinition f c) y z → Step r f w (.definition c) [] y z
@@ -103,7 +103,7 @@ private theorem type_seed {i : TySubst} (h : TypeSeed r f i s w l z) :
 private theorem term_seed {i : TmSubst} (h : TermSeed r f i s w l z) :
     RunsT r w (forIn i s fun (t,x,τ) seed => do
       let (a,b) ← Replay.trTy f τ
-      let v ← termVar x a b
+      let v ← termVar x τ a b
       let e ← Replay.trTm f [] t
       pure (.yield (seed.insert v.fvarId! e))) l z := by
   induction h with
@@ -116,15 +116,15 @@ private theorem term_seed {i : TmSubst} (h : TermSeed r f i s w l z) :
     apply RunsT.bind tm
     rfl
 
-private theorem subst_run {p q : Res} (h : Substitution r s p w q z) :
-    RunsT r w (Replay.trNode.subst s p) q z := by
+private theorem subst_run {p q : Res} {types : TySubst} (h : Substitution r types s p w q z) :
+    RunsT r w (Replay.trNode.subst types s p) q z := by
   obtain ⟨c,b,l,m,u,first,second,rfl⟩ := h
   unfold Replay.trNode.subst
   refine RunsT.bind (a := (c,b)) (u := z) ?_ (by rfl)
   unfold StateT.run'
   change RunsT r w ((fun p : (Expr × Expr) × Seed => p.1) <$>
-    ((substExpr s p.concl ∅) >>= fun pair =>
-      (substExpr s p.proof pair.2) >>= fun pair' => pure ((pair.1,pair'.1),pair'.2))) (c,b) z
+    ((substExpr s p.concl types ∅) >>= fun pair =>
+      (substExpr s p.proof types pair.2) >>= fun pair' => pure ((pair.1,pair'.1),pair'.2))) (c,b) z
   change RunsT r w ((_ : TransM ((Expr × Expr) × Seed)) >>= fun e => pure e.1) (c,b) z
   refine RunsT.bind (a := ((c,b),m)) (u := z) ?_ (by rfl)
   apply RunsT.bind first

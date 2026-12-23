@@ -36,6 +36,9 @@ structure VarInfo where
   /-- for a term variable, a proof that its type is nonempty; for a type variable
   and its instance, the other one of the two -/
   other : Expr
+  /-- HOL distinguishes variables by (name, source type). A counterpart
+      may identify two types or erase a type argument. -/
+  source : Ty := .bool
   deriving Inhabited
 
 /-- A translated theorem. -/
@@ -64,7 +67,7 @@ structure Context where
 structure State where
   vars : HashMap FVarId VarInfo := {}
   tyvars : HashMap String (Expr × Expr) := {}
-  termvars : HashMap (String × Expr) Expr := {}
+  termvars : HashMap (String × Ty) Expr := {}
   hyps : HashMap Expr Expr := {}
   types : HashMap Ty (Expr × Expr) := {}
   constsAt : HashMap (String × Ty) Expr := {}
@@ -113,10 +116,10 @@ def tyVar (a : String) : TransM (Expr × Expr) := do
     tyvars := s.tyvars.insert a (t, i) }
   return (t, i)
 
-def termVar (x : String) (type inst : Expr) : TransM Expr := do
-  if let some v := (← get).termvars[(x, type)]? then return v
-  let v ← newVar { kind := .term, name := x, type, other := inst }
-  modify fun s => { s with termvars := s.termvars.insert (x, type) v }
+def termVar (x : String) (source : Ty) (type inst : Expr) : TransM Expr := do
+  if let some v := (← get).termvars[(x, source)]? then return v
+  let v ← newVar { kind := .term, name := x, type, other := inst, source }
+  modify fun s => { s with termvars := s.termvars.insert (x, source) v }
   return v
 
 def hypVar (c : Expr) : TransM Expr := do
@@ -214,7 +217,7 @@ def explicit : Expr → Expr
 /-- Simultaneous substitution for some type and term variables; type variables
 are given together with their instances.  Term variables follow their types and
 hypotheses follow their statements. -/
-def substAt (bound : Nat) (seed : HashMap FVarId Expr) (e : Expr) : StateT (HashMap FVarId Expr) TransM Expr := do
+def substAt (bound : Nat) (types : TySubst) (seed : HashMap FVarId Expr) (e : Expr) : StateT (HashMap FVarId Expr) TransM Expr := do
   if !e.hasFVar then return e
   let substVar (id : FVarId) : StateT (HashMap FVarId Expr) TransM Expr := do
     if let some r := (← get)[id]? then return r
@@ -227,11 +230,12 @@ def substAt (bound : Nat) (seed : HashMap FVarId Expr) (e : Expr) : StateT (Hash
           match i.kind with
           | .tyvar | .tyinst => pure (.fvar id)
           | .term =>
-            let t ← substAt idx seed i.type
-            if t == i.type then pure (.fvar id)
-            else termVar i.name t (← substAt idx seed i.other)
+            let t ← substAt idx types seed i.type
+            let source := if types.isEmpty then i.source else i.source.subst types
+            if source == i.source && t == i.type then pure (.fvar id)
+            else termVar i.name source t (← substAt idx types seed i.other)
           | .hyp =>
-            let c ← substAt idx seed i.type
+            let c ← substAt idx types seed i.type
             if c == i.type then pure (.fvar id) else hypVar c
         else throwError "hol export: cyclic or unknown variable"
     modify (·.insert id r)
@@ -246,8 +250,8 @@ def substAt (bound : Nat) (seed : HashMap FVarId Expr) (e : Expr) : StateT (Hash
     | e => if e.hasFVar then none else some e
 termination_by bound
 
-def substExpr (seed : HashMap FVarId Expr) (e : Expr) : StateT (HashMap FVarId Expr) TransM Expr := do
-  substAt (← getThe State).vars.size seed e
+def substExpr (seed : HashMap FVarId Expr) (e : Expr) (types : TySubst := []) : StateT (HashMap FVarId Expr) TransM Expr := do
+  substAt (← getThe State).vars.size types seed e
 
 /-! ### Theorems and definitions in Lean -/
 
@@ -299,11 +303,14 @@ def addDef (name : Name) (type value : Expr) : TransM Unit := do
 def closeProof (xs : Array Expr) (proof : Expr) : TransM Expr := do
   let inXs : HashSet FVarId := xs.foldl (fun s x => s.insert x.fvarId!) {}
   let mut seed : HashMap FVarId Expr := {}
+  let mut types : TySubst := []
   for t in (← collect {} proof).types do
     unless inXs.contains t do
-      seed := (seed.insert t (.sort 0)).insert (← varInfo t).other.fvarId! (.const ``ne_prop [])
+      let info ← varInfo t
+      types := (.bool, info.name) :: types
+      seed := (seed.insert t (.sort 0)).insert info.other.fvarId! (.const ``ne_prop [])
   let mut proof := proof
-  if !seed.isEmpty then proof ← (substExpr seed proof).run' {}
+  if !seed.isEmpty then proof ← (substExpr seed proof types).run' {}
   let mut seed' : HashMap FVarId Expr := {}
   for x in (← collect {} proof).terms do
     unless inXs.contains x do
@@ -446,8 +453,8 @@ def trTm (rsl : Resolver) (env : List (String × Ty)) (t : Term) : TransM Expr :
       match env.findIdx? (· == (x, ty)) with
       | some k => return .bvar k
       | none =>
-        let (ty, i) ← trTy rsl ty
-        termVar x ty i
+        let (a, i) ← trTy rsl ty
+        termVar x ty a i
     | .const c ty => trConst rsl c ty
     | .comb s t => return .app (← trTm rsl env s) (← trTm rsl env t)
     | .abs x ty t => return .lam (.mkSimple (binderName x t)) (← trTy rsl ty).1 (← trTm rsl ((x, ty) :: env) t) .default
@@ -533,7 +540,7 @@ def trNode (rsl : Resolver) (p : Prf) (prems : List Res) : TransM Res := do
       proof := mkAppN (.const ``congr [1, 1]) #[a, b, f, g, x, y, p.proof, q.proof] }
   | .abs x ty _, [p] =>
     let (a, i) ← trTy rsl ty
-    let v ← termVar x a i
+    let v ← termVar x ty a i
     let (b, l, r) ← destEq p.concl
     let lam (e : Expr) : Expr := .lam (.mkSimple x) a (e.abstract #[v]) .default
     let l := lam l
@@ -566,13 +573,13 @@ def trNode (rsl : Resolver) (p : Prf) (prems : List Res) : TransM Res := do
       let (t, inst) ← tyVar a
       let (t', inst') ← trTy rsl τ
       seed := (seed.insert t.fvarId! t').insert inst.fvarId! inst'
-    subst seed p
+    subst i seed p
   | .inst θ _, [p] =>
     let mut seed : HashMap FVarId Expr := {}
     for (t, x, ty) in θ.reverse do
       let (a, i) ← trTy rsl ty
-      seed := seed.insert (← termVar x a i).fvarId! (← trTm rsl [] t)
-    subst seed p
+      seed := seed.insert (← termVar x ty a i).fvarId! (← trTm rsl [] t)
+    subst [] seed p
   | .ax φ, _ => trAxiom rsl φ
   | .definition c, _ => trDefinition rsl c
   | .typeDefAbsRep n, _ => trTypeDef rsl n false
@@ -582,8 +589,8 @@ def trNode (rsl : Resolver) (p : Prf) (prems : List Res) : TransM Res := do
     return r
   | _, _ => throwError "hol export: malformed proof"
 where
-  subst (seed : HashMap FVarId Expr) (p : Res) : TransM Res := do
-    let act := do return (← substExpr seed p.concl, ← substExpr seed p.proof)
+  subst (types : TySubst) (seed : HashMap FVarId Expr) (p : Res) : TransM Res := do
+    let act := do return (← substExpr seed p.concl types, ← substExpr seed p.proof types)
     let (concl, proof) ← act.run' {}
     return { p with concl, proof }
 

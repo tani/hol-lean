@@ -234,6 +234,31 @@ open Format in
   some ("_1", "_2")
 #guard genvars [.var "_v7" .bool] [.bool, aty] = [.var "_v8" .bool, .var "_v9" aty]
 
+/-! ### Letters beyond ASCII -/
+
+-- as upstream they are errors, except in strings
+#guard fails hol!`α = β` "Unparsed input"
+#guard fails hol!`:α->n₁` "Unparsed input"
+
+/-- with the setting of `HOL/Library/Core.lean` -/
+def withUnicode {α : Type} (x : HolM α) : HolM α := do
+  modify fun st => { st with unicode_identifiers := true }; x
+#guard ok? (withUnicode hol!`(x₁':α) = β_2`) = ok? (mk_eq (.var "x₁'" (.var "α"), .var "β_2" (.var "α")))
+-- terms are read again as they are printed
+#guard [hol!`!x₁:α. (x₁:α) = (β:α)`, hol!`(\α₁. α₁ + n₂) 1`, hol!`~(é ==> ü)`, hol!`(f:α->(β)list) x`].all fun t =>
+  (ok? (withUnicode do
+    let t ← t
+    let s := string_of_type (type_of t)
+    modify fun st => { st with print_types_of_subterms := 2 }
+    return (← parse_term (← string_of_term t)) == t && (← parse_type s) == type_of t)) = some true
+-- strings are bytes as before, and symbols and other characters are no identifiers
+#guard ok? (withUnicode hol!`"é\n"`) = ok? hol!`"é\n"`
+#guard ["λx", "Σ", "x → y", "p∧q", "x²", "«x»"].all fun s =>
+  match (withUnicode (parse_term s)).eval st with
+  | .ok _ => false
+  | .error e => e == "Unparsed input"
+#guard ok? (withUnicode hol!`\x. x + 1`) = ok? hol!`\x. x + 1`
+
 /-! ### The state -/
 
 #guard fails (thm "FOO") "thm: there is no theorem FOO"

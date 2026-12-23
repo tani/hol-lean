@@ -20,33 +20,42 @@ inductive Lexcode where
 
 namespace Lexer
 
+variable (unicode : Bool)
+
+/-- Alphanumerics; with `unicode` also the letters of `CharClass.isunicode`. -/
+def isalnum (c : Char) : Bool := CharClass.isalnum c || unicode && CharClass.isunicode c
+
 /-- `simple_ident`: the longest string of alphanumerics, or of symbolics. -/
 def simpleIdent (cs : List Char) : Option (List Char × List Char) :=
   match cs with
   | [] => none
   | c :: _ =>
-    if CharClass.isalnum c then some (cs.span CharClass.isalnum)
+    if isalnum unicode c then some (cs.span (isalnum unicode))
     else if CharClass.issymb c then some (cs.span CharClass.issymb) else none
 
 /-- Underscores, possibly followed by a simple identifier. -/
 def undertail (cs : List Char) : Option (List Char × List Char) :=
   match cs.span (· == '_') with
   | ([], _) => none
-  | (u, rest) => match simpleIdent rest with
+  | (u, rest) => match simpleIdent unicode rest with
     | some (i, rest) => some (u ++ i, rest)
     | none => some (u, rest)
 
 partial def undertails (acc : List Char) (cs : List Char) : List Char × List Char :=
-  match undertail cs with
+  match undertail unicode cs with
   | some (u, rest) => undertails (acc ++ u) rest
   | none => (acc, cs)
 
 def ident (cs : List Char) : Option (List Char × List Char) :=
-  (undertail cs <|> simpleIdent cs).map fun (i, rest) => undertails i rest
+  (undertail unicode cs <|> simpleIdent unicode cs).map fun (i, rest) => undertails unicode i rest
+
+/-- The bytes of a string, represented by characters up to 255. -/
+def utf8Bytes (s : String) : List Char := s.toUTF8.toList.map fun b => Char.ofNat b.toNat
 
 def hexDigit (c : Char) : Option Nat := num_of_string (String.ofList ['0', 'x', c])
 
-/-- The contents of a string literal up to the closing quote; `none` if it is missing. -/
+/-- The bytes of a string literal up to the closing quote; `none` if it is missing.  The input consists of bytes,
+or with `unicode` of characters. -/
 partial def stringBody (acc : List Char) : List Char → Except String (Option (List Char × List Char))
   | [] => .ok none
   | '"' :: rest => .ok (some (acc.reverse, rest))
@@ -70,14 +79,15 @@ partial def stringBody (acc : List Char) : List Char → Except String (Option (
         if n < 256 then stringBody (Char.ofNat n :: acc) r else .error "Char.chr"
       else err
     | _ => err
-  | c :: rest => stringBody (c :: acc) rest
+  | c :: rest => stringBody
+    (if unicode && c.val ≥ 128 then (utf8Bytes c.toString).reverse ++ acc else c :: acc) rest
 
 /-- One token, without distinguishing reserved words. -/
 def rawtoken (cs : List Char) : Except String (Option (String × List Char)) :=
   match cs with
   | [] => .ok none
   | '"' :: rest => do
-    match ← stringBody [] rest with
+    match ← stringBody unicode [] rest with
     | none => return none
     | some (s, rest) => return some ("\"" ++ String.ofList s ++ "\"", rest)
   | c :: rest =>
@@ -85,12 +95,12 @@ def rawtoken (cs : List Char) : Except String (Option (String × List Char)) :=
     else if CharClass.issep c then
       let (s, rest) := cs.span CharClass.issep
       .ok (some (String.ofList s, rest))
-    else .ok ((ident cs).map fun (i, rest) => (String.ofList i, rest))
+    else .ok ((ident unicode cs).map fun (i, rest) => (String.ofList i, rest))
 
 partial def tokens (reswords : List String) (acc : List Lexcode) (cs : List Char) :
     Except String (List Lexcode) := do
   let cs := cs.dropWhile CharClass.isspace
-  match ← rawtoken cs with
+  match ← rawtoken unicode cs with
   | none => if cs.isEmpty then return acc.reverse else throw "Unparsed input"
   | some (s, rest) =>
     if mem s reswords then
@@ -101,9 +111,10 @@ partial def tokens (reswords : List String) (acc : List Lexcode) (cs : List Char
 end Lexer
 
 /-- `lex o explode`.  As in OCaml strings are sequences of bytes, represented here
-by the characters up to 255. -/
+by the characters up to 255; only identifiers can have other characters, if `unicode_identifiers` is set. -/
 def lex (s : String) : HolM (List Lexcode) := do
-  Lexer.tokens (← get).reswords [] (s.toUTF8.toList.map fun b => Char.ofNat b.toNat)
+  let st ← get
+  Lexer.tokens st.unicode_identifiers st.reswords [] (if st.unicode_identifiers then s.toList else Lexer.utf8Bytes s)
 
 /-! ### Parser combinators -/
 

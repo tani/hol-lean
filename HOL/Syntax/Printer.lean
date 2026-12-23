@@ -21,9 +21,12 @@ def issymb (c : Char) : Bool := "\\!@#$%^&*-+|<=>/?~.:".contains c
 def isalpha (c : Char) : Bool := c.isAlpha || c == '\'' || c == '_'
 def isnum (c : Char) : Bool := c.isDigit
 def isalnum (c : Char) : Bool := isalpha c || isnum c
+/-- Letters and subscripts beyond ASCII that Lean allows in identifiers.  They are read as parts of
+identifiers only if `HolState.unicode_identifiers` is set. -/
+def isunicode (c : Char) : Bool := c.val ≥ 128 && (Lean.isLetterLike c || Lean.isSubScriptAlnum c)
 end CharClass
 
-def isalnum (s : String) : Bool := s.front?.any CharClass.isalnum
+def isalnum (s : String) : Bool := s.front?.any fun c => CharClass.isalnum c || CharClass.isunicode c
 def isnum (s : String) : Bool := s.front?.any CharClass.isnum
 def issymb (s : String) : Bool := s.front?.any CharClass.issymb
 

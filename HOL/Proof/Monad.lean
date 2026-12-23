@@ -90,6 +90,9 @@ structure HolState where
   infix_list : List (String × Nat × String) := [(",", 14, "right")]
   the_interface : List (String × String × Ty) := []
   the_overload_skeletons : List (String × Ty) := []
+  /-- Read letters and subscripts beyond ASCII, such as `α` and `₁`, as parts of identifiers.  Upstream does
+  not; the state in `HOL/Library/Core.lean` does. -/
+  unicode_identifiers : Bool := false
   reverse_interface_mapping : Bool := true
   unspaced_binops : List String := [",", "..", "$"]
   prebroken_binops : List String := ["==>"]

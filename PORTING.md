@@ -80,8 +80,11 @@ the order of upstream. No proof script differs from upstream's.
   `iterate.ml` (`loadSets`, `loadIterateMl`, `loadIterateNsumMl` and `loadIterateSumMl`), `loadCart` everything up to `cart.ml`, and `loadDefine` everything
   up to `define.ml`, the whole core. The single steps with their names are in
   the list `f.steps`.
-* Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the
-  state as `"RULE.pth"`.
+* Theorems that upstream proves once and hides in a closure (`pth` etc.) are stored in the state as
+  `"RULE.pth"`. Every stored name without a dot is that of a theorem at upstream's toplevel, or of a component
+  of a pair (`num_tydef_1`); only these are exported. So no lemma takes a name that a user of upstream can
+  give. `test/names` checks this. In a namespace, `hol_thm` needs the name with its prefix, since it stores
+  the theorem under the name as it is written.
 * Rules, tactics and conversions take computations as arguments (`HolM Thm`, `HolM Term`);
   values are coerced. So nested applications look as upstream, without `←`. An argument
   is run once by each function that gets it, but a name bound with `:=` to a
@@ -134,11 +137,24 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   patterns, and `o`. The rest of ML is not understood: no `let ... in`, `match`, comments
   `(* *)`, or the operators `>>`, `|->` etc. Named Lean functions are used as they are, so
   the differences listed below apply.
+* A quotation is a computation of type `HolM Term`. Where the type of a function asks for a value, as those of
+  conversions and functions on syntax do, an application to arguments with quotations runs the computations first:
+  `` NUM_REDUCE_CONV `1 + 1` `` stands for ``do NUM_REDUCE_CONV (← `1 + 1`)``, and so do `` mk_thm ([], `p:bool`) ``,
+  `` concl(NUM_REDUCE_CONV `1 + 1`) `` and `` REWRITE_CONV[ADD] `0 + x` `` (`elabQuoteApp` in `HOL/Frontend/Syntax.lean`).
+  This looks at the types of the function's parameters; other applications are elaborated as usual. It does not
+  apply to compositions with `o`, whose functions must fit together.
+* Quotations can have identifiers with the letters and subscripts beyond ASCII that Lean allows, such as `α` and
+  `n₁`. The setting `HolState.unicode_identifiers` says so. It is off by default, so that everything is read as
+  upstream, and `HOL/Library/Core.lean` sets it.
 * The state is kept in the `.olean` files, for each module what it adds. There is no
-  toplevel in which a name is bound again: a name of a theorem belongs to one theorem.
+  toplevel in which a name is bound again: a name of a theorem belongs to one theorem. A command that gives the
+  same theorem its name again is accepted, and the first proof stays.
 * `hol_prove` keeps only the theorem; other changes of the state by a proof are lost.
 * No interactive display of goals: a failing or unfinished proof shows its goals in the
   error message. `g`, `e`, `b` etc. exist as functions (`HOL.Interactive`).
+* `hol_light` runs a tactic that has failed once more, if the goal has equations `x % n = y % n`, with
+  `(x == y) (mod n)` in their place. The messages are about the first run. So `INTEGER_TAC` and `NUMBER_TAC` understand
+  congruences in the form in which they are exported, and other tactics see `%`.
 * `hol_light` cannot use types above `Type`, types that may be empty, or types that depend on
   bound variables.
 
@@ -184,7 +200,11 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 * The statements are simplified a little, by unfolding and the rules tagged `hol_clean`. Conjuncts share their outer
   quantifiers, as in HOL. Theorems about notation, such as `IN_ELIM_THM`, can become trivial.
 * `hol_light` recognizes the counterparts of all registered types and constants, except for those that are
-  logical formulas, such as that of `ALL`; these are translated as such.
+  logical formulas, such as that of `ALL`; these are translated as such. Of the formulas, `Int.gcd a b = 1` is
+  read as `coprime(a,b)`, while `Nat.gcd a b = 1` is `gcd(a,b) = 1`; for `x % n = y % n` see above. `Int.gcd`,
+  `Int.lcm` and `Int.natAbs` have values in `Nat`: relations (`=`, `<=`, `<`, `divides`) in which they occur,
+  also below `+`, `*`, `^`, `/` and `%`, are written for integers, and elsewhere they become
+  `num_of_int(gcd(a,b))` etc.
 
 ## Omissions and differences
 
@@ -202,13 +222,14 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 * `preterm.ml`: warnings are collected in `HolState.messages`. Some type errors for
   which upstream only says `find` or `mk_comb: types do not agree`, because printing
   the message fails, have a proper message.
-* `parser.ml`: no `install_parser`. The exception `Noparse` is the failure "Noparse",
-  and a `let` binding that is not an equation (`Match_failure` upstream) is a failure
-  with a message. The combinators `atleast`, `elistof`, `finished`, `leftbin` and `rightbin`
-  and the function `parse_pretype` do not exist under these names, and the comment token
-  `comment_token` (`//`) is fixed. A character `"\256"` in a string, which raises
+* `parser.ml`: letters beyond ASCII in identifiers with `unicode_identifiers`, see Frontend. No
+  `install_parser`. The exception `Noparse` is the failure "Noparse", and a `let` binding that is not an
+  equation (`Match_failure` upstream) is a failure with a message. The combinators `atleast`, `elistof`,
+  `finished`, `leftbin` and `rightbin` and the function `parse_pretype` do not exist under these names, and
+  the comment token `comment_token` (`//`) is fixed. A character `"\256"` in a string, which raises
   `Invalid_argument` upstream, is a failure. Lists, sets (`{1, 2}`, `{x | P x}`, `{f x y | x,y | P x y}`,
-  `(:A)`), characters and strings are read and printed as upstream; a string stands for the bytes of its UTF-8 encoding.
+  `(:A)`), characters and strings are read and printed as upstream; a string stands for the bytes of its UTF-8
+  encoding.
 * `equal.ml`: no `CACHE_CONV`, which needs a mutable cache in a closure.
   `PRINT_TERM_CONV` writes to `HolState.messages`.
 * `drule.ml`: `mk_thm` adds an axiom, as upstream; `Decls.standard` is false afterwards.
@@ -313,7 +334,7 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
   not those that only occurred in terms reduced.
   `rws_of` and the reference `auto_import_definitions`, which nothing uses, do not exist.
 * `nums.ml`: `num_tydef`, a pair upstream, is `num_tydef_1` and `num_tydef_2`. The first
-  versions of `NOT_SUC`, `num_INDUCTION` and `num_Axiom`, about `_0`, are `NOT_SUC_0` etc.
+  versions of `NOT_SUC`, `num_INDUCTION` and `num_Axiom`, about `_0`, are `NOT_SUC.basic` etc.
   `mk_numeral` and `dest_numeral` use `Nat`, so `mk_small_numeral` and `dest_small_numeral`
   are the same functions.
 * `calc_num.ml`: the lemmas inside the big definition are theorems with names like

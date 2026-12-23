@@ -90,8 +90,8 @@ theorem ITSET_eq {f : A → B → B} (comm : ∀ x y z, f x (f y z) = f y (f x z
     (h : Finite s) : ITSET f s b = (elems s).foldr f b := itset_unique comm b h
 
 /-- A sum of real numbers over the elements of a list -/
-theorem sum_mem {l : List A} (h : l.Nodup) (f : A → HOL.Types.real) :
-    HOL.Const.sum (· ∈ l) f = l.foldr (fun x a => HOL.Const.real_add (f x) a) (HOL.Const.real_of_num 0) := by
+theorem sum_mem {l : List A} (h : l.Nodup) (f : A → ℝ) :
+    HOL.Const.sum (· ∈ l) f = l.foldr (fun x a => f x + a) 0 := by
   induction l with
   | nil =>
     rw [show (fun x : A => x ∈ []) = empty from funext fun _ => eq_false List.not_mem_nil]

@@ -200,15 +200,12 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 | `nsum`, `isum`, `nproduct`, `iproduct` | `HOL.Set.nsum` etc., the sum of a list, 0 for infinite supports |
 | `A^N`, `x$i`, `finite_image`, `finite_sum`, `finite_prod` | `Fin (HOL.Vec.dim N) → A`, `HOL.Vec.nth x i`, `Fin ...`; `dim N` is the number of elements of `N` |
 
-* `real`, `nadd` and `hreal` are automatic definitions, as they are constructed in `realax.ml`:
-  Lean's core library has no real numbers. `HOL/Library/Counterparts/Reals.lean` gives `HOL.Types.real` the notation of
-  Lean, and the constants `real_add`, `real_mul`, `real_neg`, `real_sub`, `real_inv`, `real_div`, `real_pow`, `real_max`,
-  `real_min`, the comparisons and `real_of_num` are exported with it. `real_abs`, `sqrt`, `sum`, `sup` etc. are automatic.
-  `HOL.Types.real` is also an instance of `Lean.Grind.Field`, so that `grind` works.
-* Reals from elsewhere, for example from Mathlib, are connected by `HOL/Port`, which has no counterpart upstream and
-  adds no dependency: `HOL.CompleteField R` gives `HOL.RealPort R`, an isomorphism. `hol_light` then reads goals about `R`,
-  and types made of `R` with `→` and `×`, as goals about `real`. `hol_transfer R : NAME …` restates `HOL.Native.NAME`.
-  See `docs/Mathlib.md`.
+* `real` is Mathlib's `ℝ`. `HOL/Mathlib/Construction.lean` replays the field and completeness proofs
+  on the quotient of `realax.ml` to justify the interpretation of `mk_real`, `dest_real` and the lifted
+  operations. `HOL/Mathlib/Real.lean` registers the direct interpretation before exporting the library.
+  `nadd` and `hreal` remain automatic definitions. Arithmetic, comparisons, absolute value, powers with
+  natural exponents and casts from `ℕ` and `ℤ` use Mathlib. The signed `sqrt` agrees with `Real.sqrt`
+  only for nonnegative arguments; see `HOL.Mathlib.sqrt_eq` and `docs/Mathlib.md`.
 * `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`, `ASSOC`, `OUTL`, `CARD`, `ITSET`, `num_of_int` etc. are automatic, since HOL
   leaves their values open for some arguments, and nothing about these can be proved for a function of
   Lean. For the other arguments `HOL/Library/Counterparts/Lemmas.lean` says what `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`,

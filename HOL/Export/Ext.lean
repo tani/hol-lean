@@ -80,14 +80,9 @@ initialize registerBuiltinAttribute {
 initialize holCleanExt : SimpExtension ←
   registerSimpAttr `hol_clean "rewrite rule for the statements of exported HOL theorems"
 
-/-- Rewrite rules tagged `hol_light_simp` are applied to goals before `hol_light` translates them. -/
+/-- Rewrite goals before `hol_light` matches counterpart templates. -/
 initialize holLightSimpExt : SimpExtension ←
   registerSimpAttr `hol_light_simp "rewrite rule for goals that are translated to HOL"
-
-/-- Rewrite rules tagged `hol_port` say how a function on a type of reals `R` with a `HOL.RealPort` corresponds to
-one of HOL: `toHol |x| = HOL.Const.real_abs (toHol x)`, `(x ≤ y) = (toHol x ≤ toHol y)`.  See `HOL/Port/Real.lean`. -/
-initialize holPortExt : SimpExtension ←
-  registerSimpAttr `hol_port "how a function on other reals corresponds to one on the reals of HOL"
 
 /-! ### Registration functions -/
 

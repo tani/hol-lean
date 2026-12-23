@@ -18,11 +18,10 @@ example (h : A) (t : List A) : HOL.Const.HD (h :: t) = h := HD h t
 example (P : Option A → Prop) : (P none ∧ ∀ a, P (some a)) → ∀ x, P x := option_INDUCT P
 example (P : A ⊕ B → Prop) : (∀ a, P (.inl a)) ∧ (∀ a, P (.inr a)) → ∀ x, P x := sum_INDUCT P
 
--- realax.ml, real.ml: the reals are the type constructed there, with the notation of Lean
+-- realax.ml, real.ml: theorems are directly about Mathlib's real numbers
 section
-open scoped HOL.Reals
 example (x y : ℝ) : x + y = y + x := REAL_ADD_SYM x y
-example (x y : ℝ) : HOL.Const.real_abs (x + y) ≤ HOL.Const.real_abs x + HOL.Const.real_abs y := REAL_ABS_TRIANGLE x y
+example (x y : ℝ) : |x + y| ≤ |x| + |y| := REAL_ABS_TRIANGLE x y
 example (x : ℝ) : ¬x = 0 → x⁻¹ * x = 1 := REAL_MUL_LINV x
 example (m n : Nat) : (m : ℝ) + n = (m + n : Nat) := REAL_OF_NUM_ADD m n
 end
@@ -70,7 +69,7 @@ run_meta do
 
 /-- info: HOL.Native.REVERSE_APPEND {A : Type} [Nonempty A] (l m : List A) : (l ++ m).reverse = m.reverse ++ l.reverse -/
 #guard_msgs in #check REVERSE_APPEND
-/-- info: HOL.Native.INT_REM_REM (m n : Int) : m % n % n = m % n -/
+/-- info: HOL.Native.INT_REM_REM (m n : ℤ) : m % n % n = m % n -/
 #guard_msgs in #check INT_REM_REM
 /-- info: HOL.Native.INT_LT_01 : 0 < 1 -/
 #guard_msgs in #check INT_LT_01

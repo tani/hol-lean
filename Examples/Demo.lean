@@ -1,6 +1,6 @@
 import HOL
 /-
-A tour of HOLLight4.  Everything is checked when the file is built.
+A tour of HOL Lean.  Everything is checked when the file is built.
 -/
 
 /-! ## 1. Proofs in the style of HOL Light
@@ -37,22 +37,22 @@ hol_prove ADD_COMM_AGAIN : `!m n. m + n = n + m` by
 `num` is `Nat`, `+` is the addition of `Nat`, and so on. -/
 
 hol_export ADD_COMM_AGAIN as add_comm_again
-/-- info: add_comm_again (m n : Nat) : m + n = n + m -/
+/-- info: add_comm_again (m n : ℕ) : m + n = n + m -/
 #guard_msgs in #check add_comm_again
 /-- info: 'add_comm_again' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs in #print axioms add_comm_again
 
 -- the theorems of the library have been exported already
-/-- info: HOL.ADD_COMM (m n : Nat) : m + n = n + m -/
+/-- info: HOL.ADD_COMM (m n : ℕ) : m + n = n + m -/
 #guard_msgs in #check HOL.ADD_COMM
-/-- info: HOL.Native.DIVISION (m n : Nat) : ¬n = 0 → m = m / n * n + m % n ∧ m % n < n -/
+/-- info: HOL.Native.DIVISION (m n : ℕ) : ¬n = 0 → m = m / n * n + m % n ∧ m % n < n -/
 #guard_msgs in #check HOL.Native.DIVISION
 
 -- so have those about lists, integers, sets and sums, with the types of Lean
 /-- info: HOL.Native.MAP_APPEND {A : Type} [Nonempty A] {B : Type} [Nonempty B] (f : A → B) (l1 l2 : List A) :
   List.map f (l1 ++ l2) = List.map f l1 ++ List.map f l2 -/
 #guard_msgs in #check HOL.Native.MAP_APPEND
-/-- info: HOL.Native.INT_DIV_LE_EQ (a b c : Int) : 0 < a → (b / a ≤ c ↔ b < a * (c + 1)) -/
+/-- info: HOL.Native.INT_DIV_LE_EQ (a b c : ℤ) : 0 < a → (b / a ≤ c ↔ b < a * (c + 1)) -/
 #guard_msgs in #check HOL.Native.INT_DIV_LE_EQ
 /-- info: HOL.Native.FINITE_SUBSET {A : Type} [Nonempty A] (s t : A → Prop) :
   HOL.Set.Finite t ∧ HOL.Set.Subset s t → HOL.Set.Finite s -/
@@ -68,7 +68,7 @@ hol_prove SUMTO_FORMULA : `!n. 2 * sumto n = n * (n + 1)` by
   REWRITE_TAC[TWO; ONE; MULT_CLAUSES; ADD_CLAUSES] THEN REWRITE_TAC[ADD_AC]
 
 hol_export SUMTO_FORMULA as sumto_formula
-/-- info: sumto_formula (n : Nat) : 2 * HOL.Const.sumto n = n * (n + 1) -/
+/-- info: sumto_formula (n : ℕ) : 2 * HOL.Const.sumto n = n * (n + 1) -/
 #guard_msgs in #check sumto_formula
 
 hol_new_inductive_definition (EV_RULES, EV_INDUCT, EV_CASES) :

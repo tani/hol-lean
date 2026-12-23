@@ -197,7 +197,7 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 The command `hol_export` and the tactic `hol_light` make this check for each theorem.  For the
 theorems of the library it is made here, for some of them, and for all at once. -/
 
-/-- info: HOL.ADD_COMM (m n : Nat) : m + n = n + m -/
+/-- info: HOL.ADD_COMM (m n : ℕ) : m + n = n + m -/
 #guard_msgs in #check HOL.ADD_COMM
 example : ∀ m n : Nat, m + n = n + m := HOL.ADD_COMM
 

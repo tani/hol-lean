@@ -81,19 +81,18 @@ hol_let TWO_TYDEF := new_type_definition "two" ("mk_two", "dest_two")
 
 /-- `double` is additive -/
 hol_export DOUBLE_ADD as double_add
-/-- info: HOL.Tests.Frontend.double_add (m n : Nat) : Const.double (m + n) = Const.double m + Const.double n -/
+/-- info: HOL.Tests.Frontend.double_add (m n : ℕ) : Const.double (m + n) = Const.double m + Const.double n -/
 #guard_msgs in #check double_add
-/-- info: def HOL.Const.double : Nat → Nat :=
+/-- info: def HOL.Const.double : ℕ → ℕ :=
 fun n => (fun m n => m + n) n n -/
 #guard_msgs in #print HOL.Const.double
 hol_export EV_INDUCT as ev_induct
-/-- info: HOL.Tests.Frontend.ev_induct (EV' : Nat → Prop) :
-  (EV' 0 ∧ ∀ (n : Nat), EV' n → EV' (n + 2)) → ∀ (a : Nat), Const.EV a → EV' a -/
+/-- info: HOL.Tests.Frontend.ev_induct (EV' : ℕ → Prop) : (EV' 0 ∧ ∀ (n : ℕ), EV' n → EV' (n + 2)) → ∀ (a : ℕ), Const.EV a → EV' a -/
 #guard_msgs in #check ev_induct
 hol_export TWO_TYDEF as two_tydef
 /-- info: HOL.Tests.Frontend.two_tydef :
   (∀ (a : Types.two), Const.mk_two (Const.dest_two a) = a) ∧
-    ∀ (r : Nat), r < 2 ↔ Const.dest_two (Const.mk_two r) = r -/
+    ∀ (r : ℕ), r < 2 ↔ Const.dest_two (Const.mk_two r) = r -/
 #guard_msgs (whitespace := lax) in #check two_tydef
 hol_export C1 as _root_.HOL.Tests.c1
 /-- info: HOL.Tests.c1 (p q : Prop) (h : p ∧ q) : p -/
@@ -237,7 +236,7 @@ hol_define_rec SUBGCD :
                  else if m <= n then subgcd(m,n - m) else subgcd(m - n,n)`
 hol_prove SUBGCD_0 : `subgcd(0,n) = n` by ONCE_REWRITE_TAC[SUBGCD] THEN REWRITE_TAC[]
 hol_export SUBGCD_0 as subgcd_zero
-/-- info: HOL.Tests.Frontend.subgcd_zero (n : Nat) : Const.subgcd (0, n) = n -/
+/-- info: HOL.Tests.Frontend.subgcd_zero (n : ℕ) : Const.subgcd (0, n) = n -/
 #guard_msgs in #check subgcd_zero
 
 /-! ### Conversions and functions on syntax, applied to quotations -/
@@ -388,7 +387,7 @@ example : True := simp_one
 hol_define ΔDEF : `Δ₁ (n₁:num) = n₁ + 1`
 hol_prove Δ_POS : `!m. 0 < Δ₁ m` by REWRITE_TAC[ΔDEF] THEN ARITH_TAC
 hol_export Δ_POS as delta_pos
-/-- info: HOL.Tests.Frontend.delta_pos (m : Nat) : 0 < Const.Δ₁ m -/
+/-- info: HOL.Tests.Frontend.delta_pos (m : ℕ) : 0 < Const.Δ₁ m -/
 #guard_msgs in #check delta_pos
 /-- error: Unparsed input -/
 #guard_msgs in hol_check `λx. x`

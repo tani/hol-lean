@@ -38,7 +38,7 @@ lake build HOL.Proof.Ind_types:dynlib > /dev/null
 plugins=$(python3 -c 'import json, sys
 print(" ".join("--plugin=" + p["path"] for p in json.load(open(sys.argv[1]))["plugins"]))' \
   .lake/build/ir/HOL/Proof/Ind_types.setup.json)
-SPECS=$tmp/specs lake env lean $plugins --plugin=.lake/build/lib/lean/HOLLight4_HOL_Proof_Ind__types.so \
+SPECS=$tmp/specs lake env lean $plugins --plugin=.lake/build/lib/lean/HOLLean_HOL_Proof_Ind__types.so \
   --run "$tmp/Cases.lean" > "$tmp/lean.out" 2> "$tmp/lean.err" ||
   { grep -hA5 error "$tmp/lean.out" "$tmp/lean.err" | head -40; exit 1; }
 grep -P '^\d+\t' "$tmp/lean.out" > "$tmp/lean.txt" # without warnings

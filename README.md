@@ -1,6 +1,6 @@
-# HOLLight4
+# HOL Lean
 
-[HOL Light](https://github.com/jrh13/hol-light)(John Harrison ほか作の定理証明器)を Lean 4 の中に再実装したものです。使うのは Lean 4(v4.37.1)本体のライブラリだけで、Mathlib には依存しません。
+[HOL Light](https://github.com/jrh13/hol-light)(John Harrison ほか作の定理証明器)を Lean 4 の中に再実装したものです。Lake パッケージ `HOLLean` は Lean と Mathlib の v4.37.1 を使います。`import HOL` で Mathlib との接続も読み込みます。
 
 目的は次の三つです。
 
@@ -24,7 +24,7 @@ hol_prove ADD_COMM_AGAIN : `!m n. m + n = n + m` by
   INDUCT_TAC THEN ASM_REWRITE_TAC[ADD_CLAUSES]
 
 hol_export ADD_COMM_AGAIN as add_comm_again
-#check add_comm_again   -- add_comm_again (m n : Nat) : m + n = n + m
+#check add_comm_again   -- add_comm_again (m n : ℕ) : m + n = n + m
 
 example (P Q : Prop) : (P ∧ Q) → (Q ∧ P) := by
   hol_light "MESON_TAC[]"
@@ -87,17 +87,23 @@ example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by hol_light "ASM_ARITH_TAC" 
 - 変数の名前は HOL でもそのまま使えます。HOL が変数として読まない名前だけは変わり、`x!` は `x_` に、`T` は `T'` になります。
 - `Type 1` 以上の型や、束縛変数に依存する型は扱えず、その旨のエラーになります。
 
-### ほかの実数との接続
+### Mathlib との接続
 
-このプロジェクトは Mathlib に依存しません。その代わり、よそで定義された実数の型 `R` をつなぐ口(型クラス `HOL.RealPort`)があります。`R` が完備順序体であること(`HOL.CompleteField R`)を示せば、HOL の実数との同型は `HOL.RealPort.ofCompleteField` が作ります。すると次のことができます。
+`import HOL` だけで、Mathlib の実数・集合・有限和を含むゴールにも `hol_light` が使えます。インスタンスの追加は不要です。
 
 ```lean
-example (x y : R) (h : 0 < x) : x * 2 + y / 1 ≥ y - x := by   -- R のゴールを HOL で証明する
-  hol_light "ASM_REAL_ARITH_TAC" using h
-hol_transfer R : REAL_COMPLETE REAL_LE_MUL                   -- HOL の定理を R の定理として言い直す
+example (x y z : ℝ) : |x - z| ≤ |x - y| + |y - z| := by hol_light "REAL_ARITH_TAC"
+example (s t : Set ℕ) : s ∩ t = t ∩ s := by hol_light "SET_TAC[]"
+example (s : Finset ℕ) : (∑ _i ∈ s, (0 : ℕ)) = 0 := by hol_light "REWRITE_TAC[NSUM_0]"
 ```
 
-Mathlib の `ℝ` につなぐ小さなパッケージのひな形と制限は [docs/Mathlib.md](docs/Mathlib.md) にあります。
+HOL の `real` は Mathlib の `ℝ` に直接対応します。定理を変換し直す必要はありません。
+
+```lean
+example (x y : ℝ) : |x + y| ≤ |x| + |y| := HOL.Native.REAL_ABS_TRIANGLE x y
+```
+
+対応範囲、更新手順は [docs/Mathlib.md](docs/Mathlib.md) を参照してください。
 
 ### ファイルをまたぐ状態
 
@@ -129,11 +135,10 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 | `FINITE s` | `HOL.Set.Finite s`(要素をすべて含むリストがある) |
 | `nsum (1..n) f` | `HOL.Set.nsum (HOL.Set.segment 1 n) f` |
 | `A^N`、`x$i` | `Fin (HOL.Vec.dim N) → A`、`HOL.Vec.nth x i` |
-| `real` | `HOL.Types.real`(`open scoped HOL.Reals` で `ℝ`)。HOL Light と同じ構成による型 |
+| `real` | Mathlib の `ℝ` (`Real`) |
 | 実数の四則、`inv`、`pow`、`max`、`min`、比較、`&n` | `+` `-` `*` `/` `⁻¹` `^` `max` `min` `≤` `<`、自然数からの `↑n` と数字 |
-| `real_abs`、`sqrt`、`sup`、`sum` など | `HOL.Const.real_abs` など、自動的に定義された関数 |
-
-Lean 本体のライブラリには実数がないので、実数についての定理は HOL Light の構成した実数についての定理になります。Mathlib の `ℝ` など、ほかの実数とつなぐ方法は次の「[ほかの実数との接続](#ほかの実数との接続)」にあります。
+| `real_abs`、`real_of_int` | 絶対値、`ℤ` から `ℝ` へのキャスト |
+| `sqrt`、`sup`、`sum` など | HOL 独自の仕様を持つ `HOL.Const.sqrt` など。引数や値の実数型は `ℝ` |
 
 ### 2. HOL の中だけの定理(`hol_prove` で登録したもの)
 
@@ -164,7 +169,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 | `HOL/Export` | HOL の証明から Lean の証明への翻訳、定数と型の対応 |
 | `HOL/Frontend` | 状態の保存(`State`)、構文(`Syntax`)、コマンド(`Commands`)、タクティク `hol_light`(`Tactic`) |
 | `HOL/Library` | 理論を読み込んだ状態(`Core`)、リスト・整数・集合などの Lean での対応先(`Counterparts`)、全定理の Lean 版 `HOL.Native.*`(`Export`) |
-| `HOL/Port` | ほかの実数との接続: 完備順序体の一意性(`Unique`)、型クラス(`Real`)、コマンド `hol_transfer`(`Command`) |
+| `HOL/Mathlib` | Mathlib への接続と対応定理。`import HOL.Core` では読み込まない |
 | `HOL/Audit.lean` | 公理への依存の検査 |
 | `HOL/Tests`、`test` | ビルドの中で走る試験と、本家と比較する試験 |
 
@@ -173,12 +178,11 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 [elan](https://github.com/leanprover/elan) があれば、次だけで済みます。試験と例も含みます。
 
 ```
+lake exe cache get Mathlib.Algebra.Field.MinimalAxioms Mathlib.Algebra.Order.CompleteField Mathlib.Analysis.Real.Sqrt Mathlib.Algebra.BigOperators.Group.Finset.Basic Mathlib.Data.Set.Finite.Basic
 lake build
 ```
 
-4 コアの計算機で、何もない状態から約 11 分でした(途中まで別のプログラムも動かしていました)。メモリは最大で約 4 GB、`.lake` の中の定理の Lean 版(`HOL/Library/Export`)は約 590 MB になります。このうち、全定理の Lean への書き出しに約 4 分かかります。一部の定理だけでよければ、`import HOL` の代わりに `import HOL.Library.Export.Lists` のように必要なモジュールを読み込めば、残りはビルドされません。モジュールの一覧は `HOL/Library/Export/Common.lean` にあります。
-
-理論の読み込みはビルド時に一度だけ行われます。`import HOL` だけのファイルの処理は 0.7 秒ほどで、HOL の状態を最初に使うところでは約 2.5 ミリ秒かかります。
+理論の読み込みはビルド時に一度だけ行われます。必要な定理だけを読み込むには `import HOL.Library.Export.Lists` のように指定します。モジュールの一覧は `HOL/Library/Export/Common.lean` にあります。
 
 本家との比較には、ビルド済みの HOL Light が別に必要です。`test/*/README.md` を見てください。
 

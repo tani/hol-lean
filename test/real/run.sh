@@ -45,7 +45,7 @@ lake build HOL.Proof.Realarith:dynlib > /dev/null
 plugins=$(python3 -c 'import json, sys
 print(" ".join("--plugin=" + p["path"] for p in json.load(open(sys.argv[1]))["plugins"]))' \
   .lake/build/ir/HOL/Proof/Realarith.setup.json)
-lake env lean $plugins --plugin=.lake/build/lib/lean/HOLLight4_HOL_Proof_Realarith.so \
+lake env lean $plugins --plugin=.lake/build/lib/lean/HOLLean_HOL_Proof_Realarith.so \
   --run "$tmp/Cases.lean" > "$tmp/lean.out" ||
   { grep -A5 error "$tmp/lean.out" | head -40; exit 1; }
 grep -P '^\d+\t' "$tmp/lean.out" > "$tmp/lean.txt" # without warnings

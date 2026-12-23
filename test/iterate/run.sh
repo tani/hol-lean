@@ -42,7 +42,7 @@ lake build HOL.Proof.Iterate_sum:dynlib > /dev/null
 plugins=$(python3 -c 'import json, sys
 print(" ".join("--plugin=" + p["path"] for p in json.load(open(sys.argv[1]))["plugins"]))' \
   .lake/build/ir/HOL/Proof/Iterate_sum.setup.json)
-lake env lean $plugins --plugin=.lake/build/lib/lean/HOLLight4_HOL_Proof_Iterate__sum.so \
+lake env lean $plugins --plugin=.lake/build/lib/lean/HOLLean_HOL_Proof_Iterate__sum.so \
   --run "$tmp/Cases.lean" > "$tmp/lean.out" ||
   { grep -A5 error "$tmp/lean.out" | head -40; exit 1; }
 grep -P '^\d+\t' "$tmp/lean.out" > "$tmp/lean.txt" # without warnings

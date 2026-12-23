@@ -1,16 +1,32 @@
-name = "HOLLight4"
+name = "HOLLean"
 version = "0.1.0"
 defaultTargets = ["HOL", "Tests", "Examples"]
 
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.37.1"
+
 [[lean_lib]]
 name = "HOL"
+roots = []
+globs = ["HOL", "HOL.Mathlib.+", "HOL.Library.Counterparts.+", "HOL.Library.Export", "HOL.Library.Export.+"]
+
+# Keep native plugins for the prover without linking Mathlib into each plugin.
+[[lean_lib]]
+name = "HOL.Core"
+globs = [
+  "HOL.Core", "HOL.Spec.+", "HOL.Meta.+", "HOL.Semantics.+",
+  "HOL.Kernel.CTerm", "HOL.Kernel.Order", "HOL.Kernel.Subst", "HOL.Kernel.Theory", "HOL.Kernel.Thm",
+  "HOL.Syntax.+", "HOL.Proof.+", "HOL.Export.+", "HOL.Frontend.+", "HOL.Library.Core"
+]
 # compiled code runs the theory files about 13 times as fast as the interpreter
 precompileModules = true
 
 # The tests are not imported by `HOL`, so that users do not get their definitions.
 [[lean_lib]]
 name = "Tests"
-globs = ["HOL.AllTests", "HOL.Tests.Frontend", "HOL.Tests.HolLight", "HOL.Tests.Port", "HOL.Tests.State", "HOL.Tests.State2", "HOL.Tests.State3"]
+globs = ["HOL.AllTests", "HOL.Audit", "HOL.Kernel.Tests", "HOL.Tests.+"]
 
 [[lean_lib]]
 name = "Examples"

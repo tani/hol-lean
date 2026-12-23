@@ -56,6 +56,8 @@ structure Context where
   stored : String → Option Thm
   /-- the theorem `⊢ P x` from which a type was defined -/
   tyWitness : String → Option Thm
+  /-- Namespace for automatic definitions, including intermediate models. -/
+  autoRoot : Name := `HOL
 
 structure State where
   vars : HashMap FVarId VarInfo := {}
@@ -391,7 +393,7 @@ partial def defineType (c abs rep : String) (vs : List String) (P x : Term) : Tr
   unless w.hyps.isEmpty && w.concl = .comb P x do
     throwError "hol export: wrong theorem given as the origin of the type '{c}'"
   let saved := ((← get).auxPrefix, (← get).auxIdx)
-  let tyName ← freshName (`HOL.Types ++ Name.mkSimple c)
+  let tyName ← freshName ((← read).autoRoot ++ `Types ++ Name.mkSimple c)
   modify fun s => { s with auxPrefix := tyName, auxIdx := 0 }
   let r ← trPrf w.prf
   modify fun s => { s with auxPrefix := saved.1, auxIdx := saved.2 }
@@ -414,10 +416,10 @@ partial def defineType (c abs rep : String) (vs : List String) (P x : Term) : Tr
     (← abstractVars false xs (mkApp3 (.const ``ne_sub []) a P' ex.proof))
   addInstance neName .global (eval_prio default)
   -- the two constants
-  let absName ← freshName (`HOL.Const ++ Name.mkSimple abs)
+  let absName ← freshName ((← read).autoRoot ++ `Const ++ Name.mkSimple abs)
   addDef absName (← abstractVars true xs (.forallE `r a tyC .default))
     (← abstractVars false xs (mkApp3 (.const ``absSub []) a P' ex.proof))
-  let repName ← freshName (`HOL.Const ++ Name.mkSimple rep)
+  let repName ← freshName ((← read).autoRoot ++ `Const ++ Name.mkSimple rep)
   addDef repName (← abstractVars true xs (.forallE `a tyC a .default))
     (← abstractVars false xs (.lam `a tyC (mkApp3 (.const ``Subtype.val [1]) a P' (.bvar 0)) .default))
   let tmpl (e : Expr) : TransM Expr := abstractVars false xs e
@@ -452,7 +454,7 @@ partial def constMap (c : String) : TransM (ConstMap × Ty) := do
       for v in sortedVars σ do
         let (t, i) ← tyVar v
         xs := (xs.push t).push i
-      let name ← freshName (`HOL.Const ++ Name.mkSimple c)
+      let name ← freshName ((← read).autoRoot ++ `Const ++ Name.mkSimple c)
       addDef name (← abstractVars true xs ty) (← abstractVars false xs rhs')
       let value := mkAppN (.const name []) xs
       let m : ConstMap := {

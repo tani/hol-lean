@@ -174,34 +174,33 @@ def add (t : Table) (p : Prf) (h : Ann p) : Squash Table :=
 
 end Table
 
-/-- Stack and tables; the addresses are hidden by the quotient. -/
-abbrev AnnState := Squash (List Prf × Table × Squash TmTable)
+abbrev Tables := Squash (Table × Squash TmTable)
 
-/-- One premise is needed: push it, or continue with its annotation. -/
-@[inline] def need (stack : List Prf) (t : Table) (tms : Squash TmTable) (a : Prf) (k : Ann a → AnnState) : AnnState :=
+/-- The second visit is scheduled after both premises. A cold cache affects
+    cost only: even in the logical model of withPtrAddr, a miss is correct. -/
+@[inline] def need (t : Table) (a : Prf) (k : Ann a → Tables) : Tables :=
   t.withFind a fun
     | some h => k h
-    | none => .mk (a :: stack, t, tms)
+    | none => k ⟨annotate a, rfl⟩
 
-/-- Treat the topmost proof `p` of the stack `stack = p :: rest`. -/
-def annStep (stack rest : List Prf) (p : Prf) (t : Table) (tms : Squash TmTable) : AnnState :=
-  let done (h : Ann p) (tms : Squash TmTable) : AnnState := (t.add p h).lift fun t => .mk (rest, t, tms)
+def finishAnn (p : Prf) (t : Table) (tms : Squash TmTable) : Tables :=
+  let done (h : Ann p) (ts : Squash TmTable) : Tables := (t.add p h).lift fun t => .mk (t, ts)
   t.withFind p fun
-  | some _ => .mk (rest, t, tms)
+  | some _ => .mk (t, tms)
   | none => match e : p with
-    | .trans a b => need stack t tms a fun ha => need stack t tms b fun hb =>
+    | .trans a b => need t a fun ha => need t b fun hb =>
         done ⟨.bin 102 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩ tms
-    | .mkComb a b => need stack t tms a fun ha => need stack t tms b fun hb =>
+    | .mkComb a b => need t a fun ha => need t b fun hb =>
         done ⟨.bin 103 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩ tms
-    | .eqMp a b => need stack t tms a fun ha => need stack t tms b fun hb =>
+    | .eqMp a b => need t a fun ha => need t b fun hb =>
         done ⟨.bin 107 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩ tms
-    | .deductAntisym a b => need stack t tms a fun ha => need stack t tms b fun hb =>
+    | .deductAntisym a b => need t a fun ha => need t b fun hb =>
         done ⟨.bin 108 p ha.1 hb.1, by subst e; simp only [annotate, ha.2, hb.2]⟩ tms
-    | .abs x ty a => need stack t tms a fun ha =>
+    | .abs x ty a => need t a fun ha =>
         done ⟨.un 104 p (mixHash (hash x) (hash ty)) ha.1, by subst e; simp only [annotate, ha.2]⟩ tms
-    | .instType i a => need stack t tms a fun ha =>
+    | .instType i a => need t a fun ha =>
         done ⟨.un 109 p (hash i) ha.1, by subst e; simp only [annotate, ha.2]⟩ tms
-    | .inst θ a => need stack t tms a fun ha =>
+    | .inst θ a => need t a fun ha =>
         let (h, tms) := hashInstFast θ tms
         done ⟨.un 110 p h.1 ha.1, by subst e; simp only [annotate, ha.2, h.2]⟩ tms
     | .refl u =>
@@ -219,18 +218,45 @@ def annStep (stack rest : List Prf) (p : Prf) (t : Table) (tms : Squash TmTable)
     | .typeDefRepAbs n
     | .stored n => done ⟨annotate p, rfl⟩ tms -- a leaf
 
-instance : Inhabited (Squash Table) := ⟨.mk ∅⟩
+/-- Enter a subtree or close a node after visiting its children. -/
+inductive Visit (α : Type) where
+  | enter (x : α)
+  | close (x : α)
 
-partial def annLoop (s : AnnState) : Squash Table :=
-  s.lift fun
-    | ([], t, _) => .mk t
-    | (p :: rest, t, tms) => annLoop (annStep (p :: rest) rest p t tms)
+def children : Prf → List Prf
+  | .trans a b | .mkComb a b | .eqMp a b | .deductAntisym a b => [a, b]
+  | .abs _ _ a | .instType _ a | .inst _ a => [a]
+  | _ => []
+
+/-- A close step costs one unit. Entering a node pays for entering
+    each of its children and for its own close step. Erased at runtime. -/
+def work {α : Type} [SizeOf α] : List (Visit α) → Nat
+  | [] => 0
+  | .enter p :: s => 2 * sizeOf p + work s
+  | .close _ :: s => 1 + work s
+
+theorem expand_cost (p : Prf) (s : List (Visit Prf)) :
+    work ((children p).map Visit.enter ++ .close p :: s) < work (.enter p :: s) := by
+  cases p <;> simp [children, work] <;> omega
+
+def annLoop (stack : List (Visit Prf)) (ts : Tables) : Tables :=
+  match stack with
+  | [] => ts
+  | .close p :: s => ts.lift fun (t, tm) => annLoop s (finishAnn p t tm)
+  | .enter p :: s => ts.lift fun (t, _) => t.withFind p fun
+    | some _ => annLoop s ts
+    | none => annLoop ((children p).map Visit.enter ++ .close p :: s) ts
+termination_by work stack
+decreasing_by
+  · simp [work]
+  · cases p <;> simp [work] <;> omega
+  · exact expand_cost _ _
 
 /-- `annotate`, in time linear in the size of the proof as a graph. -/
 def annotateFast (p : Prf) : Ann p :=
-  (annLoop (.mk ([p], ∅, .mk ∅))).lift fun t => t.withFind p fun
+  (annLoop [.enter p] (.mk (∅, .mk ∅))).lift fun (t, _) => t.withFind p fun
     | some h => h
-    | none => ⟨annotate p, rfl⟩ -- does not happen
+    | none => ⟨annotate p, rfl⟩
 
 /-! ### Proofs as arrays of nodes -/
 
@@ -243,23 +269,48 @@ structure Node where
   uses : Nat := 0
   deriving Inhabited
 
-/-- List the nodes of a proof, premises first and without repetitions.  Nodes are
-identified by their hash; a collision would lead to a wrong translation, which
-Lean's kernel rejects. -/
-partial def linearize (p : Prf) : Array Node :=
-  go [(annotateFast p).1] ∅ #[]
+theorem expand_nodes_cost (p : HPrf) (s : List (Visit HPrf)) :
+    work (p.premises.map Visit.enter ++ .close p :: s) < work (.enter p :: s) := by
+  have aux (l : List HPrf) (r : List (Visit HPrf)) :
+      work (l.map Visit.enter ++ r) ≤ 2 * sizeOf l + work r := by
+    induction l with
+    | nil => simp
+    | cons a l ih => simp only [List.map_cons, List.cons_append, work, List.cons.sizeOf_spec]; omega
+  cases p with
+  | mk h q l =>
+    have H := aux l (.close (.mk h q l) :: s)
+    simp only [HPrf.premises, work, HPrf.mk.sizeOf_spec] at *
+    omega
+
+/-- A hash collision never identifies distinct proof objects. -/
+abbrev Index := HashMap UInt64 (List (Prf × Nat))
+
+def indexOf? (idx : Index) (p : HPrf) : Option Nat :=
+  (idx.getD p.hash []).findSome? fun (q, i) =>
+    match withPtrEqDecEq withPtrEq (fun _ _ _ _ => rfl) p.prf q (fun _ => inferInstance) with
+    | isTrue _ => some i
+    | isFalse _ => none
+
+/-- Postorder traversal. Only already closed nodes have an index. -/
+def linearize (p : Prf) : Array Node :=
+  go [.enter (annotateFast p).1] ∅ #[]
 where
-  go (stack : List HPrf) (idx : HashMap UInt64 Nat) (out : Array Node) : Array Node :=
+  go (stack : List (Visit HPrf)) (idx : Index) (out : Array Node) : Array Node :=
     match stack with
     | [] => out
-    | h :: rest =>
-      if idx.contains h.hash then go rest idx out else
-      match h.premises.filter fun q => !idx.contains q.hash with
-      | [] =>
-        let prems := h.premises.map fun q => idx.getD q.hash 0
-        let out := prems.foldl (fun out i => out.modify i fun n => { n with uses := n.uses + 1 }) out
-        go rest (idx.insert h.hash out.size) (out.push { prf := h.prf, premises := prems })
-      | missing => go (missing ++ stack) idx out
+    | .enter h :: rest =>
+      if (indexOf? idx h).isSome then go rest idx out
+      else go (h.premises.map Visit.enter ++ .close h :: rest) idx out
+    | .close h :: rest =>
+      let prems := h.premises.map fun q => (indexOf? idx q).getD 0
+      let out := prems.foldl (fun out i => out.modify i fun n => { n with uses := n.uses + 1 }) out
+      let idx := idx.insert h.hash ((h.prf, out.size) :: idx.getD h.hash [])
+      go rest idx (out.push { prf := h.prf, premises := prems })
+  termination_by work stack
+  decreasing_by
+    · cases h <;> simp [work] <;> omega
+    · exact expand_nodes_cost _ _
+    · simp [work]
 
 /-- The names of the stored theorems used in a proof. -/
 def storedNames (nodes : Array Node) : List String :=

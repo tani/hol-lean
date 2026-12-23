@@ -7,13 +7,15 @@ namespace HOL.Export
 open Lean Meta
 
 /-- The value of a binary numeral. -/
-partial def numeralValue? (e : Expr) : Option Nat :=
-  match e.getAppFn.constName?, e.getAppArgs with
-  | some ``BIT0, #[n] => (2 * ·) <$> numeralValue? n
-  | some ``BIT1, #[n] => (2 * · + 1) <$> numeralValue? n
-  | some ``NUMERAL, #[n] => numeralValue? n
-  | some ``OfNat.ofNat, #[_, .lit (.natVal n), _] => some n
-  | _, _ => none
+def numeralValue? : Expr → Option Nat
+  | .app (.const c _) n =>
+    if c == ``BIT0 then (2 * ·) <$> numeralValue? n
+    else if c == ``BIT1 then (2 * · + 1) <$> numeralValue? n
+    else if c == ``NUMERAL then numeralValue? n
+    else none
+  | .app (.app (.app (.const c _) _) (.lit (.natVal n))) _ =>
+    if c == ``OfNat.ofNat then some n else none
+  | _ => none
 
 /-- One step of `unfoldNative` at the root of `e`. -/
 def unfoldRoot (env : Environment) (unfolds : NameSet) (e : Expr) : Expr := Id.run do
@@ -44,31 +46,37 @@ def unfoldRoot (env : Environment) (unfolds : NameSet) (e : Expr) : Expr := Id.r
   return e
 
 /-- Apply `unfoldRoot` everywhere once, innermost first. -/
-partial def unfoldPass (step : Expr → Expr) (e : Expr) : StateM (_root_.Std.HashMap Expr Expr) Expr := do
-  if let some r := (← get)[e]? then return r
-  let r ← match e with
-    | .app .. => do
-      let f := e.getAppFn
-      let f' ← if f.isConst then pure f else unfoldPass step f
-      pure <| step (mkAppN f' (← e.getAppArgs.mapM (unfoldPass step)))
-    | .const .. => pure <| step e
-    | .lam n t b bi => pure <| .lam n (← unfoldPass step t) (← unfoldPass step b) bi
-    | .forallE n t b bi => pure <| .forallE n (← unfoldPass step t) (← unfoldPass step b) bi
-    | .letE n t v b nd => pure <| .letE n (← unfoldPass step t) (← unfoldPass step v) (← unfoldPass step b) nd
-    | .mdata _ e => unfoldPass step e
-    | .proj s i e => pure <| .proj s i (← unfoldPass step e)
-    | e => pure e
-  modify (·.insert e r)
-  return r
+def unfoldPass (step : Expr → Expr) (e : Expr) : StateM (_root_.Std.HashMap Expr Expr) Expr :=
+  visit false e
+where
+  -- Do not rewrite the head of an application at an intermediate arity.
+  visit (spine : Bool) (e : Expr) : StateM (_root_.Std.HashMap Expr Expr) Expr := do
+    if !spine then
+      if let some r := (← get)[e]? then return r
+    let r ← match e with
+      | .app f x => do
+        let a := Expr.app (← visit true f) (← visit false x)
+        pure (if spine then a else step a)
+      | .const .. => pure (if spine then e else step e)
+      | .lam n t b bi => pure <| .lam n (← visit false t) (← visit false b) bi
+      | .forallE n t b bi => pure <| .forallE n (← visit false t) (← visit false b) bi
+      | .letE n t v b nd => pure <| .letE n (← visit false t) (← visit false v) (← visit false b) nd
+      | .mdata _ a => visit false a
+      | .proj s i a => pure <| .proj s i (← visit false a)
+      | e => pure e
+    if !spine then modify (·.insert e r)
+    return r
 
-/-- Unfold the connectives and the other definitions tagged `hol_unfold`, and
-β-reduce.  The result is definitionally equal to `e`. -/
-partial def unfoldNative (e : Expr) : CoreM Expr := do
-  let step := unfoldRoot (← getEnv) (← getMaps).unfolds
-  let rec loop (e : Expr) : Expr :=
-    let e' : Expr := Id.run <| (unfoldPass step e).run' {}
-    if e' == e then e else loop e'
-  return loop e
+/-- Presentation is optional. Even non-normalizing user rules cannot
+    make this pass loop. The kernel checks the final equality as usual. -/
+def unfoldRounds (step : Expr → Expr) : Nat → Expr → Expr
+  | 0, e => e
+  | n + 1, e =>
+    let e' : Expr := (unfoldPass step e).run' {}
+    if e' == e then e else unfoldRounds step n e'
+
+def unfoldNative (e : Expr) : CoreM Expr := do
+  return unfoldRounds (unfoldRoot (← getEnv) (← getMaps).unfolds) (← readThe Core.Context).maxRecDepth e
 
 /-- The native form `s'` of a closed statement `s`, and a proof of `s = s'`. -/
 def clean (s : Expr) : MetaM (Expr × Expr) := do

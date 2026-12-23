@@ -42,7 +42,7 @@ def runTrans {α : Type} (T : Theory) (stored tyWitness : String → Option Thm)
     (x.run (mkContext' T stored tyWitness)).run' { auxPrefix }
 
 /-- Set the names and kinds of the binders for the type variables. -/
-partial def fixBinders : Expr → Expr
+def fixBinders : Expr → Expr
   | .forallE n t b bi =>
     if t == .sort 1 then .forallE n t (fixBinders b) .implicit
     else if t.isAppOf ``Nonempty then .forallE instName t (fixBinders b) .instImplicit

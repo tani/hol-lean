@@ -1,5 +1,7 @@
 import HOL.Semantics.Extension
 import HOL.Export.Correctness
+import HOL.Export.Total
+import HOL.ExportGraph
 import HOL.Fibres
 import HOL.Kernel.CTerm
 import HOL.Library.Export
@@ -177,6 +179,84 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 /-- info: 'HOL.Export.Statement.recheck_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.Export.Statement.recheck_correct
+
+/-! ### Statement generation, decision procedure and limits of replay -/
+
+/-- info: 'HOL.Export.expand_cost' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.expand_cost
+
+/-- info: 'HOL.Export.expand_nodes_cost' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.expand_nodes_cost
+
+/-- info: 'HOL.Export.Graph.linearize_ordered' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Graph.linearize_ordered
+
+/-- info: 'HOL.Export.Graph.linearize_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Graph.linearize_correct
+
+/-- info: 'HOL.Export.Statement.matchConst_complete' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.matchConst_complete
+
+/-- info: 'HOL.Export.Statement.compile_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.compile_total
+
+/-- info: 'HOL.Export.Statement.compile_total_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.compile_total_correct
+
+/-- info: 'HOL.Export.Statement.generate_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.generate_total
+
+/-- info: 'HOL.Export.Statement.standard_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.standard_total
+
+/-- info: 'HOL.Export.Statement.stored_dependency' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.stored_dependency
+
+/-- info: 'HOL.Export.Statement.missing_dependency' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.missing_dependency
+
+/-- info: 'HOL.Export.Statement.Counterexample.input_accepted' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.Counterexample.input_accepted
+
+/-- info: 'HOL.Export.Statement.Counterexample.covered' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.Counterexample.covered
+
+/-- info: 'HOL.Export.Statement.Counterexample.actual_statement' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.Counterexample.actual_statement
+
+/-- info: 'HOL.Export.Statement.Counterexample.no_proof' does not depend on any axioms -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.Counterexample.no_proof
+
+/-- info: 'HOL.Export.Statement.Counterexample.no_model' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.Counterexample.no_model
+
+/-- info: 'HOL.Export.Statement.validated_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.validated_iff
+
+/-- info: 'HOL.Export.Statement.verification_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.verification_total
+
+/-- info: 'HOL.Export.Statement.no_unconditional_export' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.no_unconditional_export
 
 /-! ### Theorems of the kernel, and the functions making them outside the rules -/
 

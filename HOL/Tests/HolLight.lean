@@ -190,9 +190,44 @@ example (s : Int → Prop) (h : ∀ x, s x → x.natAbs % 2 = 1) : s 3 → Int.n
 example (f : Nat → Nat) (x : Int) : f x.natAbs = f (-x).natAbs := by hol_light "REWRITE_TAC[INT_ABS_NEG]"
 example (P : Nat → Prop) (x y : Int) (h : ∀ n, P n) : P (x.natAbs - 1) ∧ P (Int.lcm x y) := by
   hol_light "ASM_REWRITE_TAC[]" using h
+-- as natural numbers they are variables, which is enough for proofs about `Nat`
+example (x : Int) : x.natAbs - 1 ≤ x.natAbs := by hol_light "ARITH_TAC"
+example (x : Int) : x.natAbs % 3 < 3 := by hol_light "ARITH_TAC"
+example (x : Int) : x.natAbs + 1 = Nat.succ x.natAbs := by hol_light "ARITH_TAC"
+example (x : Int) : x.natAbs * 2 / 2 = x.natAbs := by hol_light "ARITH_TAC"
+example (x : Int) (h : 2 ≤ x.natAbs) : x.natAbs - 1 + 1 = x.natAbs := by hol_light "ASM_ARITH_TAC" using h
+example (s : Nat × Nat) (x : Int) (h : s = (x.natAbs, 1)) : s.1 = x.natAbs := by hol_light "ASM_REWRITE_TAC[]" using h
+example (x : Int) (f : Nat → Nat) (h : ∀ n, f n < n + 1) : f x.natAbs < x.natAbs + 1 := by
+  hol_light "ASM_REWRITE_TAC[]" using h
+example (x : Int) (f : Nat → Nat) (h : ∀ n, f n < n + 1) : f x.natAbs < x.natAbs + 1 := by
+  hol_light "ASM_MESON_TAC[]" using h
+example (x : Int) (l : List Nat) (h : l.length = x.natAbs) : (l ++ l).length = 2 * x.natAbs := by
+  hol_light "ASM_REWRITE_TAC[LENGTH_APPEND; MULT_2]" using h
+example (x : Int) (l : List Nat) (h : ∀ m : Nat, m ∈ l → m < x.natAbs) (h2 : 5 ∈ l): 5 < x.natAbs := by
+  hol_light "ASM_MESON_TAC[]" using h, h2
+example (x : Int) (P : Nat → Prop) (h : ∀ n : Nat, x.natAbs ≤ n → P n) : P x.natAbs := by
+  hol_light "ASM_MESON_TAC[LE_REFL]" using h
+example (x : Int) (n : Nat) (P : Nat → Prop) (h : n = x.natAbs) (h2 : P n) : P x.natAbs := by
+  hol_light "ASM_MESON_TAC[]" using h, h2
+example (x : Int) (m n : Nat) (h : m < x.natAbs) (h2 : x.natAbs < n) : m < n := by
+  hol_light "ASM_MESON_TAC[LT_TRANS]" using h, h2
+example (a b : Int) : Int.gcd a b = 0 ∨ 1 ≤ Int.gcd a b := by hol_light "ARITH_TAC"
+example (x : Int) : ∃ n : Nat, n = x.natAbs := by hol_light "MESON_TAC[]"
+example (x : Int) : ∃ n : Nat, x.natAbs = n ∧ n + 0 = n := by hol_light "REWRITE_TAC[ADD_CLAUSES] THEN MESON_TAC[]"
+example (x : Int) : x.natAbs = 0 ∨ ∃ n, x.natAbs = n + 1 := by hol_light "MESON_TAC[num_CASES; ADD1]"
+example (x : Int) : x.natAbs = 0 ∨ 0 < x.natAbs := by hol_light "MESON_TAC[LT_NZ]"
+example (d : Nat) (a b : Int) (h : d = Int.gcd a b) (h' : d = 1) : Int.gcd a b = 1 := by
+  hol_light "ASM_MESON_TAC[]" using h, h'
+example (f : Int → Nat) (x : Int) : f x + x.natAbs = x.natAbs + f x := by hol_light "ARITH_TAC"
+-- a long search with variables, which has no proof, does not keep the goal with integers from being tried
+example (a b : Int) : Int.gcd a b * Int.lcm a b = (a * b).natAbs := by hol_light "MESON_TAC[INT_MUL_GCD_LCM]"
+example (a b c : Int) (h : ∀ x y : Int, (Int.gcd x y : Int) = Int.gcd y x) : Int.gcd a (b * c) = Int.gcd (b * c) a := by
+  hol_light "POP_ASSUM MP_TAC THEN LEANCOP_TAC[]" using h
 /-- @ +3:13...19
 error: hol_light: NO_TAC
 The HOL goal is
+`t a b divides n /\ t' a b = 1 ==> P (t' a b)`
+The tactic also failed for the goal
 `lcm (a,b) divides &n /\ coprime (a,b) ==> P (num_of_int (gcd (a,b)))` -/
 #guard_msgs (positions := true) in
 example (P : Nat → Prop) (a b : Int) (n : Nat) :
@@ -213,7 +248,9 @@ example (x y n : Int) (h : x % n = y % n) : y % n = x % n := by hol_light "ASM_R
 /-- @ +2:13...23
 error: hol_light: tryfind
 The HOL goal is
-`a MOD n = b MOD n ==> a MOD n = c MOD n` -/
+`a MOD n = b MOD n ==> a MOD n = c MOD n`
+The tactic also failed for the goal
+`(a == b) (mod n) ==> (a == c) (mod n)` -/
 #guard_msgs (positions := true) in
 example (a b c n : Nat) : a % n = b % n → a % n = c % n := by
   hol_light "NUMBER_TAC"
@@ -233,6 +270,17 @@ The HOL goal is
 `((n_ + T') + a_b) + _1 = 0 ==> when' /\ (exists I'. I' = β₁)` -/
 #guard_msgs (positions := true) in
 example (n! T «a b» «1» β₁ : Nat) (when : Prop) : n! + T + «a b» + «1» = 0 → when ∧ ∃ I : Nat, I = β₁ := by
+  hol_light "NO_TAC"
+
+-- names with primes can be those of constants too
+hol_define PRIMED : `y' = 2`
+hol_define T_ : `t = 3`
+/-- @ +2:13...19
+error: hol_light: NO_TAC
+The HOL goal is
+`exists y'' y'''. y''' = y''' + t' l` -/
+#guard_msgs (positions := true) in
+example (y : Nat) (l : Array Nat) : ∃ y : Nat, ∃ y : Nat, y = y + l.size := by
   hol_light "NO_TAC"
 
 /-! ### `ARITH_TAC` -/

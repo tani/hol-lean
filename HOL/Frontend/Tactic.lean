@@ -19,12 +19,15 @@ of the constants of HOL that are registered with `hol_map_const`: `l ++ m`, `x �
 variables it contains.  With `HOL.Library.Export` imported, all counterparts of
 `HOL/Library/Counterparts` are known.
 
-`Int.natAbs`, `Int.gcd` and `Int.lcm` have values in `Nat`, their counterparts `abs`, `gcd` and `lcm` of integers do
-not.  So `x.natAbs + 1 ≤ n` becomes `abs x + &1 <= &n`; in other places `x.natAbs` is `num_of_int (abs x)`.
-`Int.gcd a b = 1` is `coprime(a,b)`.
+A goal can have several translations.  The tactic is run on them in turn until it succeeds, at first with a limit
+for searches such as that of `MESON_TAC` (`searchLimit`), and then without:
 
-An equation `x % n = y % n` is translated as it is.  It is also the counterpart of `(x == y) (mod n)`, which
-`INTEGER_TAC` and `NUMBER_TAC` need: if the tactic fails, it is run once more on the goal with such congruences.
+* `Int.natAbs`, `Int.gcd` and `Int.lcm` have values in `Nat`, their counterparts `abs`, `gcd` and `lcm` of integers do
+  not.  First `x.natAbs` is a variable of type `num`, unless it is cast to `Int`.  This is all that proofs about
+  `Nat` need.  Then `x.natAbs + 1 ≤ n` becomes `abs x + &1 <= &n`; in other places `x.natAbs` is
+  `num_of_int (abs x)`, and `Int.gcd a b = 1` is `coprime(a,b)`.
+* An equation `x % n = y % n` is first translated as it is, and then to `(x == y) (mod n)`, whose counterpart
+  it is as well.  `INTEGER_TAC` and `NUMBER_TAC` need this.
 
 Variables keep their names, except for names that HOL would not read as those of variables: `x!` becomes `x_`,
 and `T` becomes `T'`.
@@ -82,11 +85,9 @@ abbrev M := ReaderT Context (StateRefT State MetaM)
 def outOfScope {α : Type} (msg : MessageData) : M α :=
   throwError m!"hol_light: out of scope: {msg}"
 
-def freshName (base : String) (used : List String) : String := Id.run do
-  let mut n := base
-  for _ in [0:used.length] do
-    if used.contains n then n := n ++ "'"
-  return n
+/-- `base`, with as many primes as are necessary for a name that is not used and not taken by HOL -/
+partial def freshName (base : String) (used : List String) (taken : String → Bool) : String :=
+  if used.contains base || taken base then freshName (base ++ "'") used taken else base
 
 /-- A name for the variable that HOL reads as an identifier -/
 def baseName (n : Name) (taken : String → Bool) : String := Id.run do
@@ -94,10 +95,7 @@ def baseName (n : Name) (taken : String → Bool) : String := Id.run do
   if s.isEmpty || n.isAnonymous then return "x"
   let mut s := s.map fun c => if CharClass.isalnum c || CharClass.isunicode c then c else '_'
   if s.front?.any (·.isDigit) then s := "_" ++ s
-  -- the name with a prime could be taken too
-  for _ in [0:8] do
-    if taken s then s := s ++ "'"
-  return s
+  return freshName s [] taken
 
 /-- The name of a local variable, or the given one for other terms. -/
 def localName (e : Expr) (other : String) (taken : String → Bool) : MetaM String := do
@@ -219,7 +217,7 @@ partial def type (t : Expr) : M Ty := do
       if ← withReducible (isDefEq a.value t) then return .var a.name
     let inst ← nonempty t
     let base ← localName t "A" (← read).takenTypes
-    let name := freshName base ((← get).types.toList.map (·.name))
+    let name := freshName base ((← get).types.toList.map (·.name)) (← read).takenTypes
     modify fun s => { s with types := s.types.push { value := t, name, inst } }
     return .var name
 
@@ -237,7 +235,7 @@ def opaque_ (e : Expr) : M HOL.Term := do
   -- the names of local variables are kept for them
   let reserved := (← read).reserved
   let used := if e.isFVar then used else used ++ reserved
-  let name := freshName base used
+  let name := freshName base used (← read).taken
   modify fun s => { s with terms := s.terms.push { value, name, ty } }
   return applied name ty
 
@@ -363,7 +361,9 @@ where
   binder (x : Name) (a b : Expr) (k : String → HOL.Term → M HOL.Term) : M HOL.Term := do
     let ty ← type a
     let scope := (← read).vars.map (·.2.1)
-    let x' := freshName (baseName x (← read).taken) (scope ++ (← read).reserved ++ (← get).terms.toList.map (·.name))
+    let used := scope ++ (← read).reserved ++ (← get).terms.toList.map (·.name)
+    let taken := (← read).taken
+    let x' := freshName (baseName x taken) used taken
     modify fun s => { s with bound := x' :: s.bound }
     withLocalDeclD x a fun v =>
       withReader (fun c => { c with vars := (v.fvarId!, x', ty) :: c.vars }) do
@@ -523,9 +523,9 @@ def liftToInt : Simp.Simproc := fun e => do
 
 end NatInt
 
-/-- Write `=` for `↔`, `Cond` for `if`, and predicates for functions to `Bool`, and move `Int.gcd` etc. to the
-integers; the result and, if it differs, a proof of `e = result`. -/
-def prepare (e : Expr) : MetaM Simp.Result := do
+/-- Write `=` for `↔`, `Cond` for `if`, and predicates for functions to `Bool`, and with `lift` move `Int.gcd` etc. to
+the integers; the result and, if it differs, a proof of `e = result`. -/
+def prepare (lift : Bool) (e : Expr) : MetaM Simp.Result := do
   let thms ← [``iff_eq, ``ite_eq_cond, ``filter_eq, ``decide_eq_true_eq, ``List.all_eq_true, ``List.any_eq_true,
     ``Bool.and_eq_true, ``Bool.or_eq_true, ``Bool.not_eq_true', ``decide_eq_false_iff_not].foldlM
       (fun s n => s.addConst n) ({} : SimpTheorems)
@@ -535,7 +535,7 @@ def prepare (e : Expr) : MetaM Simp.Result := do
     (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
   let methods := Simp.mkDefaultMethodsCore #[]
   -- the function `num_of_int` is known after `HOL/Library/Counterparts/Ints.lean`
-  let methods := if (← getEnv).contains `HOL.Export.Itg.num_of_int then
+  let methods := if lift && (← getEnv).contains `HOL.Export.Itg.num_of_int then
       { methods with pre := NatInt.liftToInt >> methods.pre }
     else methods
   -- annotations of types, as in that of `Int.natAbs`, would hide numerals
@@ -580,6 +580,20 @@ def transport (st : HolState) (th : Thm) (s : ToHol.State) (hyps : List (HOL.Ter
   Export.checkAxioms [rawName]
   return mkAppN (mkConst rawName) args
 
+/-- A translation of the goal to HOL -/
+structure Attempt where
+  /-- the proposition that is translated, equal to that of the goal -/
+  r : Simp.Result
+  tm : HOL.Term
+  /-- names, statements and proofs of the hypotheses -/
+  asl : List (String × HOL.Term × Expr)
+  s : ToHol.State
+  g : Goal
+
+/-- If a goal has several translations, searches of `MESON_TAC` etc. are first limited to so many steps, about a
+second, for each of them.  So a search in a translation without a proof does not keep others from being tried. -/
+def searchLimit : Nat := 20000
+
 /-- Run the HOL tactic on the main goal, whose first `n` premises are to become assumptions.
 If the tactic knows its positions, `start` and `stop` are its own. -/
 def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
@@ -600,34 +614,48 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
   for d in ← getLCtx do reserved := ToHol.baseName d.userName taken :: reserved
   let ctx : ToHol.Context := {
     reserved, taken, takenTypes
-    coprime := maps.consts.contains "int_coprime"
     consts := ToHol.Template.table (maps.consts.toList.map fun (n, m) => (n, m.value))
     types := ToHol.Template.table (maps.types.toList.map fun (n, m) => (n, m.type)) }
-  let r ← prepare target
-  let main : ToHol.M (HOL.Term × List (String × HOL.Term × Expr)) := do
-    let asl ← hyps.mapM fun h => do
-      let r ← prepare (← h.getType)
-      let proof ← match r.proof? with
-        | some e => mkEqMP e (.fvar h)
-        | none => pure (.fvar h)
-      return ((← h.getUserName).eraseMacroScopes.toString (escape := false), ← ToHol.term r.expr, proof)
-    return (← ToHol.term r.expr, asl.toList)
-  -- the HOL proof, for the goal with or without congruences
-  let attempt (congruences : Bool) := do
-    let ((tm, asl), s) ← (main.run { ctx with congruences }).run {}
+  -- a translation of the goal, see the beginning of this file
+  let attempt (lift congruences : Bool) : MetaM Attempt := do
+    let r ← prepare lift target
+    let main : ToHol.M (HOL.Term × List (String × HOL.Term × Expr)) := do
+      let asl ← hyps.mapM fun h => do
+        let r ← prepare lift (← h.getType)
+        let proof ← match r.proof? with
+          | some e => mkEqMP e (.fvar h)
+          | none => pure (.fvar h)
+        return ((← h.getUserName).eraseMacroScopes.toString (escape := false), ← ToHol.term r.expr, proof)
+      return (← ToHol.term r.expr, asl.toList)
+    let coprime := lift && maps.consts.contains "int_coprime"
+    let ((tm, asl), s) ← (main.run { ctx with congruences, coprime }).run {}
     let mkGoal : HolM Goal := do
       return ((← asl.mapM fun (l, t, _) => return (l, ← ASSUME t)).reverse, tm)
-    let g ← runAt ref mkGoal
-    return (tm, asl, s, g)
-  let prove (g : Goal) := (TAC_PROOF (g, tac)).run { st with messages := [], failed_goal := none }
-  let mut (tm, asl, s, g) ← attempt false
-  let mut result := prove g
-  if result matches .error .. then
-    let (tm', asl', s', g') ← attempt true
-    unless equals_goal g g' do
-      let result' := prove g'
-      -- a failure is reported for the goal as it was written
-      if result' matches .ok .. then (tm, asl, s, g, result) := (tm', asl', s', g', result')
+    return { r, tm, asl, s, g := ← runAt ref mkGoal }
+  let prove (limit : Option Nat) (a : Attempt) := (TAC_PROOF (a.g, tac)).run
+    { st with messages := [], failed_goal := none, search_limit := limit, search_limited := false }
+  let first ← attempt false false
+  let mut attempts := #[first]
+  for (lift, congruences) in [(false, true), (true, false), (true, true)] do
+    if let some a ← observing? (attempt lift congruences) then
+      unless attempts.any (equals_goal a.g ·.g) do attempts := attempts.push a
+  let mut best := first
+  let mut result := prove (if attempts.size > 1 then some searchLimit else st.search_limit) best
+  if attempts.size > 1 then
+    -- the translations for which the search has to go on
+    let mut limited := #[]
+    for (a, i) in attempts.zipIdx do
+      let result' := if i = 0 then result else prove (some searchLimit) a
+      match result' with
+      | .ok .. => (best, result) := (a, result'); break
+      | .error _ st' => if st'.search_limited then limited := limited.push (a, i)
+    unless result matches .ok .. do
+      for (a, i) in limited do
+        let result' := prove st.search_limit a
+        -- a failure is reported for the first translation
+        if i = 0 || result' matches .ok .. then (best, result) := (a, result')
+        if result' matches .ok .. then break
+  let { r, tm, asl, s, g } := best
   match result with
   | .error e st' =>
     let (pos?, msg) := splitError e
@@ -643,6 +671,7 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
     else if let some g' := st'.failed_goal then
       let text' := goalText st g'
       if text' != goalText st g then text := text ++ s!"\nThe tactic failed at the goal{text'}"
+    for a in attempts[1:] do text := text ++ s!"\nThe tactic also failed for the goal{goalText st a.g}"
     throwErrorAt ref text
   | .ok th st' =>
     logHolWarnings ref st'

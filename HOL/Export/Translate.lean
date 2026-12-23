@@ -587,26 +587,39 @@ where
     let (concl, proof) ← act.run' {}
     return { p with concl, proof }
 
-def trNodes (rsl : Resolver) (nodes : Array Node) : TransM Res := do
+/-- A copying rule may first replace a large premise by a reference. -/
+def cutPremise (nodes : Array Node) (rs : Array Res) (j : Nat) : TransM (Array Res) := do
+  let limit := if nodes[j]!.uses > 1 then cutShared else cutCopied
+  if rs[j]!.size > limit then return rs.set! j (← cut rs[j]!)
+  return rs
+
+def preparePremises (nodes : Array Node) (rs : Array Res) (n : Node) : TransM (Array Res) :=
+  if n.prf matches .inst .. | .instType .. | .abs .. | .deductAntisym .. then
+    n.premises.foldlM (cutPremise nodes) rs
+  else pure rs
+
+def stats (prems : List Res) (r : Res) : Res :=
+  {r with size := prems.foldl (· + ·.size) 1, depth := prems.foldl (max · ·.depth) 0 + 1}
+
+/-- One iteration of the actual array interpreter. -/
+def trAt (rsl : Resolver) (nodes : Array Node) (rs : Array Res) (i : Nat) :
+    TransM (Array Res) := do
+  let n := nodes[i]!
+  let rs ← preparePremises nodes rs n
+  let prems := n.premises.map (rs[·]!)
+  let r := stats prems (← trNode rsl n.prf prems)
+  if i + 1 < nodes.size && (r.size > cutMax || r.depth > cutDepth) then
+    return rs.push (← cut r)
+  return rs.push r
+
+def resetTerms : TransM Unit :=
   modify fun s => { s with tmHashes := .mk ∅, terms := {} }
+
+def trNodes (rsl : Resolver) (nodes : Array Node) : TransM Res := do
+  resetTerms
   let mut rs : Array Res := Array.mkEmpty nodes.size
   for i in [0:nodes.size] do
-    let n := nodes[i]!
-    let mut copied := false -- does the step copy the proof of its premise?
-    if n.prf matches .inst .. | .instType .. | .abs .. | .deductAntisym .. then copied := true
-    if copied then
-      for j in n.premises do
-        let limit := if nodes[j]!.uses > 1 then cutShared else cutCopied
-        if rs[j]!.size > limit then rs := rs.set! j (← cut rs[j]!)
-    let prems := n.premises.map (rs[·]!)
-    let r ← trNode rsl n.prf prems
-    let size := prems.foldl (· + ·.size) 1
-    let depth := prems.foldl (max · ·.depth) 0 + 1
-    let mut r := { r with size, depth }
-    if n.premises.isEmpty then r := { r with size := 1, depth := 1 }
-    if i + 1 < nodes.size then
-      if size > cutMax || depth > cutDepth then r ← cut r
-    rs := rs.push r
+    rs ← trAt rsl nodes rs i
   match rs.back? with
   | some r => return r
   | none => throwError "hol export: empty proof"
@@ -632,44 +645,68 @@ def finishStored (rsl : Resolver) (n : String) (th : Thm) (p : Expr) : TransM Un
   let (concl, xs, _) ← storedStatement rsl th
   modify fun s => { s with storedDone := s.storedDone.insert n { concl, proof := p.beta xs } }
 
-/-- Resolve only the reachable dependency cone. Previously exported lemmas
-    are leaves, subject to a check against their actual declarations. If a
-    cached type is stale, remove that shortcut and reschedule. -/
+abbrev Cache := HashMap String Name
+
+def replayFresh (rsl : Resolver) (n : String) (th : Thm) (nodes : Array Node) : TransM Unit := do
+  let saved := ((← get).auxPrefix, (← get).auxIdx)
+  let (_, xs, s) ← storedStatement rsl th
+  let name ← storedName n
+  modify fun s => { s with auxPrefix := name, auxIdx := 0 }
+  let result ← trNodes rsl nodes
+  modify fun s => { s with auxPrefix := saved.1, auxIdx := saved.2 }
+  addThm name s (← abstractVars false xs (← closeProof xs result.proof))
+  if (← get).localPrefix?.isNone then addEntry (.exported n name)
+  finishStored rsl n th (.const name [])
+
+/-- A cache hit is only a hint. A stale entry requests a restart. -/
+def replayJob (rsl : Resolver) (cached : Cache) (n : String) (th : Thm)
+    (nodes : Array Node) : TransM Bool := do
+  if (← get).storedDone.contains n then return false
+  if let some p ← knownProof rsl n th then
+    finishStored rsl n th p
+    return false
+  if cached.contains n then return true
+  replayFresh rsl n th nodes
+  return false
+
+def replayJobs (rsl : Resolver) (store : String → Option Thm) (cached : Cache) :
+    List Schedule.Job → TransM (Option String)
+  | [] => pure none
+  | (n,nodes)::jobs => do
+    let some th := store n | throwError "hol export: no theorem is stored as '{n}'"
+    if ← replayJob rsl cached n th nodes then return some n
+    replayJobs rsl store cached jobs
+
+theorem cache_decreases {cache : Cache} {n : String} (h : n ∈ cache) :
+    (cache.erase n).size < cache.size := by
+  have hn := _root_.Std.HashMap.isEmpty_eq_false_iff_exists_mem.mpr (Exists.intro n h)
+  simp [_root_.Std.HashMap.isEmpty_eq_size_eq_zero] at hn
+  rw [_root_.Std.HashMap.size_erase, ite_eq_left h]
+  omega
+
+/-- Each retry strictly decreases the cache. No global retry counter. -/
+def trStoredLoop (rsl : Resolver) (root : String) (store : String → Option Thm)
+    (maps : Maps) (cached : Cache) : TransM Unit := do
+  let done := (← get).storedDone
+  let load := Schedule.fromStore store fun n =>
+    done.contains n || maps.thms.contains n || cached.contains n
+  let some plan := Schedule.plan load [root] | throwError "hol export: no schedule"
+  match plan with
+  | .error msg => throwError msg
+  | .ok jobs =>
+    match ← replayJobs rsl store cached jobs with
+    | none => return
+    | some n =>
+      if _h : n ∈ cached then trStoredLoop rsl root store maps (cached.erase n)
+      else throwError "hol export: unknown cache entry '{n}'"
+termination_by cached.size
+decreasing_by exact cache_decreases (by assumption)
+
 def trStored (rsl : Resolver) (root : String) : TransM Unit := do
   if (← get).storedDone.contains root then return
   let ctx ← read
   let maps ← getMaps
-  let mut cached := maps.exported
-  for _ in [:maps.exported.size + 1] do
-    let done := (← get).storedDone
-    let load := Schedule.fromStore ctx.stored fun n =>
-      done.contains n || maps.thms.contains n || cached.contains n
-    let some plan := Schedule.plan load [root] | throwError "hol export: no schedule"
-    let jobs ← match plan with
-      | .ok jobs => pure jobs
-      | .error msg => throwError msg
-    let mut retry := false
-    for (n, nodes) in jobs do
-      if (← get).storedDone.contains n then continue
-      let some th := ctx.stored n | throwError "hol export: no theorem is stored as '{n}'"
-      if let some p ← knownProof rsl n th then
-        finishStored rsl n th p
-      else if cached.contains n then
-        cached := cached.erase n
-        retry := true
-        break
-      else
-        let saved := ((← get).auxPrefix, (← get).auxIdx)
-        let (_, xs, s) ← storedStatement rsl th
-        let name ← storedName n
-        modify fun s => { s with auxPrefix := name, auxIdx := 0 }
-        let r ← trNodes rsl nodes
-        modify fun s => { s with auxPrefix := saved.1, auxIdx := saved.2 }
-        addThm name s (← abstractVars false xs (← closeProof xs r.proof))
-        if (← get).localPrefix?.isNone then addEntry (.exported n name)
-        finishStored rsl n th (.const name [])
-    unless retry do return
-  throwError "hol export: stale cache entry was not removed"
+  trStoredLoop rsl root ctx.stored maps maps.exported
 
 /-- Replay the scheduled dependencies before the root. -/
 def trPrf (rsl : Resolver) (p : Prf) : TransM Res := do

@@ -218,7 +218,7 @@ inductive Retries : _root_.Std.HashMap String Lean.Name → Nat → Prop where
   | stale {cache : _root_.Std.HashMap String Lean.Name} {n : String} {k : Nat} :
       cache.contains n → Retries (cache.erase n) k → Retries cache (k+1)
 
-/-- The range in trStored includes a final pass with no restart. -/
+/-- The number of restarts cannot exceed the initial cache size. -/
 theorem retries_lt {cache k} (h : Retries cache k) : k < cache.size + 1 := by
   induction h with
   | stop => omega

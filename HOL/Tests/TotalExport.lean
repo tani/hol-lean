@@ -28,6 +28,14 @@ run_meta do
   let _ := result.correct
   unless (validated (← getEnv) r n).isSome do throwError "recheck failed"
 
+-- A user can choose the former name of the axiom audit's scratch theorem.
+run_meta withoutModifyingEnv do
+  let r := Thm.refl Theory.initial (.var "x" .bool) .bool ⟨.var _ rfl,rfl⟩
+  let store := fun k : String => if k == "testname" then some r else none
+  exportThm (r.store "testname") store `HOL.Export._allTheorems
+  unless (validated (← getEnv) r `HOL.Export._allTheorems).isSome do
+    throwError "audit name collided with the exported theorem"
+
 -- A legitimate definition from the kernel, one stored theorem, and the
 -- standard Lean interpretation. The definition proof is a separate input.
 run_meta do

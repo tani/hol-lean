@@ -58,7 +58,7 @@ def fixBinders : Expr → Expr
 def checkAxioms (declNames : List Name) : MetaM Unit :=
   for names in chunks declNames do withoutModifyingEnv do
     -- a theorem using all of them, so that common dependencies are visited once
-    let tmp := `HOL.Export ++ `_allTheorems
+    let tmp ← freshName (`HOL.Export ++ `_allTheorems)
     let value ← names.foldlM (init := .const ``True.intro []) fun e n => do
       return .app (.lam `h (← getConstInfo n).type e .default) (.const n [])
     addDecl <| .thmDecl { name := tmp, levelParams := [], type := .const ``True [], value }

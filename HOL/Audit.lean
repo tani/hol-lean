@@ -4,6 +4,7 @@ import HOL.Export.Total
 import HOL.ExportGraph
 import HOL.ExportSchedule
 import HOL.ExportFaithful
+import HOL.ExportFailure
 import HOL.Fibres
 import HOL.Kernel.CTerm
 import HOL.Library.Export
@@ -227,6 +228,98 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 /-- info: 'HOL.Export.Statement.Faithful.withProof' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.Export.Statement.Faithful.withProof
+
+/-- info: 'HOL.Export.Execution.registration' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.registration
+
+/-- info: 'HOL.Export.Execution.runs_audit' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_audit
+
+/-- info: 'HOL.Export.Execution.runs_presentation' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_presentation
+
+/-- info: 'HOL.Export.Execution.runs_known' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_known
+
+/-- info: 'HOL.Export.Execution.runs_native' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_native
+
+/-- info: 'HOL.Export.Execution.runs_raw' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_raw
+
+/-- info: 'HOL.Export.Execution.runs_certified' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_certified
+
+/-- info: 'HOL.Export.Execution.Step.runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.Step.runs
+
+/-- info: 'HOL.Export.Execution.runs_nodes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_nodes
+
+/-- info: 'HOL.Export.Execution.runs_finish' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_finish
+
+/-- info: 'HOL.Export.Execution.runs_fresh' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_fresh
+
+/-- info: 'HOL.Export.Execution.runs_stored_loop' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_stored_loop
+
+/-- info: 'HOL.Export.Execution.runs_stored' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_stored
+
+/-- info: 'HOL.Export.Execution.runs_leaf' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_leaf
+
+/-- info: 'HOL.Export.Execution.runs_named' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_named
+
+/-- info: 'HOL.Export.Execution.runs_hol_export' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.runs_hol_export
+
+/-- info: 'HOL.Export.Execution.missing_definition' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.missing_definition
+
+/-- info: 'HOL.Export.Execution.missing_nodes' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.missing_nodes
+
+/-- info: 'HOL.Export.Execution.missing_stored' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.missing_stored
+
+/-- info: 'HOL.Export.Execution.fails_replay' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.fails_replay
+
+/-- info: 'HOL.Export.Execution.missing_export' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.missing_export
+
+/-- info: 'HOL.Export.Execution.Fails.not_runs' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.Fails.not_runs
+
+/-- info: 'HOL.Export.Execution.faithful_obstruction' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Execution.faithful_obstruction
 
 /-- info: 'HOL.Export.Schedule.retries_lt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in

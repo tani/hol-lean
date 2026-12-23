@@ -24,7 +24,7 @@ Commands for working with HOL Light in Lean files.
 Tactics and expressions are HOL blocks, see `HOL/Frontend/Syntax.lean`.  A theorem `NAME`
 is stored in the state under this name; the Lean function `NAME : HolM Thm` fetches it.
 A name cannot be used for two different theorems, since exported proofs refer to
-theorems by name.
+theorems by name.  The same theorem can be given its name again; the first proof stays.
 
 `hol_prove` adds a theorem and changes nothing else.  The commands for definitions change
 the state, and define the Lean counterparts of new constants and types right away, so
@@ -196,25 +196,38 @@ private def range (stx : Syntax) : Nat × Nat :=
 
 private def nameOf (n : Ident) : String := n.getId.eraseMacroScopes.toString (escape := false)
 
-/-- Define `NAME : HolM Thm` for the theorem. -/
-private def defineName (doc? : Option (TSyntax ``Parser.Command.docComment)) (n : Ident) :
-    CommandElabM Unit := do
-  elabCommand (← `($[$doc?:docComment]? def $n : HOL.HolM HOL.Thm := HOL.thm $(quote (nameOf n))))
-
 private def fullName (n : Ident) : CommandElabM Name := do
   let id := n.getId.eraseMacroScopes
   if id.getRoot == `_root_ then return id.replacePrefix `_root_ .anonymous
   return (← getCurrNamespace) ++ id
+
+/-- Is this the function for a theorem `NAME`, made by an earlier command? -/
+private def isDefined (n : Ident) : CommandElabM Bool := do
+  let some (.defnInfo d) := (← getEnv).find? (← fullName n) | return false
+  return d.value == .app (.const ``HOL.thm []) (toExpr (nameOf n))
+
+/-- Define `NAME : HolM Thm` for the theorem, if this is not done yet. -/
+private def defineName (doc? : Option (TSyntax ``Parser.Command.docComment)) (n : Ident) :
+    CommandElabM Unit := do
+  if ← isDefined n then return
+  elabCommand (← `($[$doc?:docComment]? def $n : HOL.HolM HOL.Thm := HOL.thm $(quote (nameOf n))))
 
 /-- Fail before anything is run if the Lean name is taken. -/
 private def checkName (n : Ident) : CommandElabM Unit := do
   let full ← fullName n
   if (← getEnv).contains full then throwErrorAt n "'{full}' has already been declared"
 
+/-- The same for the name of a theorem, which may be that of the same theorem: `checkFresh` compares them. -/
+private def checkTheoremName (n : Ident) : CommandElabM Unit := do
+  unless ← isDefined n do checkName n
+
 /-- Elaborate the block `b` of type `type` and run `f names.. start stop b`. -/
 private def runPhrase (f : Name) (names : Array Ident) (type : Expr) (ref : Syntax) (b : Lean.Term) :
     CommandElabM Unit := do
-  names.forM checkName
+  names.forM checkTheoremName
+  for i in [1:names.size] do
+    if (names.extract 0 i).any (nameOf · == nameOf names[i]!) then
+      throwErrorAt names[i]! "the name {nameOf names[i]!} is given twice"
   let (start, stop) := range ref
   liftTermElabM do
     let e ← elabBlock b type
@@ -237,7 +250,7 @@ private def runDefinition (doc? : Option (TSyntax ``Parser.Command.docComment)) 
 
 elab_rules : command
   | `($[$doc:docComment]? hol_prove $n:ident : $q:quotation by $b:holBlock) => do
-    checkName n
+    checkTheoremName n
     let st ← getHol
     let (start, stop) := range n
     liftTermElabM do

@@ -9,6 +9,7 @@ preprocessor (`pa_j`, John Harrison and others), are allowed in addition:
   `!x. P x`, `:num`           quotations; elsewhere in a Lean file `` `foo`` stays a name
   REWRITE_TAC[ADD; MULT]      no space before `[`, `(` and a quotation; `;` in lists
   fun th -> MP_TAC th
+  NUM_REDUCE_CONV `1 + 1`     a function that takes the value of a quotation
   MATCH_MP_TAC o GEN_ALL
 
 The namespace `HOL` is open in a block.  Quotations are parsed as HOL terms when the
@@ -86,6 +87,9 @@ private def openParen : Parser := { fn := openParenFn, info := epsilonInfo }
 @[term_parser] def blockApp := trailing_parser:maxPrec:maxPrec
   checkNoWsBefore >> inBlock >> (blockList <|> blockQuote <|> (openParen >> termParser maxPrec))
 
+/-- An application `f a b` of which an argument has a quotation; made by `expandBlock`, see `elabQuoteApp`. -/
+@[term_parser] def quoteApp := leading_parser:maxPrec "hol_app% " >> termParser maxPrec >> many1 (ppSpace >> termParser maxPrec)
+
 /-! ### Translation to Lean's syntax -/
 
 /-- So that functions like `TAUT` can be used as conversions, `CONV_TAC TAUT`. -/
@@ -147,7 +151,10 @@ partial def expandBlock (stx : Syntax) : MacroM Syntax := withRef stx do
       let p ← p.mapM fun a => return (⟨← expandBlock a⟩ : Lean.Term)
       let some f := p[0]? | Macro.throwError "an argument of `o` is missing"
       if p.size = 1 then return f
-      let r ← `($f $(p.extract 1 p.size)*)
+      let as := p.extract 1 p.size
+      if as.any (·.raw.find? (·.isOfKind ``blockQuote) |>.isSome) then
+        return ⟨.node stx.getHeadInfo ``quoteApp #[mkAtom "hol_app% ", f, mkNullNode as]⟩
+      let r ← `($f $as*)
       return ⟨r.raw.setInfo stx.getHeadInfo⟩
     let some last := parts.back? | return stx
     return ← parts.pop.foldrM (init := last.raw) fun f g => do
@@ -226,6 +233,82 @@ def quotationTerm (stx : Syntax) : m HOL.Term := do
   else
     discard <| runAt stx[0] (parse_term text)
     elabTerm (← `(HOL.parse_term $(quote text))) ty?
+
+/-- `HolM α` for a type variable `α` that is returned, if the type has this form -/
+private def holM? (ty : Expr) : MetaM (Option Expr) := do
+  if (← Meta.whnfR ty).getAppFn.isMVar then return none
+  let α ← Meta.mkFreshExprMVar (mkSort 1)
+  if ← Meta.withReducible (Meta.isDefEq ty (.app (.const ``HolM []) α)) then return ← instantiateMVars α
+  return none
+
+/-- The computations whose values an application needs, with names for the values -/
+private abbrev LiftM := StateRefT (Array (Ident × Lean.Term)) TermElabM
+
+private def lift (e : Lean.Term) : LiftM Lean.Term := do
+  let x := mkIdent (← MonadQuotation.addMacroScope (.mkSimple s!"x{(← get).size}"))
+  modify (·.push (x, e))
+  return x
+
+/-- Replace the computations in the argument `a`, for a parameter of the type `ty`, by names for their
+values, where the parameter is a value. -/
+private partial def liftArg (a : Lean.Term) (ty : Expr) : LiftM Lean.Term := withRef a do
+  let ty ← Meta.whnfR (← instantiateMVars ty)
+  if a.raw.isOfKind ``blockQuote then
+    let isType := (quotationText a.raw[0]).2
+    if ty.isConstOf (if isType then ``Ty else ``HOL.Term) then return ← lift a
+    return a
+  if let `(($a)) := a then return ← `(($(← liftArg a ty)))
+  if let .app (.app (.const ``Prod _) A) B := ty then
+    if let `(($a, $as,*)) := a then
+      let a ← liftArg a A
+      let b ← match as.getElems with
+        | #[b] => liftArg b B
+        | as => do liftArg (← `(($(as[0]!), $(as.extract 1 as.size),*))) B
+      return ← `(($a, $b))
+  if let .app (.const ``List _) A := ty then
+    if let `([$as,*]) := a then return ← `([$(← as.getElems.mapM (liftArg · A)),*])
+  unless a.raw.isOfKind ``quoteApp do return a
+  if ty.isForall || ty.getAppFn.isMVar || (← holM? ty).isSome then return a
+  let α? ← try holM? (← Meta.inferType (← elabTerm a none)) catch _ => pure none
+  if α?.isSome then lift a else return a
+
+/-- An application of a function to arguments with quotations.  A quotation is a computation, as is a rule
+applied to one.  Many functions take computations, and then this is an ordinary application.  Functions
+on syntax and conversions take values: `` NUM_REDUCE_CONV `1 + 1` `` or `` mk_thm ([], `p:bool`) `` stand for
+`do let x ← ...; mk_thm ([], x)`.  In the same way the value of a computation is applied, such as
+`REWRITE_CONV [ADD]`.  This is decided by the type of the function. -/
+@[term_elab quoteApp] def elabQuoteApp : TermElab := fun stx ty? => do
+  let f : Lean.Term := ⟨stx[1]⟩
+  let args : Array Lean.Term := stx[2].getArgs.map (⟨·⟩)
+  let plain : Lean.Term := ⟨(Syntax.mkApp f args).raw.setInfo stx.getHeadInfo⟩
+  let lifted : LiftM (Option Lean.Term) := do
+    let mut ty ← instantiateMVars (← Meta.inferType (← elabTerm f none))
+    let mut f := f
+    let mut as := #[]
+    for a in args do
+      ty ← Meta.whnfR ty
+      repeat
+        let .forallE _ d b bi := ty | break
+        if bi.isExplicit then break
+        ty ← Meta.whnfR (b.instantiate1 (← Meta.mkFreshExprMVar d))
+      unless ty.isForall do
+        let some α ← holM? ty | return none
+        f ← lift (if as.isEmpty then f else Syntax.mkApp f as)
+        as := #[]
+        ty ← Meta.whnfR α
+      let .forallE _ d b .default := ty | return none
+      as := as.push (← liftArg a d)
+      ty := b.instantiate1 (← Meta.mkFreshExprMVar d)
+    let e := Syntax.mkApp f as
+    if (← holM? ty).isSome then return some e
+    return some (← `(pure $e))
+  let r ← withFreshMacroScope <| withRef stx <| withoutModifyingState do
+    try
+      let (some e, xs) ← lifted.run #[] | return none
+      if xs.isEmpty then return none
+      return some (← xs.foldrM (init := e) fun (x, c) e => `(Bind.bind (m := HOL.HolM) $c fun $x => $e))
+    catch _ => return none
+  elabTerm (r.getD plain) ty?
 
 /-- Elaborate an expanded block with the namespace `HOL` opened. -/
 def elabBlock (block : Lean.Term) (type : Expr) : TermElabM Expr :=

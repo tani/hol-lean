@@ -154,7 +154,7 @@ error: there is already another theorem ADD_SYM in HOL Light -/
 #guard_msgs (positions := true) in
 hol_prove ADD_SYM : `p ==> p` by STRIP_TAC
 /-- @ +1:10...20
-error: 'HOL.Tests.Frontend.DOUBLE_ADD' has already been declared -/
+error: there is already another theorem DOUBLE_ADD in HOL Light -/
 #guard_msgs (positions := true) in
 hol_prove DOUBLE_ADD : `p ==> p` by STRIP_TAC
 /-- @ +1:21...35
@@ -239,5 +239,120 @@ hol_prove SUBGCD_0 : `subgcd(0,n) = n` by ONCE_REWRITE_TAC[SUBGCD] THEN REWRITE_
 hol_export SUBGCD_0 as subgcd_zero
 /-- info: HOL.Tests.Frontend.subgcd_zero (n : Nat) : Const.subgcd (0, n) = n -/
 #guard_msgs in #check subgcd_zero
+
+/-! ### Conversions and functions on syntax, applied to quotations -/
+
+/-- info: |- 2 EXP 64 = 18446744073709551616 -/
+#guard_msgs in hol_eval NUM_REDUCE_CONV `2 EXP 64`
+hol_let POWER := NUM_REDUCE_CONV `2 EXP 64`
+/-- info: |- 0 + x = x -/
+#guard_msgs in hol_eval REWRITE_CONV[ADD_CLAUSES] `0 + x`
+/-- info: |- (1 + 1) + 0 = 2 -/
+#guard_msgs in hol_eval (NUM_REDUCE_CONV THENC REWRITE_CONV[ADD_CLAUSES]) `(1 + 1) + 0`
+/-- info: |- SUC (1 + 1) = SUC 2 -/
+#guard_msgs in hol_eval RAND_CONV NUM_ADD_CONV `SUC(1 + 1)`
+/-- info: num -/
+#guard_msgs in hol_eval type_of `x + 1`
+/-- info: 1 + 1 = 2 -/
+#guard_msgs in hol_eval concl(NUM_REDUCE_CONV `1 + 1`)
+/-- info: (x, 1) -/
+#guard_msgs in hol_eval dest_eq `x = 1`
+/-- info: x = y -/
+#guard_msgs in hol_eval mk_eq(`x:num`,`y:num`)
+/-- info: p /\ q -/
+#guard_msgs in hol_eval list_mk_conj [`p:bool`; `q:bool`]
+/-- info: A->num -/
+#guard_msgs in hol_eval mk_fun_ty `:A` `:num`
+hol_prove ONE_ONE_TWO : `1 + 1 = 2` by REWRITE_TAC[NUM_ADD_CONV `1 + 1`]
+hol_prove ONE_ONE_TWO' : `1 + 1 = 2` by ACCEPT_TAC(NUM_REDUCE_CONV `1 + 1`)
+/-- warning: the axiom p ==> q is not one of HOL Light's three; the consistency proof does not cover the theory any more -/
+#guard_msgs in hol_let MADE_UP := mk_thm ([`p:bool`], `q:bool`)
+/-- info: p
+|- q -/
+#guard_msgs in hol_thm MADE_UP
+/-- @ +1:25...31
+error: term after binary operator expected -/
+#guard_msgs (positions := true) in
+hol_eval NUM_REDUCE_CONV `p /\`
+/-- @ +1:9...32
+error: SPEC -/
+#guard_msgs (positions := true) in
+hol_eval concl(SPEC `T` ADD_SYM)
+
+/-! ### The same theorem again under its name -/
+
+/-- the first proof -/
+hol_prove AGAIN : `!p. p ==> p` by MESON_TAC[]
+hol_prove AGAIN : `!p. p ==> p` by CONV_TAC TAUT
+hol_let AGAIN := prove(`!p. p ==> p`, REPEAT STRIP_TAC)
+/-- @ +1:10...15
+error: there is already another theorem AGAIN in HOL Light -/
+#guard_msgs (positions := true) in
+hol_prove AGAIN : `!p. p ==> p \/ q` by MESON_TAC[]
+/-- @ +1:17...22
+error: there is already another theorem AGAIN in HOL Light
+  |- forall p. p ==> p -/
+#guard_msgs (positions := true) in
+hol_let AGAIN := TRUTH
+/-- @ +1:10...15
+error: unsolved goals (1)
+`forall p. p ==> p` -/
+#guard_msgs (positions := true) in
+hol_prove AGAIN : `!p. p ==> p` by ALL_TAC
+/-- warning: Benign redefinition -/
+#guard_msgs in hol_define DOUBLE : `double n = n + n`
+/-- @ +1:20...38
+error: new_basic_definition: 'double' is already defined -/
+#guard_msgs (positions := true) in
+hol_define DOUBLE : `double n = 2 * n`
+/-- warning: Benign redefinition of recursive function -/
+#guard_msgs in
+hol_new_recursive_definition TRI num_RECURSION : `tri 0 = 0 /\ (!n. tri (SUC n) = tri n + SUC n)`
+/-- warning: Benign redefinition of inductive predicate -/
+#guard_msgs in
+hol_new_inductive_definition (EV_RULES, EV_INDUCT, EV_CASES) :
+  `EV 0 /\ !n. EV n ==> EV (n + 2)`
+/-- warning: Benign redefinition of inductive type -/
+#guard_msgs in
+hol_define_type (btree_INDUCT, btree_RECURSION) : "btree = Tip | Bin btree A btree"
+/-- warning: Benign redefinition -/
+#guard_msgs in
+hol_define_rec SUBGCD :
+  `subgcd(m,n) = if m = 0 then n else if n = 0 then m
+                 else if m <= n then subgcd(m,n - m) else subgcd(m - n,n)`
+hol_export AGAIN as again
+/-- info: HOL.Tests.Frontend.again (p : Prop) : p → p -/
+#guard_msgs in #check again
+-- a name that something else has in Lean
+def TAKEN : Nat := 0
+/-- @ +1:10...15
+error: 'HOL.Tests.Frontend.TAKEN' has already been declared -/
+#guard_msgs (positions := true) in
+hol_prove TAKEN : `T` by REWRITE_TAC[]
+/-- @ +1:12...13
+error: the name X is given twice -/
+#guard_msgs (positions := true) in
+hol_let (X, X) := CONJ_PAIR (ASSUME `p /\ q`)
+
+/-! ### Names of lemmas inside of phrases are free for users -/
+
+hol_prove simp1 : `T` by REWRITE_TAC[]
+hol_prove eq_refl : `(x:A) = x` by REFL_TAC
+hol_prove pth_0 : `T \/ F` by REWRITE_TAC[]
+hol_prove INT_GCD_EXISTS_CASES : `~F` by REWRITE_TAC[]
+hol_export simp1 as simp_one
+example : True := simp_one
+
+/-! ### Letters beyond ASCII -/
+
+/-- info: `forall x₁. f x₁ = x₁` : bool -/
+#guard_msgs in hol_check `!x₁:α. f x₁ = x₁`
+hol_define ΔDEF : `Δ₁ (n₁:num) = n₁ + 1`
+hol_prove Δ_POS : `!m. 0 < Δ₁ m` by REWRITE_TAC[ΔDEF] THEN ARITH_TAC
+hol_export Δ_POS as delta_pos
+/-- info: HOL.Tests.Frontend.delta_pos (m : Nat) : 0 < Const.Δ₁ m -/
+#guard_msgs in #check delta_pos
+/-- error: Unparsed input -/
+#guard_msgs in hol_check `λx. x`
 
 end HOL.Tests.Frontend

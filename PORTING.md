@@ -146,7 +146,8 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
 * Application associates to the left with or without spaces, so `` SPEC(`1`)(ADD_SYM) `` has two arguments. In a list both
   `;` and `,` separate elements, as in Lean. `,` makes a pair in a list that has a `;` as well, and in one
   without `;` where a list of pairs is expected and the first element is none: `` INST[`1`,`m:num`] ``, but
-  `` SPECL [`1`, `2`] ``. A list of pairs whose type is not known when it is elaborated needs parentheses around them.
+  `` SPECL [`1`, `2`] ``. A list of pairs whose type is not known when it is elaborated needs parentheses around them,
+  and so does a list that starts with a numeral (`[(1, 2)]`), unless it has a `;`.
 * Quotations can have identifiers with the letters and subscripts beyond ASCII that Lean allows, such as `α` and
   `n₁`. The setting `HolState.unicode_identifiers` says so. It is off by default, so that everything is read as
   upstream, and `HOL/Library/Core.lean` sets it.
@@ -163,7 +164,8 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
   any other number. The messages are about the first translation and list the others.
 * With several translations the searches of MESON, METIS, leanCoP and nanoCoP are first limited to
   `searchLimit` steps (`HolState.search_limit`, about a second). If no translation is proved, those in which a search met
-  the limit are tried again without it. So a tactic that fails for all of them can take several times as long.
+  the limit are tried again without it. SMT has no such limit, so a search of `SMT_TAC` that does not end in the first
+  translation keeps the others from being tried. A tactic that fails for all of them can take several times as long.
 * `hol_light` cannot use types above `Type`, types that may be empty, or types that depend on
   bound variables.
 

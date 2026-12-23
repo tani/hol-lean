@@ -1,5 +1,6 @@
 import HOL.Frontend.Commands
 import HOL.Export.Num
+import HOL.Frontend.Port
 /-
 The tactic `hol_light`: prove a Lean goal with tactics of HOL Light.
 
@@ -22,6 +23,8 @@ variables it contains.  With `HOL.Library.Export` imported, all counterparts of
 A goal can have several translations.  The tactic is run on them in turn until it succeeds, at first with a limit
 for searches such as that of `MESON_TAC` (`searchLimit`), and then without:
 
+* If `HOL/Port/Real.lean` is imported, a goal about a type of reals with a `HOL.RealPort` is translated to one about
+  the reals of HOL, and only then with this type as a type variable.
 * `Int.natAbs`, `Int.gcd` and `Int.lcm` have values in `Nat`, their counterparts `abs`, `gcd` and `lcm` of integers do
   not.  First `x.natAbs` is a variable of type `num`, unless it is cast to `Int`.  This is all that proofs about
   `Nat` need.  Then `x.natAbs + 1 ≤ n` becomes `abs x + &1 <= &n`; in other places `x.natAbs` is
@@ -79,6 +82,9 @@ structure Context where
   coprime : Bool := false
   /-- Translate `x % n = y % n` to `(x == y) (mod n)`. -/
   congruences : Bool := false
+  /-- The term is the function in an application that no template matches: it is not η-expanded, as this would
+  give the same application again. -/
+  isHead : Bool := false
 
 abbrev M := ReaderT Context (StateRefT State MetaM)
 
@@ -99,7 +105,7 @@ def baseName (n : Name) (taken : String → Bool) : String := Id.run do
 
 /-- The name of a local variable, or the given one for other terms. -/
 def localName (e : Expr) (other : String) (taken : String → Bool) : MetaM String := do
-  match e with
+  match Port.variable? e with
   | .fvar id => return baseName (← id.getUserName) taken
   | _ => return other
 
@@ -234,7 +240,7 @@ def opaque_ (e : Expr) : M HOL.Term := do
   let used := (← get).terms.toList.map (·.name) ++ (← get).bound
   -- the names of local variables are kept for them
   let reserved := (← read).reserved
-  let used := if e.isFVar then used else used ++ reserved
+  let used := if (Port.variable? e).isFVar then used else used ++ reserved
   let name := freshName base used (← read).taken
   modify fun s => { s with terms := s.terms.push { value, name, ty } }
   return applied name ty
@@ -271,6 +277,8 @@ where
     | n => .comb (.const (if n % 2 = 0 then "BIT0" else "BIT1") (.fn num num)) (go (n / 2))
 
 partial def term (e : Expr) : M HOL.Term := do
+  let isHead := (← read).isHead
+  withReader ({ · with isHead := false }) do
   let e ← instantiateMVars e
   match e with
   | .mdata _ e => term e
@@ -296,6 +304,8 @@ partial def term (e : Expr) : M HOL.Term := do
     let f := e.getAppFn
     let args := e.getAppArgs
     if f.isLambda then return ← term e.headBeta
+    -- a number of another type of reals, see `HOL/Frontend/Port.lean`
+    if (Port.isTo? e).isSome then return ← opaque_ e
     let .const c _ := f | return ← app e
     match c, args with
     | ``And, #[a, b] => bin "/\\" a b
@@ -327,6 +337,8 @@ partial def term (e : Expr) : M HOL.Term := do
     | ``OfNat.ofNat, #[.const ``Nat _, .lit (.natVal n), _] => return numeral n
     | ``OfNat.ofNat, #[.const ``Int _, .lit (.natVal n), _] =>
       return .comb (.const "int_of_num" (.fn num (.app "int" []))) (numeral n)
+    | ``OfNat.ofNat, #[.const `HOL.Types.real _, .lit (.natVal n), _] =>
+      return .comb (.const "real_of_num" (.fn num (.app "real" []))) (numeral n)
     | _, _ =>
       if let some (h, prop) := natOps.lookup c then
         let k := args.size
@@ -348,7 +360,7 @@ partial def term (e : Expr) : M HOL.Term := do
           let ty ← type (← inferType x)
           return .comb (.comb (.const "IN" (.fn ty (.fn (.fn ty .bool) .bool))) (← term x)) (← apply g all.pop)
         return ← apply g all
-      if (← read).consts.contains c then
+      if !isHead && (← read).consts.contains c then
         -- a function without all of its arguments
         if let .forallE x a b _ ← whnfR (← inferType e) then
           if !b.hasLooseBVars && !(← isType e) && !(← isProp a) then
@@ -398,7 +410,7 @@ where
         -- some function types of Lean are the counterparts of types that are none in HOL
         let .fn _ _ ← type (← inferType f) | opaque_ e
         let s ← get
-        try return .comb (← term f) (← term a)
+        try return .comb (← withReader ({ · with isHead := true }) (term f)) (← term a)
         catch _ => set s; opaque_ e
     | _ => opaque_ e
 
@@ -524,20 +536,23 @@ def liftToInt : Simp.Simproc := fun e => do
 end NatInt
 
 /-- Write `=` for `↔`, `Cond` for `if`, and predicates for functions to `Bool`, and with `lift` move `Int.gcd` etc. to
-the integers; the result and, if it differs, a proof of `e = result`. -/
-def prepare (lift : Bool) (e : Expr) : MetaM Simp.Result := do
+the integers, and with `port` other reals to those of HOL; the result and, if it differs, a proof of `e = result`. -/
+def prepare (port lift : Bool) (e : Expr) : MetaM Simp.Result := do
   let thms ← [``iff_eq, ``ite_eq_cond, ``filter_eq, ``decide_eq_true_eq, ``List.all_eq_true, ``List.any_eq_true,
     ``Bool.and_eq_true, ``Bool.or_eq_true, ``Bool.not_eq_true', ``decide_eq_false_iff_not].foldlM
       (fun s n => s.addConst n) ({} : SimpTheorems)
   let config : Simp.Config :=
     { failIfUnchanged := false, beta := false, eta := false, iota := false, zeta := false, letToHave := false }
+  let sets := #[thms, ← Export.holLightSimpExt.getTheorems]
+  let sets ← if port then pure (sets.push (← Export.holPortExt.getTheorems)) else pure sets
   let ctx ← Simp.mkContext (config := config)
-    (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
+    (simpTheorems := sets) (congrTheorems := ← getSimpCongrTheorems)
   let methods := Simp.mkDefaultMethodsCore #[]
   -- the function `num_of_int` is known after `HOL/Library/Counterparts/Ints.lean`
   let methods := if lift && (← getEnv).contains `HOL.Export.Itg.num_of_int then
       { methods with pre := NatInt.liftToInt >> methods.pre }
     else methods
+  let methods := if port then { methods with pre := Port.toHolPre >> methods.pre } else methods
   -- annotations of types, as in that of `Int.natAbs`, would hide numerals
   let e ← Core.transform (← instantiateMVars e) (post := fun
     | .mdata _ e => return .done e
@@ -617,11 +632,11 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
     consts := ToHol.Template.table (maps.consts.toList.map fun (n, m) => (n, m.value))
     types := ToHol.Template.table (maps.types.toList.map fun (n, m) => (n, m.type)) }
   -- a translation of the goal, see the beginning of this file
-  let attempt (lift congruences : Bool) : MetaM Attempt := do
-    let r ← prepare lift target
+  let attempt (port lift congruences : Bool) : MetaM Attempt := do
+    let r ← prepare port lift target
     let main : ToHol.M (HOL.Term × List (String × HOL.Term × Expr)) := do
       let asl ← hyps.mapM fun h => do
-        let r ← prepare lift (← h.getType)
+        let r ← prepare port lift (← h.getType)
         let proof ← match r.proof? with
           | some e => mkEqMP e (.fvar h)
           | none => pure (.fvar h)
@@ -634,10 +649,15 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
     return { r, tm, asl, s, g := ← runAt ref mkGoal }
   let prove (limit : Option Nat) (a : Attempt) := (TAC_PROOF (a.g, tac)).run
     { st with messages := [], failed_goal := none, search_limit := limit, search_limited := false }
-  let first ← attempt false false
+  -- with a port, goals about other reals are first translated to the reals of HOL
+  let ported ← if Port.available (← getEnv) then observing? (attempt true false false) else pure none
+  let first ← match ported with
+    | some a => pure a
+    | none => attempt false false false
   let mut attempts := #[first]
-  for (lift, congruences) in [(false, true), (true, false), (true, true)] do
-    if let some a ← observing? (attempt lift congruences) then
+  let ways := [(false, false), (false, true), (true, false), (true, true)]
+  for (port, lift, congruences) in (if ported.isSome then ways.map (true, ·) else []) ++ ways.map (false, ·) do
+    if let some a ← observing? (attempt port lift congruences) then
       unless attempts.any (equals_goal a.g ·.g) do attempts := attempts.push a
   let mut best := first
   let mut result := prove (if attempts.size > 1 then some searchLimit else st.search_limit) best

@@ -87,6 +87,18 @@ example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by hol_light "ASM_ARITH_TAC" 
 - 変数の名前は HOL でもそのまま使えます。HOL が変数として読まない名前だけは変わり、`x!` は `x_` に、`T` は `T'` になります。
 - `Type 1` 以上の型や、束縛変数に依存する型は扱えず、その旨のエラーになります。
 
+### ほかの実数との接続
+
+このプロジェクトは Mathlib に依存しません。その代わり、よそで定義された実数の型 `R` をつなぐ口(型クラス `HOL.RealPort`)があります。`R` が完備順序体であること(`HOL.CompleteField R`)を示せば、HOL の実数との同型は `HOL.RealPort.ofCompleteField` が作ります。すると次のことができます。
+
+```lean
+example (x y : R) (h : 0 < x) : x * 2 + y / 1 ≥ y - x := by   -- R のゴールを HOL で証明する
+  hol_light "ASM_REAL_ARITH_TAC" using h
+hol_transfer R : REAL_COMPLETE REAL_LE_MUL                   -- HOL の定理を R の定理として言い直す
+```
+
+Mathlib の `ℝ` につなぐ小さなパッケージのひな形と制限は [docs/Mathlib.md](docs/Mathlib.md) にあります。
+
 ### ファイルをまたぐ状態
 
 宣言、定理、構文の設定などの HOL の状態は `.olean` ファイルに保存され、`import` したファイルに引き継がれます。両方が宣言を加えていて、どちらも他方を `import` していない二つのモジュールを一緒に `import` すると、最初に HOL の状態を使うところでエラーになります。定理を加えただけのモジュールなら一緒に使えます。
@@ -117,9 +129,11 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 | `FINITE s` | `HOL.Set.Finite s`(要素をすべて含むリストがある) |
 | `nsum (1..n) f` | `HOL.Set.nsum (HOL.Set.segment 1 n) f` |
 | `A^N`、`x$i` | `Fin (HOL.Vec.dim N) → A`、`HOL.Vec.nth x i` |
-| `real` とその演算 | 対応なし。HOL Light と同じ構成による `HOL.Types.real`、`HOL.Const.real_add` など |
+| `real` | `HOL.Types.real`(`open scoped HOL.Reals` で `ℝ`)。HOL Light と同じ構成による型 |
+| 実数の四則、`inv`、`pow`、`max`、`min`、比較、`&n` | `+` `-` `*` `/` `⁻¹` `^` `max` `min` `≤` `<`、自然数からの `↑n` と数字 |
+| `real_abs`、`sqrt`、`sup`、`sum` など | `HOL.Const.real_abs` など、自動的に定義された関数 |
 
-Lean 本体のライブラリには実数がないので、実数についての定理は HOL Light の構成した実数についての定理になります。
+Lean 本体のライブラリには実数がないので、実数についての定理は HOL Light の構成した実数についての定理になります。Mathlib の `ℝ` など、ほかの実数とつなぐ方法は次の「[ほかの実数との接続](#ほかの実数との接続)」にあります。
 
 ### 2. HOL の中だけの定理(`hol_prove` で登録したもの)
 
@@ -150,6 +164,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 | `HOL/Export` | HOL の証明から Lean の証明への翻訳、定数と型の対応 |
 | `HOL/Frontend` | 状態の保存(`State`)、構文(`Syntax`)、コマンド(`Commands`)、タクティク `hol_light`(`Tactic`) |
 | `HOL/Library` | 理論を読み込んだ状態(`Core`)、リスト・整数・集合などの Lean での対応先(`Counterparts`)、全定理の Lean 版 `HOL.Native.*`(`Export`) |
+| `HOL/Port` | ほかの実数との接続: 完備順序体の一意性(`Unique`)、型クラス(`Real`)、コマンド `hol_transfer`(`Command`) |
 | `HOL/Audit.lean` | 公理への依存の検査 |
 | `HOL/Tests`、`test` | ビルドの中で走る試験と、本家と比較する試験 |
 

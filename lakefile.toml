@@ -10,7 +10,7 @@ precompileModules = true
 # The tests are not imported by `HOL`, so that users do not get their definitions.
 [[lean_lib]]
 name = "Tests"
-globs = ["HOL.AllTests", "HOL.Tests.Frontend", "HOL.Tests.HolLight", "HOL.Tests.State", "HOL.Tests.State2", "HOL.Tests.State3"]
+globs = ["HOL.AllTests", "HOL.Tests.Frontend", "HOL.Tests.HolLight", "HOL.Tests.Port", "HOL.Tests.State", "HOL.Tests.State2", "HOL.Tests.State3"]
 
 [[lean_lib]]
 name = "Examples"

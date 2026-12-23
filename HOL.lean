@@ -97,9 +97,11 @@ import HOL.Proof.Define
 import HOL.Frontend.State
 import HOL.Frontend.Syntax
 import HOL.Frontend.Commands
+import HOL.Frontend.Port
 import HOL.Frontend.Tactic
 import HOL.Library.Core
 import HOL.Library.Counterparts.Lists
+import HOL.Library.Counterparts.Reals
 import HOL.Library.Counterparts.Ints
 import HOL.Library.Counterparts.Sets
 import HOL.Library.Counterparts.Iterate
@@ -116,3 +118,6 @@ import HOL.Library.Export.Sets
 import HOL.Library.Export.Iterate
 import HOL.Library.Export.Cart
 import HOL.Library.Export
+import HOL.Port.Unique
+import HOL.Port.Real
+import HOL.Port.Command

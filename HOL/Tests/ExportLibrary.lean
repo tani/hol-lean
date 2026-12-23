@@ -18,10 +18,14 @@ example (h : A) (t : List A) : HOL.Const.HD (h :: t) = h := HD h t
 example (P : Option A → Prop) : (P none ∧ ∀ a, P (some a)) → ∀ x, P x := option_INDUCT P
 example (P : A ⊕ B → Prop) : (∀ a, P (.inl a)) ∧ (∀ a, P (.inr a)) → ∀ x, P x := sum_INDUCT P
 
--- realax.ml, real.ml: the reals are the type constructed there
-example (x y : HOL.Types.real) : HOL.Const.real_add x y = HOL.Const.real_add y x := REAL_ADD_SYM x y
-example (x y : HOL.Types.real) : HOL.Const.real_le (HOL.Const.real_abs (HOL.Const.real_add x y))
-    (HOL.Const.real_add (HOL.Const.real_abs x) (HOL.Const.real_abs y)) := REAL_ABS_TRIANGLE x y
+-- realax.ml, real.ml: the reals are the type constructed there, with the notation of Lean
+section
+open scoped HOL.Reals
+example (x y : ℝ) : x + y = y + x := REAL_ADD_SYM x y
+example (x y : ℝ) : HOL.Const.real_abs (x + y) ≤ HOL.Const.real_abs x + HOL.Const.real_abs y := REAL_ABS_TRIANGLE x y
+example (x : ℝ) : ¬x = 0 → x⁻¹ * x = 1 := REAL_MUL_LINV x
+example (m n : Nat) : (m : ℝ) + n = (m + n : Nat) := REAL_OF_NUM_ADD m n
+end
 
 -- int.ml
 example (x y z : Int) : x * (y + z) = x * y + x * z := INT_ADD_LDISTRIB x y z

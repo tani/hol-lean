@@ -232,4 +232,101 @@ theorem linearize_correct (p : Prf) :
   rw [ite_eq_right h]
   exact (last_go _ _ _ (annotate p) _ rfl).trans (congrArg some (annotation p).1)
 
+/-- Reflexive transitive closure of the immediate premise relation.
+    This specification does not mention the heap, hashes or arrays. -/
+inductive Subproof (root : Prf) : Prf → Prop where
+  | here : Subproof root root
+  | child {p q} : Subproof root p → q ∈ children p → Subproof root q
+
+private def visitProof : Visit HPrf → HPrf
+  | .enter p | .close p => p
+
+private def Below (root : Prf) (s : List (Visit HPrf)) : Prop :=
+  ∀ t ∈ s, ∃ p, visitProof t = annotate p ∧ Subproof root p
+
+private def ContainsOnly (root : Prf) (a : Array Node) : Prop :=
+  ∀ (i : Nat) p, a[i]?.map Node.prf = some p → Subproof root p
+
+private theorem below_go (root : Prf) (s : List (Visit HPrf)) (idx : Index) (a : Array Node) :
+    Below root s → ContainsOnly root a → ContainsOnly root (linearize.go s idx a) := by
+  induction s, idx, a using linearize.go.induct with
+  | case1 => simp [linearize.go]
+  | case2 idx a h s known ih =>
+    intro b sub
+    rw [linearize.go, ite_eq_left known]
+    exact ih (fun t ht => b t (.tail _ ht)) sub
+  | case3 idx a h s absent ih =>
+    intro b sub
+    obtain ⟨p,eq,hp⟩ := b _ (.head _)
+    change h = annotate p at eq
+    subst h
+    rw [linearize.go, ite_eq_right absent]
+    refine ih ?_ sub
+    intro t ht
+    rcases List.mem_append.mp ht with ht | ht
+    · rw [(annotation p).2, List.map_map] at ht
+      obtain ⟨q,hq,rfl⟩ := List.mem_map.mp ht
+      exact ⟨q,rfl,.child hp hq⟩
+    · rcases List.mem_cons.mp ht with rfl | h
+      · exact ⟨p,rfl,hp⟩
+      · exact b t (.tail _ h)
+  | case4 idx a h s js a2 idx2 ih =>
+    intro b sub
+    obtain ⟨p,eq,hp⟩ := b _ (.head _)
+    change h = annotate p at eq
+    rw [linearize.go]
+    apply ih (fun t ht => b t (.tail _ ht))
+    intro i q hq
+    rw [Array.getElem?_push] at hq
+    split at hq
+    · have e : h.prf = q := Option.some.inj hq
+      rwa [← e,eq,(annotation p).1]
+    · exact sub i q ((bump_prf a js i).symm.trans hq)
+
+theorem linearize_exact (root p : Prf) :
+    (∃ i : Nat, (linearize root)[i]?.map Node.prf = some p) ↔ Subproof root p := by
+  constructor
+  · rintro ⟨i,hi⟩
+    unfold linearize at hi
+    rw [(annotateFast _).property] at hi
+    refine below_go root _ _ _ ?_ ?_ i p hi
+    · intro t ht
+      obtain rfl := List.mem_singleton.mp ht
+      exact ⟨root,rfl,.here⟩
+    · intro j q; simp
+  · intro h
+    obtain ⟨ord,last⟩ := linearize_correct root
+    induction h with
+    | here => rw [Array.back?_eq_getElem?] at last; exact ⟨_,last⟩
+    | @child a b _ hb ih =>
+      obtain ⟨i,hi⟩ := ih
+      obtain ⟨n,hn,rfl⟩ := Option.map_eq_some_iff.mp hi
+      obtain ⟨f,_,hf⟩ := ord i n hn
+      exact ⟨_,(hf b hb).2⟩
+
+private theorem stored_iff (a : Array Node) (key : String) :
+    key ∈ storedNames a ↔ ∃ i : Nat, a[i]?.map Node.prf = some (.stored key) := by
+  unfold storedNames
+  rw [← Array.foldr_toList]
+  simp only [Option.map_eq_some_iff, ← Array.getElem?_toList]
+  generalize a.toList = l
+  have aux : (∃ i : Nat, ∃ n, l[i]? = some n ∧ n.prf = .stored key) ↔
+      ∃ n ∈ l, n.prf = .stored key := by
+    simp only [List.mem_iff_getElem?]
+    grind
+  rw [aux]
+  clear aux
+  induction l with
+  | nil => simp
+  | cons n ns ih =>
+    have split : (∃ z ∈ n :: ns, z.prf = .stored key) ↔ n.prf = .stored key ∨ ∃ z ∈ ns, z.prf = .stored key := by
+      simp only [List.mem_cons]; grind
+    rw [List.foldr_cons,split]
+    cases h : n.prf <;> simp [ih,eq_comm (a := key)]
+
+/-- The executable loader sees precisely the references in the input proof. -/
+theorem storedNames_exact (p : Prf) (key : String) :
+    key ∈ storedNames (linearize p) ↔ Subproof p (.stored key) :=
+  (stored_iff _ _).trans (linearize_exact p _)
+
 end HOL.Export.Graph

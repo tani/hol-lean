@@ -29,16 +29,21 @@ def tyWitnessName (tyname : String) : String := "new_basic_type_definition:" ++ 
 def mkContext' (T : Theory) (stored tyWitness : String → Option Thm) : Context := Id.run do
   let mut consts := {}
   let mut types := {}
+  let mut signature : Replay.Signature := {}
   for d in T.decls do
-    for (c, σ) in d.tmConsts do consts := consts.insert c (d, σ)
-    for (c, _) in d.tyConsts do types := types.insert c d
-  return { consts, types, stored, tyWitness }
+    for (c, σ) in d.tmConsts do
+      consts := consts.insert c (d, σ)
+      signature := signature.insert (false,c)
+    for (c, _) in d.tyConsts do
+      types := types.insert c d
+      signature := signature.insert (true,c)
+  return { consts, types, signature, stored, tyWitness }
 
 /-- Run a translation in the theory `T`. -/
 def runTrans {α : Type} (T : Theory) (stored tyWitness : String → Option Thm) (auxPrefix : Name)
     (x : TransM α) : MetaM α :=
-  withOptions (fun o => maxHeartbeats.set (maxRecDepth.set o 100000) 0) <|
-  withTheReader Core.Context (fun c => { c with maxHeartbeats := 0, maxRecDepth := 100000 }) do
+  withOptions (fun o => maxHeartbeats.set o 0) <|
+  withTheReader Core.Context (fun c => { c with maxHeartbeats := 0 }) do
     (x.run (mkContext' T stored tyWitness)).run' { auxPrefix }
 
 /-- Set the names and kinds of the binders for the type variables. -/

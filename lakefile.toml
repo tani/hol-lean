@@ -10,7 +10,7 @@ rev = "v4.37.1"
 [[lean_lib]]
 name = "HOL"
 roots = []
-globs = ["HOL", "HOL.ExportGraph", "HOL.Mathlib.+", "HOL.Library.Counterparts.+", "HOL.Library.Export", "HOL.Library.Export.+"]
+globs = ["HOL", "HOL.ExportGraph", "HOL.ExportSchedule", "HOL.ExportFaithful", "HOL.Mathlib.+", "HOL.Library.Counterparts.+", "HOL.Library.Export", "HOL.Library.Export.+"]
 
 # Keep native plugins for the prover without linking Mathlib into each plugin.
 [[lean_lib]]

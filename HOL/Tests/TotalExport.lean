@@ -28,14 +28,65 @@ run_meta do
   let _ := result.correct
   unless (validated (← getEnv) r n).isSome do throwError "recheck failed"
 
--- Arbitrary user callbacks can return a fresh reference at every lookup.
--- No cycle detector based on previously seen names can stop this example.
+-- A legitimate definition from the kernel, one stored theorem, and the
+-- standard Lean interpretation. The definition proof is a separate input.
+run_meta do
+  let .constDef c rhs := Std.defT | throwError "expected defT"
+  let .ok (T,th) := HOL.Kernel.newBasicDefinition .initial
+    (Term.mkEq (.var c rhs.typeOf) rhs) | throwError "invalid definition"
+  unless T.decls.standard && (storedNames (linearize th.prf)).isEmpty do
+    throwError "expected standard theory and a leaf"
+  let store := fun k : String => if k == "truth_def" then some th else none
+  let n := `HOL.Tests.TotalExport.truthDef
+  let ref := th.store "truth_def"
+  withoutModifyingEnv do
+    mapConst "T" (mkConst ``True)
+    let some before := compile (← getMaps) th | throwError "missing statement"
+    mustFail "no proof of it was registered" (exportThm ref store n)
+    mapConst "T" (mkConst ``True) (some (mkConst ``T_def))
+    unless compile (← getMaps) th == some before do throwError "statement changed"
+    let receipt ← exportCertified ref store n
+    let _ := hol_export_correct (th := th) (key := "truth_def") receipt
+
+-- The proof field can disagree with the certified sequent even with no
+-- user declarations or stored references. The mismatch must be rejected.
 run_meta do
   let r := Thm.refl Theory.initial (.var "x" .bool) .bool ⟨.var _ rfl,rfl⟩
-  let chain := fun k : String => some (r.store (k ++ "x"))
-  let run := fun act => runTrans Theory.initial chain (fun _ => none) `limits act
-  mustFail "traversal limit" (run (Replay.trStored 5 "x"))
-  mustFail "recursion limit" (run (discard <| Replay.trPrf 0 r.prf))
+  let q := Thm.assume Theory.initial (.var "q" .bool) ⟨.var _ rfl,rfl⟩
+  let wrong := { r with prf := q.prf }
+  mustFail "proof object proves" (exportThm wrong (fun _ => none) `HOL.Tests.TotalExport.mismatch)
+
+-- Two stale entries force two restarts. Both branches reuse the same leaf.
+run_meta do
+  let leaf := Thm.refl Theory.initial (.var "x" .bool) .bool ⟨.var _ rfl,rfl⟩
+  let .ok left := HOL.Kernel.TRANS (leaf.store "leaf") leaf | throwError "left"
+  let .ok right := HOL.Kernel.TRANS leaf (leaf.store "leaf") | throwError "right"
+  let .ok root := HOL.Kernel.TRANS (left.store "left") (right.store "right") | throwError "root"
+  let store : String → Option Thm
+    | "root" => some root
+    | "left" => some left
+    | "right" => some right
+    | "leaf" => some leaf
+    | _ => none
+  withoutModifyingEnv do
+    addEntry (.exported "root" ``True.intro)
+    addEntry (.exported "leaf" `HOL.Tests.TotalExport.absent)
+    let r ← exportCertified (root.store "root") store `HOL.Tests.TotalExport.diamond
+    let _ := hol_export_correct (th := root) (key := "root") r
+    for key in ["leaf","left","right","root"] do
+      let some name := (← getMaps).exported[key]? | throwError "skipped {key}"
+      unless name != ``True.intro && (← getEnv).contains name do throwError "stale {key}"
+
+-- A chain longer than the former replayDepth parameter.
+set_option maxHeartbeats 0 in
+run_meta do
+  let load : Schedule.Load := fun n => do
+    let i ← n.toNat?
+    if i = 0 then return #[]
+    return #[{ prf := .stored (toString (i-1)), premises := [] }]
+  let some (.ok order) := Schedule.plan load ["100001"] | throwError "schedule failed"
+  unless order.length == 100002 && order.head?.map Prod.fst == some "0" do
+    throwError "missing dependency"
 
 -- Equal hashes are insufficient, including for stored references.
 run_meta do
@@ -52,7 +103,7 @@ run_meta do
   let a := mkConst ``True
   let b := mkConst ``False
   let flip := fun e : Expr => if e == a then b else a
-  unless unfoldRounds flip 4 a == a && unfoldRounds flip 5 a == b do
+  unless present flip [`a,`b,`c] a == a && present flip [`a,`b,`c,`d] a == b do
     throwError "presentation budget"
 
 

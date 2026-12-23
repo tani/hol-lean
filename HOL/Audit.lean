@@ -2,6 +2,8 @@ import HOL.Semantics.Extension
 import HOL.Export.Correctness
 import HOL.Export.Total
 import HOL.ExportGraph
+import HOL.ExportSchedule
+import HOL.ExportFaithful
 import HOL.Fibres
 import HOL.Kernel.CTerm
 import HOL.Library.Export
@@ -193,6 +195,46 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 /-- info: 'HOL.Export.Graph.linearize_ordered' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.Export.Graph.linearize_ordered
+
+/-- info: 'HOL.Export.Graph.linearize_exact' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Graph.linearize_exact
+
+/-- info: 'HOL.Export.Graph.storedNames_exact' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Graph.storedNames_exact
+
+/-- info: 'HOL.Export.Schedule.plan_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Schedule.plan_total
+
+/-- info: 'HOL.Export.Schedule.fromStore_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Schedule.fromStore_total
+
+/-- info: 'HOL.Export.Statement.Chain.holds_iff' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.Chain.holds_iff
+
+/-- info: 'HOL.Export.Statement.prepare_total' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.prepare_total
+
+/-- info: 'HOL.Export.Statement.receipt_faithful' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.receipt_faithful
+
+/-- info: 'HOL.Export.Statement.Faithful.withProof' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.Faithful.withProof
+
+/-- info: 'HOL.Export.Schedule.retries_lt' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Schedule.retries_lt
+
+/-- info: 'HOL.Export.Statement.Faithful.missing_certificate' depends on axioms: [propext, Classical.choice, Quot.sound] -/
+#guard_msgs (whitespace := lax) in
+#print axioms HOL.Export.Statement.Faithful.missing_certificate
 
 /-- info: 'HOL.Export.Graph.linearize_correct' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in

@@ -67,16 +67,21 @@ where
     if !spine then modify (·.insert e r)
     return r
 
-/-- Presentation is optional. Even non-normalizing user rules cannot
-    make this pass loop. The kernel checks the final equality as usual. -/
-def unfoldRounds (step : Expr → Expr) : Nat → Expr → Expr
-  | 0, e => e
-  | n + 1, e =>
-    let e' : Expr := (unfoldPass step e).run' {}
-    if e' == e then e else unfoldRounds step n e'
+/-- One traversal for primitive connectives and one per registered definition.
+    Presentation need not reach a fixed point. Its equality is checked by Lean. -/
+def present (step : Expr → Expr) (symbols : List Name) (e : Expr) : Expr :=
+  let pass (a : Expr) : Expr := (unfoldPass step a).run' {}
+  go pass symbols (pass e)
+where
+  go (pass : Expr → Expr) : List Name → Expr → Expr
+    | [], a => a
+    | _ :: ns, a =>
+      let b := pass a
+      if b == a then a else go pass ns b
 
 def unfoldNative (e : Expr) : CoreM Expr := do
-  return unfoldRounds (unfoldRoot (← getEnv) (← getMaps).unfolds) (← readThe Core.Context).maxRecDepth e
+  let unfolds := (← getMaps).unfolds
+  return present (unfoldRoot (← getEnv) unfolds) unfolds.toList e
 
 /-- The native form `s'` of a closed statement `s`, and a proof of `s = s'`. -/
 def clean (s : Expr) : MetaM (Expr × Expr) := do

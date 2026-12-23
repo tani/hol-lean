@@ -1,4 +1,4 @@
-import HOL.Export.Prf
+import HOL.Export.Schedule
 import HOL.Export.Clean
 /-
 Translation of HOL proofs to Lean proofs, to be checked by Lean's kernel.
@@ -53,6 +53,8 @@ structure Context where
   consts : HashMap String (Decl × Ty)
   /-- the declaration introducing a type constructor -/
   types : HashMap String Decl
+  /-- The finite signature. The tag separates type and term names. -/
+  signature : HashSet (Bool × String) := {}
   stored : String → Option Thm
   /-- the theorem `⊢ P x` from which a type was defined -/
   tyWitness : String → Option Thm
@@ -135,31 +137,43 @@ structure Vars where
   hyps : Array FVarId := #[]
   seen : HashSet FVarId := {}
 
+/-- newVar allocates consecutive indices. A term's type and inhabitance
+    proof and a hypothesis's statement precede the variable itself. The
+    type/instance pair is handled together without following its back edge.
+    Use the allocation order to avoid copying the whole variable table. -/
+private def varIndex (id : FVarId) : TransM Nat := do
+  let .num _ i := id.name | throwError "hol export: unknown variable"
+  return i
+
 /-- The variables of an expression, including those of their types. -/
-def collectAt (level : Nat) (vs : Vars) (e : Expr) : TransM Vars := do
+def collectAt (bound : Nat) (vs : Vars) (e : Expr) : TransM Vars := do
   if !e.hasFVar then return vs
-  let level + 1 := level | throwError "hol export: cyclic variable dependency"
   let mut vs := vs
   for id in (collectFVars {} e).fvarIds do
     if vs.seen.contains id then continue
-    let i ← varInfo id
-    match i.kind with
-    | .tyvar | .tyinst =>
-      let t := if i.kind == .tyvar then id else i.other.fvarId!
-      let inst := if i.kind == .tyvar then i.other.fvarId! else id
-      vs := { vs with types := vs.types.push t, seen := (vs.seen.insert t).insert inst }
-    | .term =>
-      vs := { vs with seen := vs.seen.insert id }
-      vs ← collectAt level vs i.type
-      vs := { vs with terms := vs.terms.push id }
-    | .hyp =>
-      vs := { vs with seen := vs.seen.insert id }
-      vs ← collectAt level vs i.type
-      vs := { vs with hyps := vs.hyps.push id }
+    let idx ← varIndex id
+    if _h : idx < bound then
+      let i ← varInfo id
+      match i.kind with
+      | .tyvar | .tyinst =>
+        let t := if i.kind == .tyvar then id else i.other.fvarId!
+        let inst := if i.kind == .tyvar then i.other.fvarId! else id
+        vs := { vs with types := vs.types.push t, seen := (vs.seen.insert t).insert inst }
+      | .term =>
+        vs := { vs with seen := vs.seen.insert id }
+        vs ← collectAt idx vs i.type
+        vs := { vs with terms := vs.terms.push id }
+      | .hyp =>
+        vs := { vs with seen := vs.seen.insert id }
+        vs ← collectAt idx vs i.type
+        vs := { vs with hyps := vs.hyps.push id }
+    else throwError "hol export: cyclic or unknown variable"
   return vs
+termination_by bound
 
 /-- A hypothesis depends on terms, terms on types, and types on no variables. -/
-def collect (vs : Vars) (e : Expr) : TransM Vars := collectAt 3 vs e
+def collect (vs : Vars) (e : Expr) : TransM Vars := do
+  collectAt (← get).vars.size vs e
 
 /-- All variables in their final order: types by name, each followed by its
 instance, then terms by name, then hypotheses. -/
@@ -200,24 +214,26 @@ def explicit : Expr → Expr
 /-- Simultaneous substitution for some type and term variables; type variables
 are given together with their instances.  Term variables follow their types and
 hypotheses follow their statements. -/
-def substAt (level : Nat) (seed : HashMap FVarId Expr) (e : Expr) : StateT (HashMap FVarId Expr) TransM Expr := do
+def substAt (bound : Nat) (seed : HashMap FVarId Expr) (e : Expr) : StateT (HashMap FVarId Expr) TransM Expr := do
   if !e.hasFVar then return e
-  let level + 1 := level | throwError "hol export: cyclic substitution dependency"
   let substVar (id : FVarId) : StateT (HashMap FVarId Expr) TransM Expr := do
     if let some r := (← get)[id]? then return r
     let r ← match seed[id]? with
       | some r => pure r
       | none =>
-        let i ← varInfo id
-        match i.kind with
-        | .tyvar | .tyinst => pure (.fvar id)
-        | .term =>
-          let t ← substAt level seed i.type
-          if t == i.type then pure (.fvar id)
-          else termVar i.name t (← substAt level seed i.other)
-        | .hyp =>
-          let c ← substAt level seed i.type
-          if c == i.type then pure (.fvar id) else hypVar c
+        let idx ← varIndex id
+        if _h : idx < bound then
+          let i ← varInfo id
+          match i.kind with
+          | .tyvar | .tyinst => pure (.fvar id)
+          | .term =>
+            let t ← substAt idx seed i.type
+            if t == i.type then pure (.fvar id)
+            else termVar i.name t (← substAt idx seed i.other)
+          | .hyp =>
+            let c ← substAt idx seed i.type
+            if c == i.type then pure (.fvar id) else hypVar c
+        else throwError "hol export: cyclic or unknown variable"
     modify (·.insert id r)
     return r
   let mut changed := false
@@ -228,8 +244,10 @@ def substAt (level : Nat) (seed : HashMap FVarId Expr) (e : Expr) : StateT (Hash
   return e.replace fun
     | .fvar id => m[id]?
     | e => if e.hasFVar then none else some e
-def substExpr (seed : HashMap FVarId Expr) (e : Expr) : StateT (HashMap FVarId Expr) TransM Expr :=
-  substAt 3 seed e
+termination_by bound
+
+def substExpr (seed : HashMap FVarId Expr) (e : Expr) : StateT (HashMap FVarId Expr) TransM Expr := do
+  substAt (← getThe State).vars.size seed e
 
 /-! ### Theorems and definitions in Lean -/
 
@@ -375,52 +393,292 @@ def binderName (x : String) (body : Term) : String :=
     | .comb (.const "?" _) (.abs y _ (.comb _ (.var y' _))) => if y == y' then y else "z"
     | _ => "z"
 
-/- A user-supplied lookup function need not describe a finite graph.
-   Decrease depth on recursive calls. The separate explicit stack for stored
-   proofs has a finite step bound, including the case of infinitely many
-   fresh names. Exhaustion is reported as an error, never as a theorem. -/
 namespace Replay
-mutual
 
-/-- Translation of a type, with a proof that it is nonempty. -/
-def trTy (depth : Nat) (τ : Ty) : TransM (Expr × Expr) := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trTy"
+/-- Symbol resolution is the only way replay can enter another definition.
+    It is separate from recursion on term/type syntax and proof scheduling. -/
+structure Resolver where
+  typeMap : String → TransM TypeMap
+  constMap : String → TransM (ConstMap × Ty)
+
+/-- Translate a type and construct its Nonempty witness. -/
+def trTy (rsl : Resolver) (τ : Ty) : TransM (Expr × Expr) := do
   if let some r := (← get).types[τ]? then return r
   let r ← match τ with
     | .var a => tyVar a
     | .bool => pure (.sort 0, .const ``ne_prop [])
     | .fn a b => do
-      let (a, _) ← trTy depth a
-      let (b, i) ← trTy depth b
+      let (a, _) ← trTy rsl a
+      let (b, i) ← trTy rsl b
       pure (.forallE `a a b .default, mkApp3 (.const ``ne_fun []) a b i)
     | .app c l => do
       let mut args := #[]
-      for t in l do
-        let (t, i) ← trTy depth t
+      for _h : t in l do
+        let (t, i) ← trTy rsl t
         args := (args.push t).push i
-      let m ← typeMap depth c
+      let m ← rsl.typeMap c
       pure (applyTemplate m.type args, applyTemplate m.inst args)
   modify fun s => { s with types := s.types.insert τ r }
   return r
 
-/-- The counterpart of a type constructor, defined now if there is none. -/
-def typeMap (depth : Nat) (c : String) : TransM TypeMap := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in typeMap"
-  match (← getMaps).types[c]?, (← read).types[c]? with
-  | some m, _ => return m
-  | none, some (.typeDef _ abs rep vs P x) =>
-    if (← get).localPrefix?.isSome then throwError "hol export: the type '{c}' has no {
-      ""}counterpart in Lean yet, and a tactic cannot define it"
-    defineType depth c abs rep vs P x
-    match (← getMaps).types[c]? with
-    | some m => return m
-    | none => throwError "hol export: type {c}"
-  | none, _ => throwError "hol export: the type constructor '{c}' has no definition; {
-      ""}register a Lean type with `hol_map_type`"
+/-- Instantiate a constant at the occurrence type. -/
+def trConst (rsl : Resolver) (c : String) (ty : Ty) : TransM Expr := do
+  if let some r := (← get).constsAt[(c, ty)]? then return r
+  let r ← if c = "=" then do
+      let .fn a _ := ty | throwError "hol export: type of ="
+      pure (.app (.const ``Eq [1]) (← trTy rsl a).1)
+    else do
+      let (m, σ) ← rsl.constMap c
+      let some i := matchTy σ ty {} | throwError "hol export: type of '{c}'"
+      let mut args := #[]
+      for v in sortedVars σ do
+        let (t, inst) ← trTy rsl (i.getD v .bool)
+        args := (args.push t).push inst
+      pure (applyTemplate m.value args)
+  modify fun s => { s with constsAt := s.constsAt.insert (c, ty) r }
+  return r
 
-/-- Define a Lean type for the HOL type definition of `c` from `⊢ P x`. -/
-def defineType (depth : Nat) (c abs rep : String) (vs : List String) (P x : Term) : TransM Unit := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in defineType"
+/-- Translate the strict subterms only. A cache hit requires exact syntax and scope. -/
+def trTm (rsl : Resolver) (env : List (String × Ty)) (t : Term) : TransM Expr := do
+  let compute (_ : Unit) : TransM Expr := do
+    match t with
+    | .var x ty =>
+      match env.findIdx? (· == (x, ty)) with
+      | some k => return .bvar k
+      | none =>
+        let (ty, i) ← trTy rsl ty
+        termVar x ty i
+    | .const c ty => trConst rsl c ty
+    | .comb s t => return .app (← trTm rsl env s) (← trTm rsl env t)
+    | .abs x ty t => return .lam (.mkSimple (binderName x t)) (← trTy rsl ty).1 (← trTm rsl ((x, ty) :: env) t) .default
+  unless t matches .comb .. | .abs .. do return ← compute ()
+  -- the table is taken out of the state, so that it is changed in place
+  let tb ← modifyGet fun s => (s.tmHashes, { s with tmHashes := .mk ∅ })
+  let (h, tb) := hashFast t tb
+  modify fun s => { s with tmHashes := tb }
+  let key := (h.1, hash env)
+  if let some (u, env', e) := (← get).terms[key]? then
+    if env = env' && @decide _ (Term.fastEq t u) then return e
+  let e ← compute ()
+  modify fun s => { s with terms := s.terms.insert key (t, env, e) }
+  return e
+
+def trGiven (rsl : Resolver) (what : String) (φ : Term) (tvs : List String) (proof : Expr) : TransM Res := do
+  let concl ← trTm rsl [] φ
+  let mut xs := #[]
+  for v in tvs do
+    let (t, i) ← tyVar v
+    xs := (xs.push t).push i
+  xs := xs ++ (← collect {} concl).terms.map .fvar
+  let p ← match (← get).certified[what]? with
+    | some p => pure p
+    | none =>
+      let p ← certify what (← abstractVars true xs concl) proof
+      modify fun s => { s with certified := s.certified.insert what p }
+      pure p
+  return { concl, proof := p.beta xs }
+
+def trDefinition (rsl : Resolver) (c : String) : TransM Res := do
+  let (m, σ) ← rsl.constMap c
+  let some (.constDef _ rhs, _) := (← read).consts[c]? | throwError "hol export: '{c}' is not defined"
+  let some p := m.proof?
+    | throwError "hol export: a proof uses the definition of '{c}', but no proof of it was {
+      ""}registered.  Statement:{indentExpr (← trTm rsl [] (Term.mkEq (.const c σ) rhs))}"
+  trGiven rsl s!"the definition of '{c}'" (Term.mkEq (.const c σ) rhs) (sortedVars σ) p
+
+def trTypeDef (rsl : Resolver) (n : String) (repAbs : Bool) : TransM Res := do
+  let some (.typeDef _ abs rep vs P _) := (← read).types[n]?
+    | throwError "hol export: '{n}' is not a defined type"
+  let c := if repAbs then rep else abs
+  let some φ := (Decl.typeDefAxioms n abs rep vs P)[if repAbs then 1 else 0]?
+    | throwError "hol export: type definition"
+  let (m, _) ← rsl.constMap c
+  let some p := m.proof?
+    | throwError "hol export: a proof uses the definition of the type '{n}', but no proof was {
+      ""}registered for '{c}'.  Statement:{indentExpr (← trTm rsl [] φ)}"
+  trGiven rsl s!"the constant '{c}' of a type definition" φ vs p
+
+def trAxiom (rsl : Resolver) (φ : Term) : TransM Res := do
+  let concl ← trTm rsl [] φ
+  let xs ← (← collect {} concl).sorted
+  let s ← abstractVars true xs concl
+  let axs := (← getMaps).axs
+  let mut found := none
+  for p in axs do
+    if (← inferType p) == s then found := some p; break
+  if found.isNone then
+    let (s', e) ← clean s
+    for p in axs do
+      if ← isDefEq (← inferType p) s' then found := some (← mkEqMPR e p); break
+  let some p := found
+    | throwError "hol export: unknown axiom; register a proof with `hol_map_axiom`{indentExpr s}"
+  return { concl, proof := p.beta xs }
+
+def trNode (rsl : Resolver) (p : Prf) (prems : List Res) : TransM Res := do
+  match p, prems with
+  | .refl t, _ =>
+    let (τ, _) ← trTy rsl t.typeOf
+    let t ← trTm rsl [] t
+    return { concl := mkEq' τ t t, proof := mkApp2 (.const ``Eq.refl [1]) τ t }
+  | .trans .., [p, q] =>
+    let (τ, s, t) ← destEq p.concl
+    let (_, _, u) ← destEq q.concl
+    return { concl := mkEq' τ s u, proof := mkApp6 (.const ``Eq.trans [1]) τ s t u p.proof q.proof }
+  | .mkComb .., [p, q] =>
+    let (τ, f, g) ← destEq p.concl
+    let (_, x, y) ← destEq q.concl
+    let (a, b) ← eqTypes τ
+    return {
+      concl := mkEq' b (.app f x) (.app g y)
+      proof := mkAppN (.const ``congr [1, 1]) #[a, b, f, g, x, y, p.proof, q.proof] }
+  | .abs x ty _, [p] =>
+    let (a, i) ← trTy rsl ty
+    let v ← termVar x a i
+    let (b, l, r) ← destEq p.concl
+    let lam (e : Expr) : Expr := .lam (.mkSimple x) a (e.abstract #[v]) .default
+    let l := lam l
+    let r := lam r
+    return {
+      concl := mkEq' (.forallE `a a b .default) l r
+      proof := mkApp5 (.const ``Export.abs []) a b l r (lam p.proof) }
+  | .beta t, _ =>
+    let .comb (.abs _ _ b) _ := t | throwError "hol export: BETA"
+    let (τ, _) ← trTy rsl b.typeOf
+    let t ← trTm rsl [] t
+    let b ← trTm rsl [] b
+    return { concl := mkEq' τ t b, proof := mkApp2 (.const ``Eq.refl [1]) τ b }
+  | .assume t, _ =>
+    let c ← trTm rsl [] t
+    return { concl := c, proof := ← hypVar c }
+  | .eqMp .., [p, q] =>
+    let (_, a, b) ← destEq p.concl
+    return { concl := b, proof := mkApp4 (.const ``Eq.mp [0]) a b p.proof q.proof }
+  | .deductAntisym .., [p, q] =>
+    let imp (c : Expr) (e : Expr) : TransM Expr := do
+      return .lam `h c (e.abstract #[← hypVar c]) .default
+    return {
+      concl := mkEq' (.sort 0) p.concl q.concl
+      proof := mkApp4 (.const ``deduct []) p.concl q.concl
+        (← imp p.concl q.proof) (← imp q.concl p.proof) }
+  | .instType i _, [p] =>
+    let mut seed : HashMap FVarId Expr := {}
+    for (τ, a) in i.reverse do -- the first pair for a variable counts
+      let (t, inst) ← tyVar a
+      let (t', inst') ← trTy rsl τ
+      seed := (seed.insert t.fvarId! t').insert inst.fvarId! inst'
+    subst seed p
+  | .inst θ _, [p] =>
+    let mut seed : HashMap FVarId Expr := {}
+    for (t, x, ty) in θ.reverse do
+      let (a, i) ← trTy rsl ty
+      seed := seed.insert (← termVar x a i).fvarId! (← trTm rsl [] t)
+    subst seed p
+  | .ax φ, _ => trAxiom rsl φ
+  | .definition c, _ => trDefinition rsl c
+  | .typeDefAbsRep n, _ => trTypeDef rsl n false
+  | .typeDefRepAbs n, _ => trTypeDef rsl n true
+  | .stored n, _ =>
+    let some r := (← get).storedDone[n]? | throwError "hol export: stored theorem '{n}'"
+    return r
+  | _, _ => throwError "hol export: malformed proof"
+where
+  subst (seed : HashMap FVarId Expr) (p : Res) : TransM Res := do
+    let act := do return (← substExpr seed p.concl, ← substExpr seed p.proof)
+    let (concl, proof) ← act.run' {}
+    return { p with concl, proof }
+
+def trNodes (rsl : Resolver) (nodes : Array Node) : TransM Res := do
+  modify fun s => { s with tmHashes := .mk ∅, terms := {} }
+  let mut rs : Array Res := Array.mkEmpty nodes.size
+  for i in [0:nodes.size] do
+    let n := nodes[i]!
+    let mut copied := false -- does the step copy the proof of its premise?
+    if n.prf matches .inst .. | .instType .. | .abs .. | .deductAntisym .. then copied := true
+    if copied then
+      for j in n.premises do
+        let limit := if nodes[j]!.uses > 1 then cutShared else cutCopied
+        if rs[j]!.size > limit then rs := rs.set! j (← cut rs[j]!)
+    let prems := n.premises.map (rs[·]!)
+    let r ← trNode rsl n.prf prems
+    let size := prems.foldl (· + ·.size) 1
+    let depth := prems.foldl (max · ·.depth) 0 + 1
+    let mut r := { r with size, depth }
+    if n.premises.isEmpty then r := { r with size := 1, depth := 1 }
+    if i + 1 < nodes.size then
+      if size > cutMax || depth > cutDepth then r ← cut r
+    rs := rs.push r
+  match rs.back? with
+  | some r => return r
+  | none => throwError "hol export: empty proof"
+
+def storedStatement (rsl : Resolver) (th : Thm) : TransM (Expr × Array Expr × Expr) := do
+  let concl ← trTm rsl [] th.concl
+  let mut vs ← collect {} concl
+  for h in th.hyps do vs ← collect vs (← hypVar (← trTm rsl [] h))
+  let xs ← vs.sorted
+  return (concl, xs, ← abstractVars true xs concl)
+
+def knownProof (rsl : Resolver) (n : String) (th : Thm) : TransM (Option Expr) := do
+  let maps ← getMaps
+  if let some p := maps.thms[n]? then
+    let (_, _, s) ← storedStatement rsl th
+    return some (← certify s!"the theorem '{n}'" s p)
+  let some d := maps.exported[n]? | return none
+  let some info := (← getEnv).find? d | return none
+  let (_, _, s) ← storedStatement rsl th
+  return if info.type == s then some (.const d []) else none
+
+def finishStored (rsl : Resolver) (n : String) (th : Thm) (p : Expr) : TransM Unit := do
+  let (concl, xs, _) ← storedStatement rsl th
+  modify fun s => { s with storedDone := s.storedDone.insert n { concl, proof := p.beta xs } }
+
+/-- Resolve only the reachable dependency cone. Previously exported lemmas
+    are leaves, subject to a check against their actual declarations. If a
+    cached type is stale, remove that shortcut and reschedule. -/
+def trStored (rsl : Resolver) (root : String) : TransM Unit := do
+  if (← get).storedDone.contains root then return
+  let ctx ← read
+  let maps ← getMaps
+  let mut cached := maps.exported
+  for _ in [:maps.exported.size + 1] do
+    let done := (← get).storedDone
+    let load := Schedule.fromStore ctx.stored fun n =>
+      done.contains n || maps.thms.contains n || cached.contains n
+    let some plan := Schedule.plan load [root] | throwError "hol export: no schedule"
+    let jobs ← match plan with
+      | .ok jobs => pure jobs
+      | .error msg => throwError msg
+    let mut retry := false
+    for (n, nodes) in jobs do
+      if (← get).storedDone.contains n then continue
+      let some th := ctx.stored n | throwError "hol export: no theorem is stored as '{n}'"
+      if let some p ← knownProof rsl n th then
+        finishStored rsl n th p
+      else if cached.contains n then
+        cached := cached.erase n
+        retry := true
+        break
+      else
+        let saved := ((← get).auxPrefix, (← get).auxIdx)
+        let (_, xs, s) ← storedStatement rsl th
+        let name ← storedName n
+        modify fun s => { s with auxPrefix := name, auxIdx := 0 }
+        let r ← trNodes rsl nodes
+        modify fun s => { s with auxPrefix := saved.1, auxIdx := saved.2 }
+        addThm name s (← abstractVars false xs (← closeProof xs r.proof))
+        if (← get).localPrefix?.isNone then addEntry (.exported n name)
+        finishStored rsl n th (.const name [])
+    unless retry do return
+  throwError "hol export: stale cache entry was not removed"
+
+/-- Replay the scheduled dependencies before the root. -/
+def trPrf (rsl : Resolver) (p : Prf) : TransM Res := do
+  let nodes := linearize p
+  for n in storedNames nodes do trStored rsl n
+  trNodes rsl nodes
+
+/-- Construct the subtype and the abstraction and representation theorems. -/
+def defineType (rsl : Resolver) (c abs rep : String) (vs : List String) (P x : Term) : TransM Unit := do
   let some w := (← read).tyWitness c
     | throwError "hol export: the theorem from which the type '{c}' was defined is not known"
   unless w.hyps.isEmpty && w.concl = .comb P x do
@@ -428,11 +686,11 @@ def defineType (depth : Nat) (c abs rep : String) (vs : List String) (P x : Term
   let saved := ((← get).auxPrefix, (← get).auxIdx)
   let tyName ← freshName ((← read).autoRoot ++ `Types ++ Name.mkSimple c)
   modify fun s => { s with auxPrefix := tyName, auxIdx := 0 }
-  let r ← trPrf depth w.prf
+  let r ← trPrf rsl w.prf
   modify fun s => { s with auxPrefix := saved.1, auxIdx := saved.2 }
-  let P' ← trTm depth [] P
-  let x' ← trTm depth [] x
-  let (a, _) ← trTy depth (Decl.repTy P)
+  let P' ← trTm rsl [] P
+  let x' ← trTm rsl [] x
+  let (a, _) ← trTy rsl (Decl.repTy P)
   -- `∃ x, P x`; variables of `x` do not matter
   let exProof := mkApp4 (.const ``Exists.intro [1]) a P' x' r.proof
   let ex ← cut { concl := mkApp2 (.const ``Exists [1]) a P', proof := exProof }
@@ -466,24 +724,56 @@ def defineType (depth : Nat) (c abs rep : String) (vs : List String) (P x : Term
     proof? := some (← tmpl (mkApp3 (.const ``rep_abs_sub []) a P' ex.proof)) })
   modify fun s => { s with checked := s.checked.insert abs |>.insert rep }
 
-/-- The counterpart of a constant, defined now if there is none. -/
-def constMap (depth : Nat) (c : String) : TransM (ConstMap × Ty) := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in constMap"
+def typeMap (rsl : Resolver) (c : String) : TransM TypeMap := do
+  match (← getMaps).types[c]?, (← read).types[c]? with
+  | some m, _ => return m
+  | none, some (.typeDef _ abs rep vs P x) =>
+    if (← get).localPrefix?.isSome then throwError "hol export: the type '{c}' has no {
+      ""}counterpart in Lean yet, and a tactic cannot define it"
+    defineType rsl c abs rep vs P x
+    match (← getMaps).types[c]? with
+    | some m => return m
+    | none => throwError "hol export: type {c}"
+  | none, _ => throwError "hol export: the type constructor '{c}' has no definition; {
+      ""}register a Lean type with `hol_map_type`"
+
+def checkAuto (rsl : Resolver) (c : String) (m : ConstMap) (d : Decl) (σ : Ty) : TransM Unit := do
+  let mut args := #[]
+  for v in sortedVars σ do
+    let (t, i) ← tyVar v
+    args := (args.push t).push i
+  let ok ← match d with
+    | .constDef _ rhs => do
+      let v := applyTemplate m.value args
+      let .const n _ := v.getAppFn | pure false
+      let some (.defnInfo info) := (← getEnv).find? n | pure false
+      pure (info.value.beta v.getAppArgs == (← trTm rsl [] rhs))
+    | .typeDef n _ _ _ P _ => do
+      let tm ← rsl.typeMap n
+      let .const n _ := (applyTemplate tm.type args).getAppFn | pure false
+      let some (.defnInfo info) := (← getEnv).find? n | pure false
+      let (a, _) ← trTy rsl (Decl.repTy P)
+      pure (info.value.beta args == mkApp2 (.const ``Subtype [1]) a (← trTm rsl [] P))
+    | _ => pure false
+  unless ok do throwError "hol export: the Lean definition made earlier for '{c}' does not agree {
+    ""}with its HOL definition in the present theory"
+
+def constMap (rsl : Resolver) (c : String) : TransM (ConstMap × Ty) := do
   let some (d, σ) := (← read).consts[c]? | throwError "hol export: unknown constant '{c}'"
   match (← getMaps).consts[c]? with
   | some m =>
     -- an automatic definition from another run may belong to another theory
     if m.auto && !(← get).checked.contains c then
       modify fun s => { s with checked := s.checked.insert c }
-      checkAuto depth c m d σ
+      checkAuto rsl c m d σ
     return (m, σ)
   | none =>
     if (← get).localPrefix?.isSome then throwError "hol export: the constant '{c}' has no {
       ""}counterpart in Lean yet, and a tactic cannot define it"
     match d with
     | .constDef _ rhs =>
-      let rhs' ← trTm depth [] rhs
-      let (ty, _) ← trTy depth σ
+      let rhs' ← trTm rsl [] rhs
+      let (ty, _) ← trTy rsl σ
       let mut xs := #[]
       for v in sortedVars σ do
         let (t, i) ← tyVar v
@@ -498,7 +788,7 @@ def constMap (depth : Nat) (c : String) : TransM (ConstMap × Ty) := do
       modify fun s => { s with checked := s.checked.insert c }
       return (m, σ)
     | .typeDef n .. =>
-      discard <| typeMap depth n
+      discard <| rsl.typeMap n
       match (← getMaps).consts[c]? with
       | some m => return (m, σ)
       | none => throwError "hol export: the type '{n}' has a Lean counterpart, but '{c}' has none; {
@@ -506,356 +796,83 @@ def constMap (depth : Nat) (c : String) : TransM (ConstMap × Ty) := do
     | _ => throwError "hol export: the constant '{c}' has no definition; {
         ""}register a Lean term with `hol_map_const`"
 
-/-- Check that an existing automatic definition is that of the current theory. -/
-def checkAuto (depth : Nat) (c : String) (m : ConstMap) (d : Decl) (σ : Ty) : TransM Unit := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in checkAuto"
-  let mut args := #[]
-  for v in sortedVars σ do
-    let (t, i) ← tyVar v
-    args := (args.push t).push i
-  let ok ← match d with
-    | .constDef _ rhs => do
-      let v := applyTemplate m.value args
-      let .const n _ := v.getAppFn | pure false
-      let some (.defnInfo info) := (← getEnv).find? n | pure false
-      pure (info.value.beta v.getAppArgs == (← trTm depth [] rhs))
-    | .typeDef n _ _ _ P _ => do
-      let tm ← typeMap depth n
-      let .const n _ := (applyTemplate tm.type args).getAppFn | pure false
-      let some (.defnInfo info) := (← getEnv).find? n | pure false
-      let (a, _) ← trTy depth (Decl.repTy P)
-      pure (info.value.beta args == mkApp2 (.const ``Subtype [1]) a (← trTm depth [] P))
-    | _ => pure false
-  unless ok do throwError "hol export: the Lean definition made earlier for '{c}' does not agree {
-    ""}with its HOL definition in the present theory"
+abbrev Signature := HashSet (Bool × String)
 
-/-- Translation of a constant at the type `ty`. -/
-def trConst (depth : Nat) (c : String) (ty : Ty) : TransM Expr := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trConst"
-  if let some r := (← get).constsAt[(c, ty)]? then return r
-  let r ← if c = "=" then do
-      let .fn a _ := ty | throwError "hol export: type of ="
-      pure (.app (.const ``Eq [1]) (← trTy depth a).1)
-    else do
-      let (m, σ) ← constMap depth c
-      let some i := matchTy σ ty {} | throwError "hol export: type of '{c}'"
-      let mut args := #[]
-      for v in sortedVars σ do
-        let (t, inst) ← trTy depth (i.getD v .bool)
-        args := (args.push t).push inst
-      pure (applyTemplate m.value args)
-  modify fun s => { s with constsAt := s.constsAt.insert (c, ty) r }
-  return r
+theorem erase_lt {s : Signature} {k : Bool × String} (h : k ∈ s) :
+    (s.erase k).size < s.size := by
+  have hn := _root_.Std.HashSet.isEmpty_eq_false_iff_exists_mem.mpr (Exists.intro k h)
+  simp [_root_.Std.HashSet.isEmpty_eq_size_eq_zero] at hn
+  rw [_root_.Std.HashSet.size_erase, ite_eq_left h]
+  omega
 
-/-- Translation of a term; `env` lists the bound variables, innermost first.  Common subterms are
-translated once. Hashes select a candidate only. Check both the term and its binding environment. -/
-def trTm (depth : Nat) (env : List (String × Ty)) (t : Term) : TransM Expr := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trTm"
-  unless t matches .comb .. | .abs .. do return ← trTmCore depth env t
-  -- the table is taken out of the state, so that it is changed in place
-  let tb ← modifyGet fun s => (s.tmHashes, { s with tmHashes := .mk ∅ })
-  let (h, tb) := hashFast t tb
-  modify fun s => { s with tmHashes := tb }
-  let key := (h.1, hash env)
-  if let some (u, env', e) := (← get).terms[key]? then
-    if env = env' && @decide _ (Term.fastEq t u) then return e
-  let e ← trTmCore depth env t
-  modify fun s => { s with terms := s.terms.insert key (t, env, e) }
-  return e
-
-def trTmCore (depth : Nat) (env : List (String × Ty)) (t : Term) : TransM Expr := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trTmCore"
-  match t with
-  | .var x ty =>
-    match env.findIdx? (· == (x, ty)) with
-    | some k => return .bvar k
-    | none =>
-      let (ty, i) ← trTy depth ty
-      termVar x ty i
-  | .const c ty => trConst depth c ty
-  | .comb s t => return .app (← trTm depth env s) (← trTm depth env t)
-  | .abs x ty t => return .lam (.mkSimple (binderName x t)) (← trTy depth ty).1 (← trTm depth ((x, ty) :: env) t) .default
-
-/-- The instance of a registered proof of a definition or an axiom, with statement
-`φ`, whose type variables are `tvs`. -/
-def trGiven (depth : Nat) (what : String) (φ : Term) (tvs : List String) (proof : Expr) : TransM Res := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trGiven"
-  let concl ← trTm depth [] φ
-  let mut xs := #[]
-  for v in tvs do
-    let (t, i) ← tyVar v
-    xs := (xs.push t).push i
-  xs := xs ++ (← collect {} concl).terms.map .fvar
-  let p ← match (← get).certified[what]? with
-    | some p => pure p
-    | none =>
-      let p ← certify what (← abstractVars true xs concl) proof
-      modify fun s => { s with certified := s.certified.insert what p }
-      pure p
-  return { concl, proof := p.beta xs }
-
-def trDefinition (depth : Nat) (c : String) : TransM Res := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trDefinition"
-  let (m, σ) ← constMap depth c
-  let some (.constDef _ rhs, _) := (← read).consts[c]? | throwError "hol export: '{c}' is not defined"
-  let some p := m.proof?
-    | throwError "hol export: a proof uses the definition of '{c}', but no proof of it was {
-      ""}registered.  Statement:{indentExpr (← trTm depth [] (Term.mkEq (.const c σ) rhs))}"
-  trGiven depth s!"the definition of '{c}'" (Term.mkEq (.const c σ) rhs) (sortedVars σ) p
-
-def trTypeDef (depth : Nat) (n : String) (repAbs : Bool) : TransM Res := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trTypeDef"
-  let some (.typeDef _ abs rep vs P _) := (← read).types[n]?
-    | throwError "hol export: '{n}' is not a defined type"
-  let c := if repAbs then rep else abs
-  let some φ := (Decl.typeDefAxioms n abs rep vs P)[if repAbs then 1 else 0]?
-    | throwError "hol export: type definition"
-  let (m, _) ← constMap depth c
-  let some p := m.proof?
-    | throwError "hol export: a proof uses the definition of the type '{n}', but no proof was {
-      ""}registered for '{c}'.  Statement:{indentExpr (← trTm depth [] φ)}"
-  trGiven depth s!"the constant '{c}' of a type definition" φ vs p
-
-def trAxiom (depth : Nat) (φ : Term) : TransM Res := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trAxiom"
-  let concl ← trTm depth [] φ
-  let xs ← (← collect {} concl).sorted
-  let s ← abstractVars true xs concl
-  let axs := (← getMaps).axs
-  let mut found := none
-  for p in axs do
-    if (← inferType p) == s then found := some p; break
-  if found.isNone then
-    let (s', e) ← clean s
-    for p in axs do
-      if ← isDefEq (← inferType p) s' then found := some (← mkEqMPR e p); break
-  let some p := found
-    | throwError "hol export: unknown axiom; register a proof with `hol_map_axiom`{indentExpr s}"
-  return { concl, proof := p.beta xs }
-
-/-- Translate a proof whose stored theorems have been translated. -/
-def trNodes (depth : Nat) (nodes : Array Node) : TransM Res := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trNodes"
-  modify fun s => { s with tmHashes := .mk ∅, terms := {} }
-  let mut rs : Array Res := Array.mkEmpty nodes.size
-  for i in [0:nodes.size] do
-    let n := nodes[i]!
-    let mut copied := false -- does the step copy the proof of its premise?
-    if n.prf matches .inst .. | .instType .. | .abs .. | .deductAntisym .. then copied := true
-    if copied then
-      for j in n.premises do
-        let limit := if nodes[j]!.uses > 1 then cutShared else cutCopied
-        if rs[j]!.size > limit then rs := rs.set! j (← cut rs[j]!)
-    let prems := n.premises.map (rs[·]!)
-    let r ← trNode depth n.prf prems
-    let size := prems.foldl (· + ·.size) 1
-    let depth := prems.foldl (max · ·.depth) 0 + 1
-    let mut r := { r with size, depth }
-    if n.premises.isEmpty then r := { r with size := 1, depth := 1 }
-    if i + 1 < nodes.size then
-      if size > cutMax || depth > cutDepth then r ← cut r
-    rs := rs.push r
-  match rs.back? with
-  | some r => return r
-  | none => throwError "hol export: empty proof"
-
-/-- Translate the last step of a proof. -/
-def trNode (depth : Nat) (p : Prf) (prems : List Res) : TransM Res := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trNode"
-  match p, prems with
-  | .refl t, _ =>
-    let (τ, _) ← trTy depth t.typeOf
-    let t ← trTm depth [] t
-    return { concl := mkEq' τ t t, proof := mkApp2 (.const ``Eq.refl [1]) τ t }
-  | .trans .., [p, q] =>
-    let (τ, s, t) ← destEq p.concl
-    let (_, _, u) ← destEq q.concl
-    return { concl := mkEq' τ s u, proof := mkApp6 (.const ``Eq.trans [1]) τ s t u p.proof q.proof }
-  | .mkComb .., [p, q] =>
-    let (τ, f, g) ← destEq p.concl
-    let (_, x, y) ← destEq q.concl
-    let (a, b) ← eqTypes τ
-    return {
-      concl := mkEq' b (.app f x) (.app g y)
-      proof := mkAppN (.const ``congr [1, 1]) #[a, b, f, g, x, y, p.proof, q.proof] }
-  | .abs x ty _, [p] =>
-    let (a, i) ← trTy depth ty
-    let v ← termVar x a i
-    let (b, l, r) ← destEq p.concl
-    let lam (e : Expr) : Expr := .lam (.mkSimple x) a (e.abstract #[v]) .default
-    let l := lam l
-    let r := lam r
-    return {
-      concl := mkEq' (.forallE `a a b .default) l r
-      proof := mkApp5 (.const ``Export.abs []) a b l r (lam p.proof) }
-  | .beta t, _ =>
-    let .comb (.abs _ _ b) _ := t | throwError "hol export: BETA"
-    let (τ, _) ← trTy depth b.typeOf
-    let t ← trTm depth [] t
-    let b ← trTm depth [] b
-    return { concl := mkEq' τ t b, proof := mkApp2 (.const ``Eq.refl [1]) τ b }
-  | .assume t, _ =>
-    let c ← trTm depth [] t
-    return { concl := c, proof := ← hypVar c }
-  | .eqMp .., [p, q] =>
-    let (_, a, b) ← destEq p.concl
-    return { concl := b, proof := mkApp4 (.const ``Eq.mp [0]) a b p.proof q.proof }
-  | .deductAntisym .., [p, q] =>
-    let imp (c : Expr) (e : Expr) : TransM Expr := do
-      return .lam `h c (e.abstract #[← hypVar c]) .default
-    return {
-      concl := mkEq' (.sort 0) p.concl q.concl
-      proof := mkApp4 (.const ``deduct []) p.concl q.concl
-        (← imp p.concl q.proof) (← imp q.concl p.proof) }
-  | .instType i _, [p] =>
-    let mut seed : HashMap FVarId Expr := {}
-    for (τ, a) in i.reverse do -- the first pair for a variable counts
-      let (t, inst) ← tyVar a
-      let (t', inst') ← trTy depth τ
-      seed := (seed.insert t.fvarId! t').insert inst.fvarId! inst'
-    subst seed p
-  | .inst θ _, [p] =>
-    let mut seed : HashMap FVarId Expr := {}
-    for (t, x, ty) in θ.reverse do
-      let (a, i) ← trTy depth ty
-      seed := seed.insert (← termVar x a i).fvarId! (← trTm depth [] t)
-    subst seed p
-  | .ax φ, _ => trAxiom depth φ
-  | .definition c, _ => trDefinition depth c
-  | .typeDefAbsRep n, _ => trTypeDef depth n false
-  | .typeDefRepAbs n, _ => trTypeDef depth n true
-  | .stored n, _ =>
-    let some r := (← get).storedDone[n]? | throwError "hol export: stored theorem '{n}'"
-    return r
-  | _, _ => throwError "hol export: malformed proof"
-where
-  subst (seed : HashMap FVarId Expr) (p : Res) : TransM Res := do
-    let act := do return (← substExpr seed p.concl, ← substExpr seed p.proof)
-    let (concl, proof) ← act.run' {}
-    return { p with concl, proof }
-
-/-- Translate a proof, after the stored theorems it depends on. -/
-def trPrf (depth : Nat) (p : Prf) : TransM Res := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trPrf"
-  let nodes := linearize p
-  for n in storedNames nodes do trStored depth n
-  trNodes depth nodes
-
-/-- Translate the stored theorem `n` and those it depends on, with an explicit stack
-as chains of them can be long. -/
-def trStored (depth : Nat) (n : String) : TransM Unit := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in trStored"
-  let mut stack : List (String × Array Node × Bool) := [(n, #[], false)]
-  let mut active : HashSet String := {}
-  for _ in [:depth * depth] do
-    let (n, nodes, open_) :: rest := stack | break
-    if open_ then
-      -- everything below has been done
-      let some th := (← read).stored n | throwError "hol export: no theorem is stored as '{n}'"
-      let saved := ((← get).auxPrefix, (← get).auxIdx)
-      let (_, xs, s) ← storedStatement depth th
-      let name ← storedName n
-      modify fun s => { s with auxPrefix := name, auxIdx := 0 }
-      let r ← trNodes depth nodes
-      modify fun s => { s with auxPrefix := saved.1, auxIdx := saved.2 }
-      addThm name s (← abstractVars false xs (← closeProof xs r.proof))
-      if (← get).localPrefix?.isNone then addEntry (.exported n name)
-      finishStored depth n th (.const name [])
-      active := active.erase n
-      stack := rest
-    else if (← get).storedDone.contains n then stack := rest
+/-- Erasing a symbol along the current path prevents cyclic automatic
+    definitions. Sibling branches receive the original signature. -/
+def resolve (s : Signature) : Resolver := {
+  typeMap c := do
+    if _h : (true,c) ∈ s then typeMap (resolve (s.erase (true,c))) c
     else
-      let some th := (← read).stored n | throwError "hol export: no theorem is stored as '{n}'"
-      if let some p ← knownProof depth n th then
-        finishStored depth n th p
-        stack := rest
-      else
-        if th.prf = .stored n then throwError "hol export: the proof of '{n}' was not kept"
-        if active.contains n then throwError "hol export: the proof of '{n}' depends on itself"
-        active := active.insert n
-        let nodes := linearize th.prf
-        let missing := (storedNames nodes).map fun m => (m, #[], false)
-        stack := missing ++ (n, nodes, true) :: rest
-  unless stack.isEmpty do throwError "hol export: stored proof traversal limit exceeded"
+      let some m := (← getMaps).types[c]? | throwError "hol export: cyclic or unknown type '{c}'"
+      return m
+  constMap c := do
+    if _h : (false,c) ∈ s then constMap (resolve (s.erase (false,c))) c
+    else
+      let some (_,σ) := (← read).consts[c]? | throwError "hol export: unknown constant '{c}'"
+      let some m := (← getMaps).consts[c]? | throwError "hol export: cyclic constant '{c}'"
+      return (m,σ)
+}
+termination_by s.size
+decreasing_by all_goals exact erase_lt (by assumption)
 
-/-- Conclusion, variables and closed statement of a theorem. -/
-def storedStatement (depth : Nat) (th : Thm) : TransM (Expr × Array Expr × Expr) := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in storedStatement"
-  let concl ← trTm depth [] th.concl
-  let mut vs ← collect {} concl
-  for h in th.hyps do vs ← collect vs (← hypVar (← trTm depth [] h))
-  let xs ← vs.sorted
-  return (concl, xs, ← abstractVars true xs concl)
-
-/-- A registered proof, or a translation made earlier, for the same statement. -/
-def knownProof (depth : Nat) (n : String) (th : Thm) : TransM (Option Expr) := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in knownProof"
-  let maps ← getMaps
-  if let some p := maps.thms[n]? then
-    let (_, _, s) ← storedStatement depth th
-    return some (← certify s!"the theorem '{n}'" s p)
-  let some d := maps.exported[n]? | return none
-  let some info := (← getEnv).find? d | return none
-  let (_, _, s) ← storedStatement depth th
-  return if info.type == s then some (.const d []) else none
-
-def finishStored (depth : Nat) (n : String) (th : Thm) (p : Expr) : TransM Unit := do
-  let depth + 1 := depth | throwError "hol export: recursion limit in finishStored"
-  let (concl, xs, _) ← storedStatement depth th
-  modify fun s => { s with storedDone := s.storedDone.insert n { concl, proof := p.beta xs } }
-
-end
 end Replay
 
-/-- The same recursion limit used by runTrans. -/
-def replayDepth : Nat := 100000
+private def resolver : TransM Replay.Resolver := do return Replay.resolve (← read).signature
 
-def trTy (τ : Ty) : TransM (Expr × Expr) :=
-  Replay.trTy replayDepth τ
+def trTy (τ : Ty) : TransM (Expr × Expr) := do
+  Replay.trTy (← resolver) τ
 
-def typeMap (c : String) : TransM TypeMap :=
-  Replay.typeMap replayDepth c
+def typeMap (c : String) : TransM TypeMap := do
+  (← resolver).typeMap c
 
-def defineType (c abs rep : String) (vs : List String) (P x : Term) : TransM Unit :=
-  Replay.defineType replayDepth c abs rep vs P x
+def defineType (c abs rep : String) (vs : List String) (P x : Term) : TransM Unit := do
+  Replay.defineType (← resolver) c abs rep vs P x
 
-def constMap (c : String) : TransM (ConstMap × Ty) :=
-  Replay.constMap replayDepth c
+def constMap (c : String) : TransM (ConstMap × Ty) := do
+  (← resolver).constMap c
 
-def checkAuto (c : String) (m : ConstMap) (d : Decl) (σ : Ty) : TransM Unit :=
-  Replay.checkAuto replayDepth c m d σ
+def checkAuto (c : String) (m : ConstMap) (d : Decl) (σ : Ty) : TransM Unit := do
+  Replay.checkAuto (← resolver) c m d σ
 
-def trConst (c : String) (ty : Ty) : TransM Expr :=
-  Replay.trConst replayDepth c ty
+def trConst (c : String) (ty : Ty) : TransM Expr := do
+  Replay.trConst (← resolver) c ty
 
-def trTm (env : List (String × Ty)) (t : Term) : TransM Expr :=
-  Replay.trTm replayDepth env t
+def trTm (env : List (String × Ty)) (t : Term) : TransM Expr := do
+  Replay.trTm (← resolver) env t
 
-def trTmCore (env : List (String × Ty)) (t : Term) : TransM Expr :=
-  Replay.trTmCore replayDepth env t
+def trTmCore (env : List (String × Ty)) (t : Term) : TransM Expr := do
+  Replay.trTm (← resolver) env t
 
-def trGiven (what : String) (φ : Term) (tvs : List String) (proof : Expr) : TransM Res :=
-  Replay.trGiven replayDepth what φ tvs proof
+def trGiven (what : String) (φ : Term) (tvs : List String) (proof : Expr) : TransM Res := do
+  Replay.trGiven (← resolver) what φ tvs proof
 
-def trDefinition (c : String) : TransM Res :=
-  Replay.trDefinition replayDepth c
+def trDefinition (c : String) : TransM Res := do
+  Replay.trDefinition (← resolver) c
 
-def trTypeDef (n : String) (repAbs : Bool) : TransM Res :=
-  Replay.trTypeDef replayDepth n repAbs
+def trTypeDef (n : String) (repAbs : Bool) : TransM Res := do
+  Replay.trTypeDef (← resolver) n repAbs
 
-def trAxiom (φ : Term) : TransM Res :=
-  Replay.trAxiom replayDepth φ
+def trAxiom (φ : Term) : TransM Res := do
+  Replay.trAxiom (← resolver) φ
 
-def trNodes (nodes : Array Node) : TransM Res :=
-  Replay.trNodes replayDepth nodes
+def trNodes (nodes : Array Node) : TransM Res := do
+  Replay.trNodes (← resolver) nodes
 
-def trNode (p : Prf) (prems : List Res) : TransM Res :=
-  Replay.trNode replayDepth p prems
+def trNode (p : Prf) (prems : List Res) : TransM Res := do
+  Replay.trNode (← resolver) p prems
 
-def trPrf (p : Prf) : TransM Res :=
-  Replay.trPrf replayDepth p
+def trPrf (p : Prf) : TransM Res := do
+  Replay.trPrf (← resolver) p
 
-def trStored (n : String) : TransM Unit :=
-  Replay.trStored replayDepth n
+def trStored (n : String) : TransM Unit := do
+  Replay.trStored (← resolver) n
 
 end HOL.Export

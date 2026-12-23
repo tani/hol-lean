@@ -57,6 +57,6 @@ end HOL.Tests.Iterate
 
 /-! Single theorems of `iterate.ml` can be exported. -/
 hol_export NSUM_ADD as HOL.Tests.Iterate.nsum_add
-example (A : Type) [Nonempty A] (f g : A → Nat) (s : A → Prop) (h : HOL.Set.Finite s) :
-    HOL.Set.nsum s (fun x => f x + g x) = HOL.Set.nsum s f + HOL.Set.nsum s g :=
-  HOL.Tests.Iterate.nsum_add f g s h
+example (A : Type) [Nonempty A] (f g : A → Nat) (s : Finset A) :
+    (∑ x ∈ s, (f x + g x)) = s.sum f + s.sum g :=
+  HOL.Tests.Iterate.nsum_add f g s

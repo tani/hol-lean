@@ -193,11 +193,12 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 | `int` with `+` `-` `*` `pow` `<=` `<` `>=` `>` `max` `min`, `&n` | `Int`, the same, the cast of `n` |
 | `abs x`, `int_sgn x`, `x div y`, `x rem y` | `x.natAbs`, `x.sign`, `x / y`, `x % y` (Euclidean division) |
 | `a divides b`, `(x == y) (mod n)`, `coprime`, `gcd`, `lcm`, for `int` and `num` | `a ∣ b`, `x % n = y % n`, `gcd a b = 1`, `Int.gcd`, `Nat.gcd` etc. |
-| `x IN s`, `{x \| P x}` | `s x`, `fun x => P x`: a set is a function `A → Prop` |
-| `EMPTY` `UNIV` `INSERT` `DELETE` `UNION` `INTER` `DIFF` `UNIONS` `INTERS` `SUBSET` `PSUBSET` `DISJOINT` `SING` `IMAGE` `INJ` `SURJ` `BIJ` `CROSS` `pairwise` | functions of the namespace `HOL.Set` with the usual definitions |
-| `FINITE s` | `HOL.Set.Finite s`: some list has all elements of `s` |
-| `set_of_list l`, `m..n` | `fun x => x ∈ l`, `HOL.Set.segment m n` |
-| `nsum`, `isum`, `nproduct`, `iproduct` | `HOL.Set.nsum` etc., the sum of a list, 0 for infinite supports |
+| `x IN s`, `{x \| P x}` | `x ∈ s`, `{x \| P x}`; sets use `Set A`, plain predicates still use `A → Prop` |
+| `EMPTY` `UNIV` `INSERT` `DELETE` `UNION` `INTER` `DIFF` `SUBSET` `IMAGE` | Mathlib set operations |
+| `FINITE s`, `CARD s` | `s.Finite`, `s.ncard` when justified by finiteness, otherwise `HOL.Mathlib.card s` |
+| `m..n` | `Finset.Icc m n` coerced to a set |
+| `nsum`, `isum`, `sum` | Mathlib `finsum` (zero for infinite support), `Finset.sum` on finite intervals and finite-set binders |
+| `nproduct`, `iproduct` | `HOL.Set.nproduct`, `HOL.Set.iproduct` |
 | `A^N`, `x$i`, `finite_image`, `finite_sum`, `finite_prod` | `Fin (HOL.Vec.dim N) → A`, `HOL.Vec.nth x i`, `Fin ...`; `dim N` is the number of elements of `N` |
 
 * `real` is Mathlib's `ℝ`. `HOL/Mathlib/Construction.lean` replays the field and completeness proofs
@@ -209,7 +210,7 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 * `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`, `ASSOC`, `OUTL`, `CARD`, `ITSET`, `num_of_int` etc. are automatic, since HOL
   leaves their values open for some arguments, and nothing about these can be proved for a function of
   Lean. For the other arguments `HOL/Library/Counterparts/Lemmas.lean` says what `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`,
-  `CARD`, `ITSET` and `sum` are.
+  `CARD` and `ITSET` are. See also `HOL/Mathlib/Card.lean`.
 * `iterate`, `cartesian_product`, `lambda`, `pastecart`, `finite_diff`, `tybit0`, `prime`, cardinal comparisons and
   the rest are automatic too.
 * The statements are simplified a little, by unfolding and the rules tagged `hol_clean`. Conjuncts share their outer

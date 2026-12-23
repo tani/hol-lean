@@ -22,9 +22,25 @@ example (s t : Set α) : t.Finite ∧ s ⊆ t → s.Finite := by hol_light "MATC
 example (s t : Set α) : s.Finite ∧ t.Finite → (s ∪ t).Finite := by hol_light "SIMP_TAC[FINITE_UNION]"
 example (s : Finset α) : (∑ _i ∈ s, (0 : ℕ)) = 0 := by hol_light "REWRITE_TAC[NSUM_0]"
 example (s : Finset α) : (∑ _i ∈ s, (0 : ℝ)) = 0 := by hol_light "REWRITE_TAC[SUM_0]"
-example (s : Finset α) (f : α → ℤ) : (∑ i ∈ s, f i) = HOL.Set.isum (fun i => i ∈ s) f := by
+example (s : Finset α) (f : α → ℤ) : (∑ i ∈ s, f i) = ∑ᶠ i ∈ (s : Set α), f i := by
   hol_light "REWRITE_TAC[ETA_AX]"
 
+example (s : Set α) : (∑ᶠ _i ∈ s, (0 : ℝ)) = 0 := by hol_light "REWRITE_TAC[SUM_0]"
+
+-- Infinite domain, finite support, and infinite support respectively.
+example : (∑ᶠ i ∈ (Set.univ : Set ℕ), if i = 3 then (7 : ℕ) else 0) = 7 := by
+  have h := NSUM_DELTA 7 (Set.univ : Set ℕ) 3
+  simp only [Set.mem_univ, ite_true] at h
+  refine Eq.trans ?_ h
+  congr 1
+  funext i
+  congr 1
+  funext hi
+  by_cases he : i = 3 <;> simp [he]
+example : (∑ᶠ _i ∈ (Set.univ : Set ℕ), (1 : ℕ)) = 0 := by
+  apply NSUM_DEGENERATE
+  simpa using Set.infinite_univ (α := ℕ)
+
 run_meta HOL.Export.checkAxioms [``REAL_LE_MUL, ``realDouble, ``HOL.Mathlib.sqrt_eq, ``HOL.Mathlib.finite,
-  ``HOL.Mathlib.nsum, ``HOL.Mathlib.isum, ``HOL.Mathlib.real_sum]
+  ``HOL.Mathlib.card_eq_ncard, ``HOL.Export.St.sum_def, ``HOL.Mathlib.finset_sum]
 end MathlibIntegration

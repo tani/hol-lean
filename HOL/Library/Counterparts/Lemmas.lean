@@ -75,32 +75,8 @@ theorem MAP2_eq_zipWith {f : A → B → C} {l : List A} {m : List B} (h : l.len
 
 namespace Set
 
-theorem CARD_eq {s : A → Prop} (h : Finite s) : CARD s = (elems s).length := by
-  have h' : CARD s = (elems s).foldr (fun _ n => n + 1) 0 := itset_unique (fun _ _ _ => rfl) 0 h
-  rw [h']; generalize elems s = l
-  induction l with
-  | nil => rfl
-  | cons x l ih => rw [List.foldr_cons, ih]; rfl
-
-/-- The cardinality of the set of the elements of a list -/
-theorem CARD_mem {l : List A} (h : l.Nodup) : CARD (· ∈ l) = l.length :=
-  (CARD_eq ⟨l, fun _ h => h⟩).trans (elems_mem h).length_eq
-
 theorem ITSET_eq {f : A → B → B} (comm : ∀ x y z, f x (f y z) = f y (f x z)) (b : B) {s : A → Prop}
     (h : Finite s) : ITSET f s b = (elems s).foldr f b := itset_unique comm b h
-
-/-- A sum of real numbers over the elements of a list -/
-theorem sum_mem {l : List A} (h : l.Nodup) (f : A → ℝ) :
-    HOL.Const.sum (· ∈ l) f = l.foldr (fun x a => f x + a) 0 := by
-  induction l with
-  | nil =>
-    rw [show (fun x : A => x ∈ []) = empty from funext fun _ => eq_false List.not_mem_nil]
-    exact (HOL.Native.SUM_CLAUSES (B := A)).1 f
-  | cons x l ih =>
-    obtain ⟨hx, hl⟩ := List.nodup_cons.mp h
-    rw [show (fun y => y ∈ x :: l) = insert x (· ∈ l) from
-      funext fun _ => propext <| List.mem_cons.trans Or.comm]
-    rw [(HOL.Native.SUM_CLAUSES (A := A)).2 x f _ ⟨l, fun _ h => h⟩, ite_eq_right hx, ih hl]; rfl
 
 end Set
 

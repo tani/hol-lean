@@ -317,7 +317,7 @@ example (s : Nat → Prop) (h : Set.Finite s) : HOL.Const.CARD (Set.delete s 3) 
   hol_light "ASM_MESON_TAC[CARD_SUBSET; DELETE_SUBSET]" using h
 example (f : α → β) (s : α → Prop) (h : Set.Finite s) : Set.Finite (Set.image f s) := by
   hol_light "ASM_SIMP_TAC[FINITE_IMAGE]" using h
-example (n : Nat) : Set.nsum (Set.segment 1 n) (fun i => i) = n * (n + 1) / 2 := by
+example (n : Nat) : (∑ i ∈ Finset.Icc 1 n, i) = n * (n + 1) / 2 := by
   hol_light "REWRITE_TAC[NSUM_CLAUSES_NUMSEG] THEN SPEC_TAC(`n:num`,`n:num`) THEN INDUCT_TAC THEN
     ASM_REWRITE_TAC[NSUM_CLAUSES_NUMSEG] THEN ARITH_TAC"
 end

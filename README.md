@@ -97,10 +97,13 @@ example (s t : Set ℕ) : s ∩ t = t ∩ s := by hol_light "SET_TAC[]"
 example (s : Finset ℕ) : (∑ _i ∈ s, (0 : ℕ)) = 0 := by hol_light "REWRITE_TAC[NSUM_0]"
 ```
 
-HOL の `real` は Mathlib の `ℝ` に直接対応します。定理を変換し直す必要はありません。
+`HOL.Native.*` と `hol_export` は Mathlib の実数・集合・有限和を使う定理を直接生成します。
 
 ```lean
 example (x y : ℝ) : |x + y| ≤ |x| + |y| := HOL.Native.REAL_ABS_TRIANGLE x y
+example (s t : Set ℕ) : s ∩ t = t ∩ s := HOL.Native.INTER_COMM s t
+example (s : Finset ℕ) (f g : ℕ → ℝ) :
+    (∑ i ∈ s, (f i + g i)) = s.sum f + s.sum g := HOL.Native.SUM_ADD f g s
 ```
 
 対応範囲、更新手順は [docs/Mathlib.md](docs/Mathlib.md) を参照してください。
@@ -131,14 +134,15 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 |---|---|
 | `num`、`int` | `Nat`、`Int` |
 | `(A)list`、`(A)option`、`A+B`、`A#B`、`char` | `List A`、`Option A`、`A ⊕ B`、`A × B`、`UInt8` |
-| 集合 `A->bool`、`x IN s` | `A → Prop`、`s x`。演算は `HOL.Set.union` など |
-| `FINITE s` | `HOL.Set.Finite s`(要素をすべて含むリストがある) |
-| `nsum (1..n) f` | `HOL.Set.nsum (HOL.Set.segment 1 n) f` |
+| 集合 `A->bool`、`x IN s` | `Set A`、`x ∈ s`。通常の述語は `A → Prop` |
+| `FINITE s` | `s.Finite` |
+| `nsum (1..n) f` | `∑ i ∈ Finset.Icc 1 n, f i` |
+| `sum s f` | 一般の集合では `∑ᶠ i ∈ s, f i`、有限集合の引数では `s.sum f` |
 | `A^N`、`x$i` | `Fin (HOL.Vec.dim N) → A`、`HOL.Vec.nth x i` |
 | `real` | Mathlib の `ℝ` (`Real`) |
 | 実数の四則、`inv`、`pow`、`max`、`min`、比較、`&n` | `+` `-` `*` `/` `⁻¹` `^` `max` `min` `≤` `<`、自然数からの `↑n` と数字 |
 | `real_abs`、`real_of_int` | 絶対値、`ℤ` から `ℝ` へのキャスト |
-| `sqrt`、`sup`、`sum` など | HOL 独自の仕様を持つ `HOL.Const.sqrt` など。引数や値の実数型は `ℝ` |
+| `sqrt`、`sup` など | HOL 独自の仕様を持つ `HOL.Const.sqrt` など。引数や値の実数型は `ℝ` |
 
 ### 2. HOL の中だけの定理(`hol_prove` で登録したもの)
 
@@ -178,7 +182,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 [elan](https://github.com/leanprover/elan) があれば、次だけで済みます。試験と例も含みます。
 
 ```
-lake exe cache get Mathlib.Algebra.Field.MinimalAxioms Mathlib.Algebra.Order.CompleteField Mathlib.Analysis.Real.Sqrt Mathlib.Algebra.BigOperators.Group.Finset.Basic Mathlib.Data.Set.Finite.Basic
+lake exe cache get Mathlib.Algebra.Field.MinimalAxioms Mathlib.Algebra.Order.CompleteField Mathlib.Analysis.Real.Sqrt Mathlib.Algebra.BigOperators.Finprod Mathlib.Data.Set.Card Mathlib.Order.Interval.Finset.Nat
 lake build
 ```
 

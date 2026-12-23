@@ -33,16 +33,18 @@ example (a b : Int) : 0 ≤ (Int.gcd a b : Int) ∧ (Int.gcd a b : Int) ∣ a �
     ∃ x y, (Int.gcd a b : Int) = a * x + b * y := int_gcd a b
 example (a b : Nat) : a ∣ b ↔ ∃ x, b = a * x := divides a b
 
--- sets.ml: sets are predicates
-example (s t : A → Prop) : HOL.Set.Subset s t ↔ ∀ x, s x → t x := SUBSET s t
-example (s t : A → Prop) : HOL.Set.Finite t ∧ HOL.Set.Subset s t → HOL.Set.Finite s := FINITE_SUBSET s t
-example (s t : A → Prop) : HOL.Set.Subset s t ∧ HOL.Set.Finite t → HOL.Const.CARD s ≤ HOL.Const.CARD t :=
-  CARD_SUBSET s t
+-- sets.ml: set arguments are distinct from ordinary predicates
+example (s t : Set A) : s ⊆ t ↔ ∀ x ∈ s, x ∈ t := SUBSET s t
+example (s t : Set A) : s ∩ t = t ∩ s := INTER_COMM s t
+example (s t : Set A) : t.Finite ∧ s ⊆ t → s.Finite := FINITE_SUBSET s t
+example (s t : Set A) : s ⊆ t ∧ t.Finite → s.ncard ≤ t.ncard := CARD_SUBSET s t
 
 -- iterate.ml
-example (f g : A → Nat) (s : A → Prop) : HOL.Set.Finite s →
-    HOL.Set.nsum s (fun x => f x + g x) = HOL.Set.nsum s f + HOL.Set.nsum s g := NSUM_ADD f g s
-example (m : Nat) (f : Nat → Nat) : HOL.Set.nsum (HOL.Set.segment m 0) f = if m = 0 then f 0 else 0 :=
+example (f g : A → Nat) (s : Finset A) :
+    (∑ x ∈ s, (f x + g x)) = s.sum f + s.sum g := NSUM_ADD f g s
+example (f g : A → ℝ) (s : Finset A) :
+    (∑ x ∈ s, (f x + g x)) = s.sum f + s.sum g := SUM_ADD f g s
+example (m : Nat) (f : Nat → Nat) : (Finset.Icc m 0).sum f = if m = 0 then f 0 else 0 :=
   by rw [(NSUM_CLAUSES_NUMSEG f).1 m]; congr
 
 -- cart.ml: `A^N` is `Fin (dim N) → A`
@@ -55,7 +57,7 @@ example : HOL.Const.HD [1, 2, 3] = 1 := HOL.HD_eq_head (l := [1, 2, 3]) (by simp
 example : HOL.Const.EL 2 [4, 5, 6] = 6 := HOL.EL_eq_getElem (l := [4, 5, 6]) (by decide)
 example : HOL.Const.CARD (· ∈ [1, 2, 3]) = 3 := HOL.Set.CARD_mem (by decide)
 example : HOL.Vec.dim (Fin 3) = 3 := HOL.Vec.dim_fin 2
-example : HOL.Set.Finite (HOL.Set.segment 3 5) := FINITE_NUMSEG 3 5
+example : (Finset.Icc 3 5 : Set ℕ).Finite := FINITE_NUMSEG 3 5
 
 /-! ### The theorems in tables of lemmas have kept their proofs -/
 
@@ -73,7 +75,7 @@ run_meta do
 #guard_msgs in #check INT_REM_REM
 /-- info: HOL.Native.INT_LT_01 : 0 < 1 -/
 #guard_msgs in #check INT_LT_01
-/-- info: HOL.Native.IN_INTER {A : Type} [Nonempty A] (s t : A → Prop) (x : A) : HOL.Set.inter s t x ↔ s x ∧ t x -/
+/-- info: HOL.Native.IN_INTER {A : Type} [Nonempty A] (s t : Set A) (x : A) : x ∈ s ∩ t ↔ x ∈ s ∧ x ∈ t -/
 #guard_msgs in #check IN_INTER
 
 end ExportLibraryTests

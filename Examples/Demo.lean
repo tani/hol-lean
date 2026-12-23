@@ -54,8 +54,7 @@ hol_export ADD_COMM_AGAIN as add_comm_again
 #guard_msgs in #check HOL.Native.MAP_APPEND
 /-- info: HOL.Native.INT_DIV_LE_EQ (a b c : ℤ) : 0 < a → (b / a ≤ c ↔ b < a * (c + 1)) -/
 #guard_msgs in #check HOL.Native.INT_DIV_LE_EQ
-/-- info: HOL.Native.FINITE_SUBSET {A : Type} [Nonempty A] (s t : A → Prop) :
-  HOL.Set.Finite t ∧ HOL.Set.Subset s t → HOL.Set.Finite s -/
+/-- info: HOL.Native.FINITE_SUBSET {A : Type} [Nonempty A] (s t : Set A) : t.Finite ∧ s ⊆ t → s.Finite -/
 #guard_msgs in #check HOL.Native.FINITE_SUBSET
 
 /-! ## 4. Definitions -/
@@ -115,8 +114,7 @@ example (a b c : Int) (h : Int.gcd a b = 1) (h' : a ∣ b * c) : a ∣ c := by
   hol_light "REPEAT(POP_ASSUM MP_TAC) THEN INTEGER_TAC" using h, h'
 example (a b c n : Int) : a % n = b % n → (a * c) % n = (b * c) % n := by
   hol_light "INTEGER_TAC"
-example (s t u : Nat → Prop) :
-    HOL.Set.inter s (HOL.Set.union t u) = HOL.Set.union (HOL.Set.inter s t) (HOL.Set.inter s u) := by
+example (s t u : Set ℕ) : s ∩ (t ∪ u) = s ∩ t ∪ s ∩ u := by
   hol_light "SET_TAC[]"
 
 theorem mod_lt' (m n : Nat) (h : n ≠ 0) : m % n < n := by

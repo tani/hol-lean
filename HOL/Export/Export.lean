@@ -85,9 +85,22 @@ def exportRaw (th : Thm) (rawName : Name) : TransM (Expr × Array Expr) := do
   addThm rawName s (← abstractVars false xs (← closeProof xs r.proof))
   return (s, xs)
 
+/-- Keep the raw theorem available for replay, and prove the public presentation. -/
+def publicStatement (s : Expr) : MetaM (Expr × Expr) := do
+  let (t, h) ← clean s
+  let thms ← nativeExt.getTheorems
+  if thms.lemmaNames.isEmpty then return (t, h)
+  let ctx ← Simp.mkContext (config := { failIfUnchanged := false })
+    (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
+  let methods := Simp.mkDefaultMethodsCore #[← nativeProcs.getSimprocs]
+  let (r, _) ← Simp.main t ctx (methods := methods)
+  return (r.expr, ← match r.proof? with
+    | some p => mkEqTrans h p
+    | none => pure h)
+
 /-- Declare the native form `declName` of the theorem `rawName` with statement `s`. -/
 def exportNative (rawName : Name) (s : Expr) (declName : Name) : MetaM Unit := do
-  let (s', e) ← clean s
+  let (s', e) ← publicStatement s
   let value ← mkEqMP e (.const rawName [])
   addDecl <| .thmDecl { name := declName, levelParams := [], type := fixBinders s', value }
 
@@ -173,6 +186,6 @@ def nativeStatement (th : Thm) (stored : String → Option Thm := fun _ => none)
     let mut vs ← collect {} concl
     for h in hyps do vs ← collect vs h
     abstractVars true (← vs.sorted) concl
-  return fixBinders (← clean s).1
+  return fixBinders (← publicStatement s).1
 
 end HOL.Export

@@ -84,6 +84,12 @@ initialize holCleanExt : SimpExtension ←
 initialize holLightSimpExt : SimpExtension ←
   registerSimpAttr `hol_light_simp "rewrite rule for goals that are translated to HOL"
 
+/-- Presentation rules for public declarations only. Unlike `hol_clean`, they may
+change binder types, so they must not run when certifying definitions or tactics. -/
+initialize nativeExt : SimpExtension ← registerSimpAttr `hol_native "public HOL statements"
+initialize nativeProcs : Simp.SimprocExtension ←
+  Simp.registerSimprocAttr `hol_native_proc "public HOL binders" none
+
 /-! ### Registration functions -/
 
 /-- Elaborate a closed term; a single identifier `c` means `@c`. -/

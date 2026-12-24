@@ -10,8 +10,13 @@ globs = [
   "HOL.Library.Export.+", "HOL.ExportGraph", "HOL.ExportSchedule", "HOL.ExportFaithful",
   "HOL.ExportHistory", "HOL.ExportExecution", "HOL.ExportRules", "HOL.ExportReplay",
   "HOL.ExportProviders", "HOL.ExportFailure", "HOL.ExportDictionary", "HOL.ExportCheckHistory",
-  "HOL.ExportInterpretation", "HOL.ExportLibraryAudit"
+  "HOL.ExportInterpretation", "HOL.ExportEligible"
 ]
+
+# Replays all stored proofs; not needed to use the library: `lake build LibraryAudit`
+[[lean_lib]]
+name = "LibraryAudit"
+globs = ["HOL.ExportLibraryAudit"]
 
 # Precompile the prover independently of the exported library.
 [[lean_lib]]

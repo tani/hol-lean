@@ -121,8 +121,8 @@ def ReadingCoherence.interpretation {v : Vocabulary} {M : Interp}
 theorem ReadingCoherence.faithful {v : Vocabulary} {M : Interp}
     (h : ReadingCoherence v M) (covers : Covers v) : Faithful v h.interpretation where
   toCovers := covers
-  types_ok Γ a p ht δ := readingCarrier_eq h ⟨a,ht,rfl⟩
-  constants_ok Γ c a e ht δ ρ := readingValue_eq h (ρ := ρ) (.con ht)
+  types_ok _ a _ ht _ := readingCarrier_eq h ⟨a,ht,rfl⟩
+  constants_ok _ _ _ _ ht _ ρ := readingValue_eq h (ρ := ρ) (.con ht)
 
 end
 

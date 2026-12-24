@@ -74,8 +74,8 @@ of `HOL/Library/Export`: `Arith` (through `recspace.ml`), `Lists`, `Reals` (`rea
 `HOL/Library/Export.lean` imports all; import single modules for less. `HOL/Audit.lean` checks the
 axioms. Counterparts in `HOL/Library/Counterparts` give Lean types/constants and prove each HOL
 definition (`HOL/Export/Builtin.lean`, `Num.lean` cover through `arith.ml`); unlisted declarations
-become `HOL.Const.«name»` and `HOL.Types.«name»` by translation. `HOL/ExportLibraryAudit.lean` checks
-the imported dictionary, dependency certificates, and replays all 6,041 stored proof histories, including the 3,006 public theorems.
+become `HOL.Const.«name»` and `HOL.Types.«name»` by translation. `lake build LibraryAudit` checks
+the imported dictionary and the dependencies, and replays all 6,041 stored proof histories, including the 3,006 public theorems.
 
 | HOL | Lean |
 |---|---|
@@ -117,7 +117,8 @@ the imported dictionary, dependency certificates, and replays all 6,041 stored p
 
 ## Omissions and differences
 
-Exhaustive lists live in `test/names` (compare with upstream names) and the source modules themselves.
+The Lean modules for each upstream file and all names without a counterpart are listed in
+[test/names/counterparts.md](test/names/counterparts.md), which `test/names` checks against upstream.
 The main differences:
 
 * No timing or file I/O (`lib.ml` functions are in `HOL.Lib`; no `time`, `report_timing`,

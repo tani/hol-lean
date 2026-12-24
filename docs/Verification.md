@@ -27,7 +27,11 @@
 - `History` による各保存証明の導出の再構成（保存参照、α 同値、代入条件、仮定の順序を含む）。
 - `CertifiedEquation` による定義証明の検査。登録証明をカーネルで型検査し、原方程式またはカーネルで検査した等式による簡約形への移送を要求します。
 
-`HOL/ExportDictionary.lean` の `checkDictionary`、`HOL/ExportCheckHistory.lean` の `checkStored`、`HOL/ExportLibraryAudit.lean` の `checkDag` は、現行ライブラリに対してこの辞書・依存関係・保存証明を検査します。ビルド時監査は全 6,041 件の保存証明履歴（公開定理 3,006 件を含む）を再生します。`eligible_of_checked` と `eligible_from_coherence` は検査結果を `Eligible` に接続します。出力名の衝突や登録証明の欠落などの失敗条件は `HOL/ExportFailure.lean` と `HOL/Tests/CertifiedExport.lean` を参照してください。
+`HOL/ExportEligible.lean` の `checkLibrary` はこれらに標準性と依存関係の検査（`checkDag`）を合わせ、結果を証明付きの `Certificate` として返します。`Certificate.eligible` は、これにモデルと `Faithful` を加えると `Eligible` が得られることの証明です（`Certificate.eligible_of_coherence` は `Faithful` の代わりに `ReadingCoherence` を使います）。
+
+`lake build LibraryAudit` は付属ライブラリに `checkLibrary` を実行し、全 6,041 件の保存証明履歴（公開定理 3,006 件を含む）を再生します。既定のビルドには含まれません。検査はコンパイル時の計算なので、付属ライブラリの `Eligible` が Lean の定理として環境に残るわけではありません。
+
+出力名の衝突や登録証明の欠落などの失敗条件は `HOL/ExportFailure.lean` と `HOL/Tests/CertifiedExport.lean` を参照してください。
 
 ## HOL 内の定理
 

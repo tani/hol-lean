@@ -23,7 +23,6 @@ import HOL.Tests.Iterate
 import HOL.Tests.Define
 import HOL.Audit
 /-
-All tests, except for those that extend the state of HOL Light in ways that exclude each other:
-`HOL/Tests/Frontend.lean`, `HOL/Tests/HolLight.lean`, `HOL/Tests/State.lean` and
-`HOL/Tests/State2.lean` are targets of their own in `lakefile.toml`.
+Tests of the prover that can be imported together. This is not the whole test suite: the others, some of
+which extend the state of HOL Light in ways that exclude each other, are only built by `lake build Tests`.
 -/

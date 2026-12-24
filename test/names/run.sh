@@ -1,7 +1,7 @@
 #!/bin/bash
 # Usage: run.sh HOL_LIGHT_DIR
 # Compare the names bound at toplevel by the core of a built upstream HOL Light with those of the port,
-# and with the list of names without a counterpart in PORTING.md.  See README.md.
+# and with the list of names without a counterpart in counterparts.md.  See README.md.
 set -euo pipefail
 if [ $# -lt 1 ]; then sed -n 2,4p "$0"; exit 2; fi
 here=$(cd "$(dirname "$0")" && pwd)
@@ -20,4 +20,4 @@ cd "$here/../.."
 lake build HOL.Library.Core HOL.Proof.Lib HOL.Frontend.Commands > /dev/null
 sed "s|NAMES_FILE|$tmp/lean.txt|" "$here/Names.lean" > "$tmp/Names.lean"
 lake env lean "$tmp/Names.lean"
-python3 "$here/compare.py" "$tmp/up.txt" "$tmp/lean.txt" PORTING.md
+python3 "$here/compare.py" "$tmp/up.txt" "$tmp/lean.txt" "$here/counterparts.md"

@@ -1,14 +1,14 @@
-"""Usage: compare.py UPSTREAM LEAN PORTING_MD: compare the names bound at toplevel; see README.md."""
+"""Usage: compare.py UPSTREAM LEAN COUNTERPARTS_MD: compare the names bound at toplevel; see README.md."""
 import collections, fnmatch, re, sys
 
-porting = open(sys.argv[3]).read()
-# the Lean modules for each file of upstream, from the status table
+counterparts = open(sys.argv[3]).read()
+# the Lean modules for each file of upstream
 modules = {}
-for f, cell in re.findall(r"^\| `(\w+)(?:\.ml)?` \|(.*?)\|", porting, re.M):
+for f, cell in re.findall(r"^\| `(\w+)(?:\.ml)?` \|(.*?)\|", counterparts, re.M):
     modules[f + ".ml"] = [x.replace("/", ".") for x in re.findall(r"`(HOL/[\w/]+)", cell)]
 # the names without a counterpart: * `file.ml`: `name`, `pattern*`, ...: reason
 excused = collections.defaultdict(list)
-section = porting.split("## Names without a counterpart", 1)[1].split("\n## ", 1)[0]
+section = counterparts.split("## Names without a counterpart", 1)[1].split("\n## ", 1)[0]
 for item in re.split(r"^\* ", section, flags=re.M)[1:]:
     f, names, reason = re.match(r"`(\w+\.ml)`:\s*((?:``? ?[^`]+`+[,\s]*)+):\s+(\S.*)", item, re.S).groups()
     excused[f] += re.findall(r"`+ ?([^`]+?) ?`+", names)
@@ -48,12 +48,12 @@ for n in sorted(theorems):
     if re.fullmatch(r"[\w']+", n) and types.get(n) != "thm" and not (pair and types.get(pair[1]) == "thm * thm"):
         print(f"{n}: stored like a theorem of upstream's toplevel, which has none of this name"); bad = True
 for f in order:
-    if f not in modules and f != "system.ml": print(f"{f} is not in the table of PORTING.md"); bad = True
+    if f not in modules and f != "system.ml": print(f"{f} is not in the table of counterparts.md"); bad = True
     rest = [n for n in missing[f] if not any(fnmatch.fnmatchcase(n, p.replace("[", "[[]")) for p in excused[f])]
     if rest: print(f"{f}: neither in Lean nor explained: {' '.join(rest)}"); bad = True
     stale = [p for p in excused[f] if not any(fnmatch.fnmatchcase(n, p) for n in missing[f])]
     if stale: print(f"{f}: explained, but in Lean or not upstream: {' '.join(stale)}"); bad = True
 n, k = sum(total.values()), sum(map(len, missing.values()))
-print(f"{len(order)} files, {n} names upstream, {n - k} in Lean, {k} listed in PORTING.md as left out or renamed"
+print(f"{len(order)} files, {n} names upstream, {n - k} in Lean, {k} listed in counterparts.md as left out or renamed"
       if not bad else "names differ")
 sys.exit(bad)

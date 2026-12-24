@@ -140,10 +140,8 @@ def main (args : List String) : IO UInt32 := do
   let t₀ ← IO.monoMsNow
   let mut chars := 0
   for (c, s, hs) in thms do
-    if !hs.isEmpty then continue
     n := n + 1
-    let s' := Printer.run st (do
-      Printer.opn .h 0; Printer.str "|- "; Printer.print_term 0 c; Printer.cls)
+    let s' := Printer.run st (Printer.print_sequent hs c)
     chars := chars + s'.length
     unless samePrint s s' do
       bad := bad + 1

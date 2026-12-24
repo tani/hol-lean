@@ -417,8 +417,8 @@ partial def print_clause : List Term → PP Unit
 
 end
 
-def print_thm (th : Thm) : PP Unit := do
-  if let h :: hs := th.hyps then
+def print_sequent (hyps : List Term) (concl : Term) : PP Unit := do
+  if let h :: hs := hyps then
     if (← read).print_all_thm then
       print_term 0 h
       for x in hs do
@@ -428,8 +428,10 @@ def print_thm (th : Thm) : PP Unit := do
     space
   opn .h 0
   str "|- "
-  print_term 0 th.concl
+  print_term 0 concl
   cls
+
+def print_thm (th : Thm) : PP Unit := print_sequent th.hyps th.concl
 
 /-- Run a printer and lay out the result. -/
 def run (st : HolState) (x : PP Unit) : String :=

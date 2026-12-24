@@ -1,6 +1,6 @@
 # HOL Lean
 
-[HOL Light](https://github.com/jrh13/hol-light)(John Harrison ほか作の定理証明器)を Lean 4 の中に再実装したものです。Lake パッケージ `HOLLean` は Lean と Mathlib の v4.37.1 を使います。`import HOL` で Mathlib との接続も読み込みます。
+[HOL Light](https://github.com/jrh13/hol-light)(John Harrison ほか作の定理証明器)を Lean 4 の中に再実装したものです。Lake パッケージ名は `HOLLean` で、使うのは Lean 4(v4.37.1)本体のライブラリだけです。Mathlib には依存しません。Mathlib の実数との接続は、任意の入れ子パッケージ `mathlib/`(`HOLLeanMathlib`)にあります。
 
 目的は次の三つです。
 
@@ -24,7 +24,7 @@ hol_prove ADD_COMM_AGAIN : `!m n. m + n = n + m` by
   INDUCT_TAC THEN ASM_REWRITE_TAC[ADD_CLAUSES]
 
 hol_export ADD_COMM_AGAIN as add_comm_again
-#check add_comm_again   -- add_comm_again (m n : ℕ) : m + n = n + m
+#check add_comm_again   -- add_comm_again (m n : Nat) : m + n = n + m
 
 example (P Q : Prop) : (P ∧ Q) → (Q ∧ P) := by
   hol_light "MESON_TAC[]"
@@ -77,7 +77,7 @@ example (x y : Int) : max x y + min x y = x + y := by hol_light "INT_ARITH_TAC"
 example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by hol_light "ASM_ARITH_TAC" using h
 ```
 
-- 翻訳できるもの: 命題論理の結合子、`=`、`↔`、`∀`、`∃`、`if`、関数、組、`Nat` と `Int` の数・四則・冪・剰余・比較・整除・gcd・合同式、`List`、`Option`、`⊕` とその主な関数、`Set` の集合演算、有限和・有限積など。HOL の定数との対応は [PORTING.md](PORTING.md) の Export の節にあります。
+- 翻訳できるもの: 命題論理の結合子、`=`、`↔`、`∀`、`∃`、`if`、関数、組、`Nat` と `Int` の数・四則・冪・剰余・比較・整除・gcd、`List`、`Option`、`⊕` とその主な関数、集合の演算 `HOL.Set.*` など。HOL の定数との対応は [PORTING.md](PORTING.md) の Export の節にあります。
 - `Int.gcd`、`Int.lcm`、`Int.natAbs` の値は `Nat` ですが、HOL の `gcd`、`lcm`、`abs` の値は `int` です。まずこれらを自然数の値をとる変数とみなして翻訳します(`t x <= n`)。`Nat` についての普通の証明にはこれで足ります。タクティクが失敗したときは、整数のゴールに直してもう一度試します。`x.natAbs ≤ n` のような関係は整数の関係 `abs x <= &n` に、`Int.gcd a b = 1` は `coprime(a,b)` に、ほかの場所の `x.natAbs` は `num_of_int (abs x)` になります。
 - `x % n = y % n` は `(x == y) (mod n)` にもあたります。まず書かれたとおりに翻訳し、タクティクが失敗したときだけ、合同式に直したゴールでもう一度試します。したがって `INTEGER_TAC` と `NUMBER_TAC` がそのまま使えます。`REWRITE_TAC[INT_REM_EQ]` で明示的に直すこともできます。
 - このように翻訳が複数あるゴールでは、MESON、METIS、leanCoP、nanoCoP の探索をまず一定の手数で打ち切りながらすべての翻訳を試し、どれでも証明できなければ打ち切らずに試し直します。すべて失敗したときは、最初の翻訳についてのエラーと、ほかの翻訳のゴールが表示されます。`SMT_TAC` の探索は打ち切られないので、最初の翻訳で終わらず、次の翻訳が試されないことがあります。そのときは `METIS_TAC` などを使います。
@@ -87,34 +87,17 @@ example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by hol_light "ASM_ARITH_TAC" 
 - 変数の名前は HOL でもそのまま使えます。HOL が変数として読まない名前だけは変わり、`x!` は `x_` に、`T` は `T'` になります。
 - `Type 1` 以上の型や、束縛変数に依存する型は扱えず、その旨のエラーになります。
 
-### Mathlib との接続
+### ほかの実数との接続
 
-`import HOL` だけで、Mathlib の実数・集合・有限和を含むゴールにも `hol_light` が使えます。インスタンスの追加は不要です。
-
-```lean
-example (x y z : ℝ) : |x - z| ≤ |x - y| + |y - z| := by hol_light "REAL_ARITH_TAC"
-example (s t : Set ℕ) : s ∩ t = t ∩ s := by hol_light "SET_TAC[]"
-example (s : Finset ℕ) : (∑ _i ∈ s, (0 : ℕ)) = 0 := by hol_light "REWRITE_TAC[NSUM_0]"
-```
-
-`HOL.Native.*` と `hol_export` は、実数・集合・有限和・有限積に加え、整礎関係や多項式なども Lean と Mathlib の型・演算で公開します。
+このプロジェクトは Mathlib に依存しません。その代わり、よそで定義された実数の型 `R` をつなぐ口(型クラス `HOL.RealPort`)があります。`R` が完備順序体であること(`HOL.CompleteField R`)を示せば、HOL の実数との同型は `HOL.RealPort.ofCompleteField` が作ります。すると次のことができます。
 
 ```lean
-example (x y : ℝ) : |x + y| ≤ |x| + |y| := HOL.Native.REAL_ABS_TRIANGLE x y
-example (s t : Set ℕ) : s ∩ t = t ∩ s := HOL.Native.INTER_COMM s t
-example (m : ℕ → ℕ) : WellFounded (measure m).rel := HOL.Native.WF_MEASURE m
-example (s : Set ℝ) (a : ℝ) : IsLUB s a ↔ s.Nonempty ∧ BddAbove s ∧ sSup s = a :=
-  HOL.Native.HAS_SUP_SUP s a
-example (x y : Fin 3 → ℝ) : x = y ↔ ∀ i, x i = y i := HOL.Native.CART_EQ x y
-example (s : Finset ℕ) (f g : ℕ → ℝ) :
-    (∑ i ∈ s, (f i + g i)) = s.sum f + s.sum g := HOL.Native.SUM_ADD f g s
-example (f : ℕ → ℝ) (s t : Finset ℕ) (h : Disjoint s t) :
-    (s ∪ t).sum f = s.sum f + t.sum f := HOL.Native.SUM_UNION f s t h
-example (f : ℕ → ℕ) : Function.Injective f ↔ ∃ g, Function.LeftInverse g f :=
-  HOL.Native.INJECTIVE_LEFT_INVERSE f
+example (x y : R) (h : 0 < x) : x * 2 + y / 1 ≥ y - x := by   -- R のゴールを HOL で証明する
+  hol_light "ASM_REAL_ARITH_TAC" using h
+hol_transfer R : REAL_COMPLETE REAL_LE_MUL                   -- HOL の定理を R の定理として言い直す
 ```
 
-対応範囲、更新手順は [docs/Mathlib.md](docs/Mathlib.md) を参照してください。
+Mathlib の `ℝ` につなぐ小さなパッケージのひな形と制限は [docs/Mathlib.md](docs/Mathlib.md) にあります。`mathlib/` に実際のパッケージがあり、`cd mathlib && lake build` でビルドします(Mathlib が必要で、主パッケージのビルドには不要です)。
 
 ### ファイルをまたぐ状態
 
@@ -209,61 +192,23 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 
 `HOL/Tests/TotalExport.lean` では標準の `T` を `True` に対応させ、保存先が一つの定義定理を使って検査します。`T_def` を登録しない場合は再生が失敗し、登録すると同じ命題で成功します。また、`Thm.valid` と `Thm.prf` の一致は構造体の型からは得られません。テストでは結論が異なる証明を拒否することも確認します。
 
-標準ライブラリの `HOL.Native` 公開定理 3,006 件は、すべて Lean と Mathlib の語彙で記述されています。HOL 固有の表現は元の命題（`.raw`）と証明・変換の内部に残し、公開型に `HOL.*` が現れないことを検査します。
+標準ライブラリの公開定理 3,006 件は、`HOL/Tests/ExportLibrary.lean` で一件ずつ独立に再検査します。
 
 主な対応は次のとおりです。
 
 | HOL | Lean |
 |---|---|
 | `num`、`int` | `Nat`、`Int` |
-| `FACT`、`prime`、`EVEN`、`ODD` | `Nat.factorial`、`Nat.Prime`、`Even`、`Odd` |
-| 自然数・整数の `coprime`、合同式 | `Nat.Coprime`、`IsCoprime`、`Nat.ModEq`、`Int.ModEq` |
-| `BIT0`、`BIT1`、`NUMSUM` | `Nat.bit`。閉じた数値は通常の数字 |
-| `?!`、単射・全射・全単射 | `∃!`、`Function.Injective`、`Function.Surjective`、`Function.Bijective` |
 | `(A)list`、`(A)option`、`A+B`、`A#B`、`char` | `List A`、`Option A`、`A ⊕ B`、`A × B`、`UInt8` |
-| 集合 `A->bool`、`x IN s` | `Set A`、`x ∈ s`。通常の述語は `A → Prop` |
-| `FINITE s` | `s.Finite` |
-| `s HAS_SIZE n`、`COUNTABLE s` | `s.Finite ∧ s.ncard = n`、`s.Countable` |
-| `FINITE (:A)`、`INFINITE (:A)`、`(:A) HAS_SIZE n` | `Finite A`、`Infinite A`、`Finite A ∧ Nat.card A = n` |
-| `INFINITY_AX`、`IND_SUC_0_EXISTS` | `Infinite α` と全射でない自己埋め込みの存在の同値、指定した一点だけを像から除く自己埋め込み |
-| `s <=_c t`、`s =_c t`、`s <_c t` | `Cardinal.mk ↥s` と `Cardinal.mk ↥t` の比較 |
-| `UNIONS S`、`INTERS S` | `S : Set (Set α)` に対する `⋃₀ S`、`⋂₀ S` |
-| `UNIONS (IMAGE f s)`、`INTERS (IMAGE f s)` | `⋃ i ∈ s, f i`、`⋂ i ∈ s, f i` |
-| 集合上の単射・全射・写像条件 | `Set.InjOn`、`Set.SurjOn`、`Set.MapsTo` |
-| `HAS_SIZE_INDEX`、`CARD_EQ_BIJECTION`、`CARD_LE_INJ` の結論 | `Nonempty (Fin n ≃ s)`、`Nonempty (s ≃ t)`、`Nonempty (s ↪ t)` |
-| `CARD s`、`ITSET f s b` | `hs : s.Finite` の下で `s.ncard`、さらに `LeftCommutative f` の下で `hs.toFinset.val.foldr f b`（`Multiset.foldr`） |
-| `FINREC`、`iterato` | 重複のない列挙と `List.foldr`。全順序の有限領域では `Finset.sort`、一般の関係では `List.iterate` と極小元集合の `Set.Nonempty.some` |
-| `WF_REC`、`WF_EREC` | `WellFounded`、先行する引数での `Set.EqOn`、`Function.IsFixedPt` |
-| `WF_RESTRICT`、`WF_LEX_DEPENDENT` | `Set.WellFoundedOn`、`Sigma.Lex` |
-| `nsum (1..n) f` | `∑ i ∈ Finset.Icc 1 n, f i` |
-| `sum s f` | 一般の集合では `∑ᶠ i ∈ s, f i`、有限集合の引数では `s.sum f` |
-| `SUM_SUM_PRODUCT`、`ITERATE_ITERATE_PRODUCT`、`CARD_UNIONS_IMAGE` | 有限な集合族を `Finset.sigma`、`Finset.biUnion`、`Set.PairwiseDisjoint` で扱う |
-| `nproduct`、`iproduct`、`product` | 一般の集合では `∏ᶠ i ∈ s, f i`、有限集合の引数では `s.prod f` |
-| `A^N`、`x$i` | `Fin n → A`、`x i`（範囲付きの添字は `i : Fin n`） |
-| `pastecart`、`fstcart`、`sndcart` | `Fin.append`、`Fin.castAdd` と `Fin.natAdd` による射影 |
-| `s PCROSS t` | `Set.image2 Fin.append s t` |
-| `hreal`、非負実数の差の同値類 | `ℝ≥0` (`NNReal`)、`ℝ` |
-| `is_nadd f` | `f : ℕ → ℕ` と直線 `n ↦ r * n`（`r : ℝ≥0`）との距離が有界 |
-| `NADD_ADD`、`NADD_MUL`、`NADD_INV` | 点ごとの和・関数合成・逆数を表す数列の傾きと有界性 |
-| `NADD_DIST`、`NADD_UBOUND`、`NADD_NONZERO` | `LipschitzWith`、`Asymptotics.IsBigO`、`Filter.Eventually` |
-| `real` | Mathlib の `ℝ` (`Real`) |
+| 集合 `A->bool`、`x IN s` | `A → Prop`、`s x`。演算は `HOL.Set.union` など |
+| `FINITE s` | `HOL.Set.Finite s`(要素をすべて含むリストがある) |
+| `nsum (1..n) f` | `HOL.Set.nsum (HOL.Set.segment 1 n) f` |
+| `A^N`、`x$i` | `Fin (HOL.Vec.dim N) → A`、`HOL.Vec.nth x i` |
+| `real` | `HOL.Types.real`(`open scoped HOL.Reals` で `ℝ`)。HOL Light と同じ構成による型 |
 | 実数の四則、`inv`、`pow`、`max`、`min`、比較、`&n` | `+` `-` `*` `/` `⁻¹` `^` `max` `min` `≤` `<`、自然数からの `↑n` と数字 |
-| `real_abs`、`real_of_int` | 絶対値、`ℤ` から `ℝ` へのキャスト |
-| `integer x`、`INT_DIVISION` | `x ∈ (Int.castRingHom ℝ).range`、除数が 0 でなければ剰余は `Set.Ico 0 \|n\|` に所属 |
-| `int_gcd`、`INT_LCM` | `Ideal.span` による最大公約数・最小公倍数の特徴付け |
-| `REAL_ABS_BETWEEN`、`REAL_ABS_SUB_ABS` | `Metric.ball`、絶対値関数の `LipschitzWith 1` |
-| `dist`、`real_sgn`、`real_zpow`、`real_mod` | `Nat.dist`、`Real.sign`、整数乗、`AddCommGroup.ModEq` |
-| `sqrt x` | 非負と分かれば `Real.sqrt x`、一般には `x.sign * Real.sqrt \|x\|` |
-| `has_sup`、`has_inf`、`sup`、`inf` | `IsLUB`、`IsGLB`、非空性と有界性の下で `sSup`、`sInf` |
-| `WF`、`MEASURE`、`minimal` | `WellFounded`、`measure` の関係、存在仮定の下で `Nat.find` |
-| `recspace`、`CONSTR_IND`、`CONSTR_REC` | `WType` の帰納法と、葉の値を指定する一意な再帰関数 |
-| `BOTTOM`、`CONSTR`、`recspace_tydef_1`、`recspace_tydef_2` | `WType.elim` と `Function.partialInv` による符号化と復号。符号化の像の外は `none` |
-| `vector` | `List.ofFn` で座標を列挙し、`List.take` で得た接頭辞に不足分だけを追加 |
-| `FILTER`、`ASSOC` | `List.filter` に `α → Bool`、`List.lookup` に `BEq` と `LawfulBEq` を使用 |
-| `ALL2`、`ZIP`、`MAP2`、`ITLIST2` | `List.Forall₂`、`List.zip`、`List.zipWith`、`List.foldr`。`*_DEF` は右入力を `ℕ → β` から `List.ofFn` で必要な長さだけ取得 |
-| `HD`、`LAST`、`EL` | 連結の法則は `head?`、`getLast?`、`l[i]?`。範囲外の値そのものには HOL の選択を保持 |
-| `polynomial_function f` | `f ∈ (Polynomial.aeval (R := ℝ) id).range` |
-| `REAL_POLYFUN_ROOTBOUND` | 非零の `p : Polynomial ℝ` に対し `(p.rootSet ℝ).ncard ≤ p.natDegree` |
+| `real_abs`、`sqrt`、`sup`、`sum` など | `HOL.Const.real_abs` など、自動的に定義された関数 |
+
+Lean 本体のライブラリには実数がないので、実数についての定理は HOL Light の構成した実数についての定理になります。Mathlib の `ℝ` など、ほかの実数とつなぐ方法は次の「[ほかの実数との接続](#ほかの実数との接続)」にあります。
 
 ### 2. HOL の中だけの定理(`hol_prove` で登録したもの)
 
@@ -295,7 +240,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 | `HOL/Export` | HOL の証明から Lean の証明への翻訳、定数と型の対応 |
 | `HOL/Frontend` | 状態の保存(`State`)、構文(`Syntax`)、コマンド(`Commands`)、タクティク `hol_light`(`Tactic`) |
 | `HOL/Library` | 理論を読み込んだ状態(`Core`)、リスト・整数・集合などの Lean での対応先(`Counterparts`)、全定理の Lean 版 `HOL.Native.*`(`Export`) |
-| `HOL/Mathlib` | Mathlib への接続と対応定理。`import HOL.Core` では読み込まない |
+| `HOL/Port` | ほかの実数との接続: 完備順序体の一意性(`Unique`)、型クラス(`Real`)、コマンド `hol_transfer`(`Command`) |
 | `HOL/Audit.lean` | 公理への依存の検査 |
 | `HOL/Tests`、`test` | ビルドの中で走る試験と、本家と比較する試験 |
 
@@ -304,19 +249,12 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 [elan](https://github.com/leanprover/elan) があれば、次だけで済みます。試験と例も含みます。
 
 ```
-lake exe cache get Mathlib.Algebra.Field.MinimalAxioms Mathlib.Algebra.Order.CompleteField \
-  Mathlib.Analysis.Real.Sqrt Mathlib.Algebra.BigOperators.Finprod Mathlib.Data.Set.Card \
-  Mathlib.Analysis.Asymptotics.Defs Mathlib.Topology.Instances.Nat Mathlib.Topology.MetricSpace.Lipschitz \
-  Mathlib.Order.Sigma.Lex Mathlib.Order.WellFoundedSet Mathlib.Data.W.Basic \
-  Mathlib.Order.Interval.Finset.Nat Mathlib.Algebra.Ring.Parity Mathlib.Data.Nat.Factorial.Basic \
-  Mathlib.Data.Nat.Prime.Defs Mathlib.Data.Int.ModEq Mathlib.Order.WellFounded Mathlib.Data.Nat.Find \
-  Mathlib.Basic.Real.Sign Mathlib.Data.Nat.Dist Mathlib.Algebra.Group.ModEq Mathlib.Algebra.Polynomial.Roots \
-  Mathlib.Data.Nat.Bits Mathlib.Data.Nat.Factorization.Basic Mathlib.RingTheory.Coprime.Lemmas \
-  Mathlib.Algebra.Ring.Subring.Basic Mathlib.RingTheory.Ideal.Span
 lake build
 ```
 
-理論の読み込みはビルド時に一度だけ行われます。必要な定理だけを読み込むには `import HOL.Library.Export.Lists` のように指定します。モジュールの一覧は `HOL/Library/Export/Common.lean` にあります。
+4 コアの計算機で、何もない状態から約 11 分でした(途中まで別のプログラムも動かしていました)。メモリは最大で約 4 GB、`.lake` の中の定理の Lean 版(`HOL/Library/Export`)は約 590 MB になります。このうち、全定理の Lean への書き出しに約 4 分かかります。一部の定理だけでよければ、`import HOL` の代わりに `import HOL.Library.Export.Lists` のように必要なモジュールを読み込めば、残りはビルドされません。モジュールの一覧は `HOL/Library/Export/Common.lean` にあります。
+
+理論の読み込みはビルド時に一度だけ行われます。`import HOL` だけのファイルの処理は 0.7 秒ほどで、HOL の状態を最初に使うところでは約 2.5 ミリ秒かかります。
 
 本家との比較には、ビルド済みの HOL Light が別に必要です。`test/*/README.md` を見てください。
 

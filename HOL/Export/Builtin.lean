@@ -4,7 +4,7 @@ namespace HOL.Export
 
 attribute [hol_unfold] All Imp ExUnique Cond Function.Injective Function.Surjective
 
-hol_map_type "ind" := Individual
+hol_map_type "ind" := Nat
 
 hol_map_const "T" := True using T_def
 hol_map_const "/\\" := And using and_def

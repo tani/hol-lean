@@ -171,7 +171,7 @@ example (a b c : Int) (h : (Int.gcd a b : Int) = 1) (d : a ∣ b * c) : a ∣ c 
   hol_light "REPEAT(POP_ASSUM MP_TAC) THEN INTEGER_TAC" using h, d
 example (a b c : Int) : Int.gcd a (b * c) = 1 ↔ Int.gcd a b = 1 ∧ Int.gcd a c = 1 := by hol_light "INTEGER_TAC"
 -- the exported form of `int_coprime`, and theorems about `coprime`
-example : ∀ a b : Int, IsCoprime a b ↔ Ideal.span {a, b} = ⊤ := HOL.Native.int_coprime
+example : ∀ a b : Int, Int.gcd a b = 1 ↔ ∃ x y, a * x + b * y = 1 := HOL.Native.int_coprime
 example (a b : Int) : Int.gcd a b = 1 ↔ ∃ x y, a * x + b * y = 1 := by hol_light "MATCH_ACCEPT_TAC int_coprime"
 example (a b : Int) : Int.gcd a b = 1 ↔ ∃ x y, a * x + b * y = 1 := by hol_light "INTEGER_TAC"
 example (a b : Int) : Int.gcd a b ≠ 1 → ¬ ∃ x y, a * x + b * y = 1 := by hol_light "REWRITE_TAC[GSYM int_coprime]"
@@ -317,7 +317,7 @@ example (s : Nat → Prop) (h : Set.Finite s) : HOL.Const.CARD (Set.delete s 3) 
   hol_light "ASM_MESON_TAC[CARD_SUBSET; DELETE_SUBSET]" using h
 example (f : α → β) (s : α → Prop) (h : Set.Finite s) : Set.Finite (Set.image f s) := by
   hol_light "ASM_SIMP_TAC[FINITE_IMAGE]" using h
-example (n : Nat) : (∑ i ∈ Finset.Icc 1 n, i) = n * (n + 1) / 2 := by
+example (n : Nat) : Set.nsum (Set.segment 1 n) (fun i => i) = n * (n + 1) / 2 := by
   hol_light "REWRITE_TAC[NSUM_CLAUSES_NUMSEG] THEN SPEC_TAC(`n:num`,`n:num`) THEN INDUCT_TAC THEN
     ASM_REWRITE_TAC[NSUM_CLAUSES_NUMSEG] THEN ARITH_TAC"
 end

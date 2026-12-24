@@ -5,6 +5,4 @@ import HOL.ExportSchedule
 import HOL.ExportFaithful
 import HOL.ExportFailure
 import HOL.Library.Export
-import HOL.Mathlib.Real
-import HOL.Mathlib.Sets
-import HOL.Mathlib.Sum
+import HOL.Port.Command

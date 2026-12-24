@@ -14,8 +14,6 @@ namespace HOL.Set
 open Classical (epsilon)
 variable {A B : Type}
 
-/-- Keep explicit `IN` distinguishable from ordinary predicate application. -/
-def mem (x : A) (s : A → Prop) : Prop := s x
 /-- `{}` -/
 def empty : A → Prop := fun _ => False
 /-- `(:A)` -/
@@ -180,7 +178,7 @@ theorem set_of_list_def : (fun (l : List A) x => x ∈ l) = Classical.epsilon
       | cons a l ih => rw [h.2, ih]; exact (funext fun _ => propext <| List.mem_cons.trans Or.comm).symm) _
 end St
 
-hol_map_const "IN" := fun (A : Type) [Nonempty A] => @Set.mem A
+hol_map_const "IN" := fun (A : Type) [Nonempty A] => fun (x : A) (s : A → Prop) => s x
   using fun (A : Type) [Nonempty A] => (rfl : (fun (x : A) (s : A → Prop) => s x) = fun x P => P x)
 hol_map_const "GSPEC" := fun (A : Type) [Nonempty A] => fun p : A → Prop => p
   using fun (A : Type) [Nonempty A] => (rfl : (fun p : A → Prop => p) = fun p => p)

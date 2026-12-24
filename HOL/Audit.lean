@@ -329,10 +329,6 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.Export.Execution.runs_audit
 
-/-- info: 'HOL.Export.Execution.runs_presentation' depends on axioms: [propext, Classical.choice, Quot.sound] -/
-#guard_msgs (whitespace := lax) in
-#print axioms HOL.Export.Execution.runs_presentation
-
 /-- info: 'HOL.Export.Execution.runs_known' depends on axioms: [propext, Classical.choice, Quot.sound] -/
 #guard_msgs (whitespace := lax) in
 #print axioms HOL.Export.Execution.runs_known
@@ -644,7 +640,7 @@ on anything but Lean's three standard axioms `propext`, `Classical.choice` and
 The command `hol_export` and the tactic `hol_light` make this check for each theorem.  For the
 theorems of the library it is made here, for some of them, and for all at once. -/
 
-/-- info: HOL.ADD_COMM (m n : ℕ) : m + n = n + m -/
+/-- info: HOL.ADD_COMM (m n : Nat) : m + n = n + m -/
 #guard_msgs in #check HOL.ADD_COMM
 example : ∀ m n : Nat, m + n = n + m := HOL.ADD_COMM
 
@@ -668,7 +664,7 @@ example (P : Nat → Prop) : (P 0 ∧ ∀ n, P n → P (n + 1)) → ∀ n, P n :
 -- arith.ml
 example (m n p : Nat) : m * (n + p) = m * n + m * p := LEFT_ADD_DISTRIB m n p
 example (m n : Nat) : ¬ n = 0 → m = m / n * n + m % n ∧ m % n < n := DIVISION m n
-example (P : Nat → Prop) : (∃ n, P n) ↔ ∃ n, IsLeast {i | P i} n := num_WOP P
+example (P : Nat → Prop) : (∃ n, P n) ↔ ∃ n, P n ∧ ∀ m, m < n → ¬ P m := num_WOP P
 end
 
 /-- info: 'HOL.Native.FORALL_AND_THM' depends on axioms: [propext, Quot.sound] -/

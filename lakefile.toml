@@ -2,17 +2,12 @@ name = "HOLLean"
 version = "0.1.0"
 defaultTargets = ["HOL", "Tests", "Examples"]
 
-[[require]]
-name = "mathlib"
-git = "https://github.com/leanprover-community/mathlib4"
-rev = "v4.37.1"
-
 [[lean_lib]]
 name = "HOL"
 roots = []
-globs = ["HOL", "HOL.ExportGraph", "HOL.ExportSchedule", "HOL.ExportFaithful", "HOL.ExportHistory", "HOL.ExportExecution", "HOL.ExportRules", "HOL.ExportReplay", "HOL.ExportProviders", "HOL.ExportFailure", "HOL.Mathlib.+", "HOL.Library.Counterparts.+", "HOL.Library.Export", "HOL.Library.Export.+"]
+globs = ["HOL", "HOL.ExportGraph", "HOL.ExportSchedule", "HOL.ExportFaithful", "HOL.ExportHistory", "HOL.ExportExecution", "HOL.ExportRules", "HOL.ExportReplay", "HOL.ExportProviders", "HOL.ExportFailure", "HOL.Port.+", "HOL.Library.Counterparts.+", "HOL.Library.Export", "HOL.Library.Export.+"]
 
-# Keep native plugins for the prover without linking Mathlib into each plugin.
+# Precompile the prover independently of the exported library.
 [[lean_lib]]
 name = "HOL.Core"
 globs = [

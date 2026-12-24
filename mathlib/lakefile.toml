@@ -1,0 +1,18 @@
+name = "HOLLeanMathlib"
+defaultTargets = ["HOLLeanMathlib", "HOLLeanMathlibTests"]
+
+[[require]]
+name = "HOLLean"
+path = ".."
+
+[[require]]
+name = "mathlib"
+git = "https://github.com/leanprover-community/mathlib4"
+rev = "v4.37.1"
+
+[[lean_lib]]
+name = "HOLLeanMathlib"
+
+[[lean_lib]]
+name = "HOLLeanMathlibTests"
+roots = ["test.Real"]

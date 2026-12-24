@@ -1,11 +1,11 @@
 import HOL.Library.Export.Reals
 import HOL.Frontend.Tactic
-import HOL.Mathlib.Numbers
 /-
 The type `int` of `int.ml`, a subset of the reals, and the operations on it correspond to `Int` of Lean;
 so do divisibility, congruences, `gcd` etc. of integers and natural numbers.
 
-`real_of_int` is the Mathlib cast from ℤ to ℝ. Its inverse outside the range is unspecified.
+The reals themselves are those of HOL Light, see `Reals.lean`.  The embedding of the integers is defined here, and shown to be compatible with the
+operations; the few facts about reals that this needs are proved with HOL Light.
 HOL Light is by John Harrison and others; see its LICENSE.
 -/
 open Classical (epsilon)
@@ -14,59 +14,143 @@ open Num (of_unique)
 
 namespace Itg
 
-noncomputable def ofReal : ℝ → ℤ := Rep.mk (fun i : ℤ => (i : ℝ))
+open scoped HOL.Reals
 
-theorem of_to (i : ℤ) : ofReal i = i :=
-  Rep.mk_dest (dest := fun j : ℤ => (j : ℝ)) (fun _ _ h => Int.cast_injective h) i
+/-- `real_of_int` -/
+noncomputable def toReal (i : Int) : ℝ := (i.toNat : ℝ) + -((-i).toNat : ℝ)
+/-- `int_of_real` -/
+noncomputable def ofReal : ℝ → Int := Rep.mk toReal
 
-theorem eq_of {i : ℤ} {x : ℝ} (h : (i : ℝ) = x) : i = ofReal x := h ▸ (of_to i).symm
+/-! ### The embedding respects the operations -/
 
-theorem range (x : ℝ) : HOL.Const.integer x ↔ ∃ i : ℤ, (i : ℝ) = x := by
-  show (∃ n : ℕ, |x| = (n : ℝ)) ↔ _
+theorem sub_eq_sub (a b c d : ℝ) (h : a + d = c + b) : a + -b = c + -d := by
+  hol_light "ASM_REAL_ARITH_TAC" using h
+
+theorem toReal_sub (m n : Nat) : toReal (m - n) = (m : ℝ) + -(n : ℝ) := by
+  refine sub_eq_sub _ _ _ _ ?_
+  rw [HOL.Native.REAL_OF_NUM_ADD, HOL.Native.REAL_OF_NUM_ADD]
+  congr 1; omega
+
+theorem exists_sub (i : Int) : ∃ m n : Nat, i = m - n := ⟨i.toNat, (-i).toNat, by omega⟩
+
+theorem toReal_nat (n : Nat) : toReal n = (n : ℝ) := by
+  have h := toReal_sub n 0
+  rw [Int.natCast_zero, Int.sub_zero] at h
+  rw [h]; generalize (n : ℝ) = x
+  hol_light "REAL_ARITH_TAC"
+
+theorem toReal_neg (i : Int) : toReal (-i) = -toReal i := by
+  obtain ⟨m, n, rfl⟩ := exists_sub i
+  rw [Int.neg_sub, toReal_sub, toReal_sub]
+  generalize (n : ℝ) = x; generalize (m : ℝ) = y
+  hol_light "REAL_ARITH_TAC"
+
+theorem toReal_add (i j : Int) : toReal (i + j) = toReal i + toReal j := by
+  obtain ⟨m, n, rfl⟩ := exists_sub i
+  obtain ⟨p, q, rfl⟩ := exists_sub j
+  have h : ((m : Int) - n) + (p - q) = ((m + p : Nat) : Int) - (n + q : Nat) := by omega
+  rw [h, toReal_sub, toReal_sub, toReal_sub, ← HOL.Native.REAL_OF_NUM_ADD, ← HOL.Native.REAL_OF_NUM_ADD]
+  generalize (m : ℝ) = a; generalize (n : ℝ) = b; generalize (p : ℝ) = c; generalize (q : ℝ) = d
+  hol_light "REAL_ARITH_TAC"
+
+theorem toReal_mul (i j : Int) : toReal (i * j) = toReal i * toReal j := by
+  obtain ⟨m, n, rfl⟩ := exists_sub i
+  obtain ⟨p, q, rfl⟩ := exists_sub j
+  have h : ((m : Int) - n) * (p - q) = ((m * p + n * q : Nat) : Int) - (m * q + n * p : Nat) := by
+    simp only [Int.sub_mul, Int.mul_sub, Int.natCast_add, Int.natCast_mul]; omega
+  rw [h, toReal_sub, toReal_sub, toReal_sub]
+  simp only [← HOL.Native.REAL_OF_NUM_ADD, ← HOL.Native.REAL_OF_NUM_MUL]
+  generalize (m : ℝ) = a; generalize (n : ℝ) = b; generalize (p : ℝ) = c; generalize (q : ℝ) = d
+  hol_light "REAL_ARITH_TAC"
+
+theorem toReal_le (i j : Int) : toReal i ≤ toReal j ↔ i ≤ j := by
+  obtain ⟨m, n, rfl⟩ := exists_sub i
+  obtain ⟨p, q, rfl⟩ := exists_sub j
+  have h : ((m : Int) - n) ≤ (p - q) ↔ m + q ≤ p + n := by omega
+  rw [h, toReal_sub, toReal_sub, ← HOL.Native.REAL_OF_NUM_LE]
+  simp only [← HOL.Native.REAL_OF_NUM_ADD]
+  generalize (m : ℝ) = a; generalize (n : ℝ) = b; generalize (p : ℝ) = c; generalize (q : ℝ) = d
+  hol_light "REAL_ARITH_TAC"
+
+theorem inj (i j : Int) (h : toReal i = toReal j) : i = j := by
+  have h₁ := (toReal_le i j).mp (h ▸ (toReal_le i i).mpr (Int.le_refl i))
+  have h₂ := (toReal_le j i).mp (h ▸ (toReal_le i i).mpr (Int.le_refl i))
+  omega
+
+theorem of_to (i : Int) : ofReal (toReal i) = i := Rep.mk_dest inj i
+theorem eq_of {i : Int} {x : ℝ} (h : toReal i = x) : i = ofReal x := h ▸ (of_to i).symm
+
+/-! ### Definitions -/
+
+theorem toReal_abs (i : Int) : toReal (i.natAbs : Int) = HOL.Const.real_abs (toReal i) := by
+  show _ = Cond ((0 : Nat) ≤ toReal i) (toReal i) (-toReal i)
+  rw [← toReal_nat 0, toReal_le, ← toReal_neg]
+  unfold Cond; split <;> congr 1 <;> omega
+
+theorem range (x : ℝ) : HOL.Const.integer x ↔ ∃ i, toReal i = x := by
+  show (∃ n : Nat, HOL.Const.real_abs x = (n : ℝ)) ↔ _
   constructor
   · rintro ⟨n, h⟩
-    rcases le_total 0 x with hx | hx
-    · exact ⟨n, by rw [Int.cast_natCast, ← h, abs_of_nonneg hx]⟩
-    · exact ⟨-↑n, by rw [Int.cast_neg, Int.cast_natCast, ← h, abs_of_nonpos hx, neg_neg]⟩
+    replace h : Cond (((0 : Nat) : ℝ) ≤ x) x (-x) = (n : ℝ) := h
+    unfold Cond at h
+    split at h
+    · exact ⟨n, by rw [toReal_nat, h]⟩
+    · refine ⟨-n, ?_⟩
+      rw [toReal_neg, toReal_nat, ← h]
+      hol_light "REAL_ARITH_TAC"
   · rintro ⟨i, rfl⟩
-    exact ⟨i.natAbs, by simp⟩
+    exact ⟨i.natAbs, by rw [← toReal_abs, toReal_nat]⟩
 
-theorem le_def : (fun i j : ℤ => i ≤ j) = fun i j : ℤ => (i : ℝ) ≤ j :=
-  funext fun _ => funext fun _ => propext Int.cast_le.symm
-theorem lt_def : (fun i j : ℤ => i < j) = fun i j : ℤ => (i : ℝ) < j :=
-  funext fun _ => funext fun _ => propext Int.cast_lt.symm
-theorem ge_def : (fun i j : ℤ => i ≥ j) = fun i j : ℤ => (i : ℝ) ≥ j :=
-  funext fun _ => funext fun _ => propext Int.cast_le.symm
-theorem gt_def : (fun i j : ℤ => i > j) = fun i j : ℤ => (i : ℝ) > j :=
-  funext fun _ => funext fun _ => propext Int.cast_lt.symm
-theorem of_num_def : (fun n : ℕ => (n : ℤ)) = fun n : ℕ => ofReal n :=
-  funext fun n => eq_of (Int.cast_natCast n)
-theorem neg_def : (fun i : ℤ => -i) = fun i : ℤ => ofReal (- (i : ℝ)) :=
-  funext fun i => eq_of (Int.cast_neg i)
-theorem add_def : (fun i j : ℤ => i + j) = fun i j : ℤ => ofReal ((i : ℝ) + j) :=
-  funext fun i => funext fun j => eq_of (Int.cast_add i j)
-theorem sub_def : (fun i j : ℤ => i - j) = fun i j : ℤ => ofReal ((i : ℝ) - j) :=
-  funext fun i => funext fun j => eq_of (Int.cast_sub i j)
-theorem mul_def : (fun i j : ℤ => i * j) = fun i j : ℤ => ofReal ((i : ℝ) * j) :=
-  funext fun i => funext fun j => eq_of (Int.cast_mul i j)
-theorem abs_def : (fun i : ℤ => (i.natAbs : ℤ)) = fun i : ℤ => ofReal |(i : ℝ)| :=
-  funext fun _ => eq_of (by simp)
-theorem sgn_def : (fun i : ℤ => i.sign) = fun i : ℤ => ofReal (HOL.Const.real_sgn i) :=
+theorem le_def : (fun i j : Int => i ≤ j) = fun i j => toReal i ≤ toReal j :=
+  funext fun i => funext fun j => (propext (toReal_le i j)).symm
+theorem toReal_lt (i j : Int) : toReal i < toReal j ↔ i < j := by
+  show ¬ (toReal j ≤ toReal i) ↔ _
+  rw [toReal_le]; omega
+theorem lt_def : (fun i j : Int => i < j) = fun i j => toReal i < toReal j :=
+  funext fun i => funext fun j => (propext (toReal_lt i j)).symm
+theorem ge_def : (fun i j : Int => i ≥ j) = fun i j => toReal i ≥ toReal j :=
+  funext fun i => funext fun j => (propext (toReal_le j i)).symm
+theorem gt_def : (fun i j : Int => i > j) = fun i j => toReal i > toReal j :=
+  funext fun i => funext fun j => (propext (toReal_lt j i)).symm
+theorem of_num_def : (fun n : Nat => (n : Int)) = fun n : Nat => ofReal (n : ℝ) :=
+  funext fun n => eq_of (toReal_nat n)
+theorem neg_def : (fun i : Int => -i) = fun i => ofReal (-toReal i) :=
+  funext fun i => eq_of (toReal_neg i)
+theorem add_def : (fun i j : Int => i + j) = fun i j => ofReal (toReal i + toReal j) :=
+  funext fun i => funext fun j => eq_of (toReal_add i j)
+theorem sub_def : (fun i j : Int => i - j) = fun i j => ofReal (toReal i - toReal j) :=
+  funext fun i => funext fun j => eq_of <| by
+    show _ = toReal i + -toReal j
+    rw [Int.sub_eq_add_neg, toReal_add, toReal_neg]
+theorem mul_def : (fun i j : Int => i * j) = fun i j => ofReal (toReal i * toReal j) :=
+  funext fun i => funext fun j => eq_of (toReal_mul i j)
+theorem abs_def : (fun i : Int => (i.natAbs : Int)) = fun i => ofReal (HOL.Const.real_abs (toReal i)) :=
+  funext fun i => eq_of (toReal_abs i)
+theorem sgn_def : (fun i : Int => i.sign) = fun i => ofReal (HOL.Const.real_sgn (toReal i)) :=
   funext fun i => eq_of <| by
-    show _ = Cond (((0 : ℕ) : ℝ) < i) ((1 : ℕ) : ℝ)
-      (Cond ((i : ℝ) < ((0 : ℕ) : ℝ)) (-((1 : ℕ) : ℝ)) ((0 : ℕ) : ℝ))
-    simp only [Cond, Nat.cast_zero, Nat.cast_one, Int.cast_pos, Int.cast_lt_zero]
+    show _ = Cond (((0 : Nat) : ℝ) < toReal i) ((1 : Nat) : ℝ)
+      (Cond (toReal i < ((0 : Nat) : ℝ)) (-((1 : Nat) : ℝ)) ((0 : Nat) : ℝ))
+    rw [← toReal_nat 0, ← toReal_nat 1, ← toReal_neg, toReal_lt, toReal_lt]
+    unfold Cond
     split
-    · rw [Int.sign_eq_one_of_pos ‹_›, Int.cast_one]
+    · rw [Int.sign_eq_one_of_pos ‹_›]; rfl
     · split
-      · rw [Int.sign_eq_neg_one_of_neg ‹_›, Int.cast_neg, Int.cast_one]
-      · simp [show i = 0 by omega]
-theorem max_def : (fun i j : ℤ => max i j) = fun i j : ℤ => ofReal (max (i : ℝ) j) :=
-  funext fun _ => funext fun _ => eq_of (by simp)
-theorem min_def : (fun i j : ℤ => min i j) = fun i j : ℤ => ofReal (min (i : ℝ) j) :=
-  funext fun _ => funext fun _ => eq_of (by simp)
-theorem pow_def : (fun (i : ℤ) (n : ℕ) => i ^ n) = fun (i : ℤ) (n : ℕ) => ofReal ((i : ℝ) ^ n) :=
-  funext fun i => funext fun n => eq_of (Int.cast_pow i n)
+      · rw [Int.sign_eq_neg_one_of_neg ‹_›]; rfl
+      · rw [show i = 0 by omega]; rfl
+theorem max_def : (fun i j : Int => max i j) = fun i j => ofReal (max (toReal i) (toReal j)) :=
+  funext fun i => funext fun j => eq_of <| by
+    show _ = Cond (toReal i ≤ toReal j) (toReal j) (toReal i)
+    rw [toReal_le]; unfold Cond; split <;> congr 1 <;> omega
+theorem min_def : (fun i j : Int => min i j) = fun i j => ofReal (min (toReal i) (toReal j)) :=
+  funext fun i => funext fun j => eq_of <| by
+    show _ = Cond (toReal i ≤ toReal j) (toReal i) (toReal j)
+    rw [toReal_le]; unfold Cond; split <;> congr 1 <;> omega
+theorem pow_def : (fun (i : Int) (n : Nat) => i ^ n) = fun i n => ofReal (toReal i ^ n) :=
+  funext fun i => funext fun n => eq_of <| by
+    have ⟨h₀, h₁⟩ := HOL.Native.real_pow (toReal i)
+    induction n with
+    | zero => rw [h₀, Int.pow_zero]; exact toReal_nat 1
+    | succ n ih => rw [h₁, ← ih, ← toReal_mul, Int.pow_succ']
 
 /-- Euclidean division determines quotient and remainder. -/
 theorem div_unique {m n q r : Int} (hn : n ≠ 0) (h₀ : 0 ≤ r) (h₁ : r < (n.natAbs : Int)) (h : m = q * n + r) :
@@ -124,7 +208,7 @@ end Itg
 
 hol_map_type "int" := Int
 hol_map_const "int_of_real" := Itg.ofReal using Itg.of_to
-hol_map_const "real_of_int" := fun i : ℤ => (i : ℝ) using Rep.dest_mk Itg.range
+hol_map_const "real_of_int" := Itg.toReal using Rep.dest_mk Itg.range
 hol_map_const "int_le" := fun i j : Int => i ≤ j using Itg.le_def
 hol_map_const "int_lt" := fun i j : Int => i < j using Itg.lt_def
 hol_map_const "int_ge" := fun i j : Int => i ≥ j using Itg.ge_def
@@ -147,12 +231,15 @@ hol_map_const "rem" := fun m n : Int => m % n using Itg.rem_def
 
 /-! ### Divisibility, congruences, greatest common divisors
 
-`(x == y) (mod n)` is `ModEq n x y`, and `gcd(a,b)`, for integers a non-negative integer, is that of Lean. -/
+`(x == y) (mod n)` is `x % n = y % n`, and `gcd(a,b)`, for integers a non-negative integer, is that of Lean. -/
 
 namespace Itg
 
-theorem mod_def : Int.ModEq = fun n x y => n ∣ x - y :=
-  funext fun _ => funext fun _ => funext fun _ => propext (Int.modEq_comm.trans Int.modEq_iff_dvd)
+theorem mod_iff (n x y : Int) : x % n = y % n ↔ n ∣ x - y := Int.emod_eq_emod_iff_emod_sub_eq_zero.trans
+  (Int.dvd_iff_emod_eq_zero ..).symm
+
+theorem mod_def : (fun n x y : Int => x % n = y % n) = fun n x y => n ∣ x - y :=
+  funext fun n => funext fun x => funext fun y => propext (mod_iff n x y)
 
 theorem bezout (a b : Int) : ∃ x y, (Int.gcd a b : Int) = a * x + b * y := by
   refine ⟨a.sign * (Nat.extendedGcd a.natAbs b.natAbs).coeffA,
@@ -198,7 +285,7 @@ hol_map_const "==" := fun (A : Type) [Nonempty A] => fun (x y : A) (rel : A → 
   using fun (A : Type) [Nonempty A] => (rfl : (fun (x y : A) (rel : A → A → Prop) => rel x y) = _)
 hol_map_const "int_divides" := fun a b : Int => a ∣ b
   using (rfl : (fun a b : Int => a ∣ b) = fun a b => ∃ x, b = a * x)
-hol_map_const "int_mod" := Int.ModEq using Itg.mod_def
+hol_map_const "int_mod" := fun n x y : Int => x % n = y % n using Itg.mod_def
 hol_map_const "int_coprime" := fun p : Int × Int => Int.gcd p.1 p.2 = 1 using Itg.coprime_def
 hol_map_const "int_gcd" := fun p : Int × Int => (Int.gcd p.1 p.2 : Int) using Itg.gcd_def
 hol_map_const "int_lcm" := fun p : Int × Int => (Int.lcm p.1 p.2 : Int) using Itg.lcm_def
@@ -213,14 +300,15 @@ theorem num_of_int (n : Nat) : HOL.Const.num_of_int n = n :=
 
 theorem num_divides_def : (fun a b : Nat => a ∣ b) = fun a b : Nat => (a : Int) ∣ (b : Int) :=
   funext fun _ => funext fun _ => propext Int.ofNat_dvd.symm
-theorem num_mod_def : Nat.ModEq = fun n x y : Nat => Int.ModEq n x y :=
-  funext fun _ => funext fun _ => funext fun _ => propext Int.natCast_modEq_iff.symm
+theorem num_mod_def : (fun n x y : Nat => x % n = y % n) = fun n x y : Nat => (x : Int) % (n : Int) = y % (n : Int) :=
+  funext fun n => funext fun x => funext fun y => propext <| by
+    rw [← Int.natCast_emod, ← Int.natCast_emod]; exact Int.ofNat_inj.symm
 end Itg
 
 hol_map_const "num_divides" := fun a b : Nat => a ∣ b using Itg.num_divides_def
-hol_map_const "num_mod" := Nat.ModEq using Itg.num_mod_def
-hol_map_const "num_coprime" := fun p : Nat × Nat => Nat.Coprime p.1 p.2 using rfl
-hol_map_const "prime" := Nat.Prime using HOL.Mathlib.prime_def
+hol_map_const "num_mod" := fun n x y : Nat => x % n = y % n using Itg.num_mod_def
+hol_map_const "num_coprime" := fun p : Nat × Nat => Nat.gcd p.1 p.2 = 1
+  using (rfl : (fun p : Nat × Nat => Nat.gcd p.1 p.2 = 1) = fun p => Int.gcd p.1 p.2 = 1)
 hol_map_const "num_gcd" := fun p : Nat × Nat => Nat.gcd p.1 p.2
   using funext fun p : Nat × Nat => (Itg.num_of_int (Nat.gcd p.1 p.2)).symm
 hol_map_const "num_lcm" := fun p : Nat × Nat => Nat.lcm p.1 p.2

@@ -80,18 +80,14 @@ initialize registerBuiltinAttribute {
 initialize holCleanExt : SimpExtension ←
   registerSimpAttr `hol_clean "rewrite rule for the statements of exported HOL theorems"
 
-/-- Rewrite goals before `hol_light` matches counterpart templates. -/
+/-- Rewrite rules tagged `hol_light_simp` are applied to goals before `hol_light` translates them. -/
 initialize holLightSimpExt : SimpExtension ←
   registerSimpAttr `hol_light_simp "rewrite rule for goals that are translated to HOL"
 
-/-- Presentation rules for public declarations only. Unlike `hol_clean`, they may
-change binder types, so they must not run when certifying definitions or tactics. -/
-initialize nativeExt : SimpExtension ← registerSimpAttr `hol_native "public HOL statements"
-/-- Total forms for operations that have no unconditional native counterpart.
-Apply only after the stronger premise-sensitive rules have had their chance. -/
-initialize nativeFinalExt : SimpExtension ← registerSimpAttr `hol_native_final "total HOL operations"
-initialize nativeProcs : Simp.SimprocExtension ←
-  Simp.registerSimprocAttr `hol_native_proc "public HOL binders" none
+/-- Rewrite rules tagged `hol_port` say how a function on a type of reals `R` with a `HOL.RealPort` corresponds to
+one of HOL: `toHol |x| = HOL.Const.real_abs (toHol x)`, `(x ≤ y) = (toHol x ≤ toHol y)`.  See `HOL/Port/Real.lean`. -/
+initialize holPortExt : SimpExtension ←
+  registerSimpAttr `hol_port "how a function on other reals corresponds to one on the reals of HOL"
 
 /-! ### Registration functions -/
 

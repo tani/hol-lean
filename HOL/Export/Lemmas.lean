@@ -85,14 +85,8 @@ theorem eta_ax (A B : Type) : All fun t : A → B => (fun x => t x) = t := fun _
 theorem select_ax (A : Type) [Nonempty A] :
     All fun P : A → Prop => All fun x => Imp (P x) (P (Classical.epsilon P)) :=
   fun P x hx => Classical.epsilon_spec (p := P) ⟨x, hx⟩
-
-/-- The standard model uses Nat for the individuals. Keep the HOL sort
-distinguishable from `num` when translating a Lean term back to HOL. -/
-def Individual := Nat
-instance : Nonempty Individual := ⟨(0 : Nat)⟩
-
-theorem infinity_ax : ∃ f : Individual → Individual, Function.Injective f ∧ ¬ Function.Surjective f :=
-  ⟨Nat.succ, fun _ _ => Nat.succ.inj, fun h => (h (0 : Nat)).elim fun _ => Nat.succ_ne_zero _⟩
+theorem infinity_ax : ∃ f : Nat → Nat, Function.Injective f ∧ ¬ Function.Surjective f :=
+  ⟨Nat.succ, fun _ _ => Nat.succ.inj, fun h => (h 0).elim fun _ => Nat.succ_ne_zero _⟩
 
 /-! ### Type definitions
 

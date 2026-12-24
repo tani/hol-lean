@@ -15,28 +15,28 @@ namespace HOL.Export.Num
 
 `IND_SUC` and `IND_0` are chosen by `ε` as in `nums.ml`. -/
 
-noncomputable def IND_SUC : Individual → Individual := epsilon fun f : Individual → Individual =>
+noncomputable def IND_SUC : Nat → Nat := epsilon fun f : Nat → Nat =>
   ∃ z, (∀ x1 x2, (f x1 = f x2) = (x1 = x2)) ∧ ∀ x, ¬ f x = z
-noncomputable def IND_0 : Individual := epsilon fun z =>
+noncomputable def IND_0 : Nat := epsilon fun z =>
   (∀ x1 x2, (IND_SUC x1 = IND_SUC x2) = (x1 = x2)) ∧ ∀ x, ¬ IND_SUC x = z
 
 theorem ind_spec : (∀ x1 x2, (IND_SUC x1 = IND_SUC x2) = (x1 = x2)) ∧ ∀ x, ¬ IND_SUC x = IND_0 := by
   have h : ∃ z, (∀ x1 x2, (IND_SUC x1 = IND_SUC x2) = (x1 = x2)) ∧ ∀ x, ¬ IND_SUC x = z :=
-    Classical.epsilon_spec (p := fun f : Individual → Individual =>
+    Classical.epsilon_spec (p := fun f : Nat → Nat =>
       ∃ z, (∀ x1 x2, (f x1 = f x2) = (x1 = x2)) ∧ ∀ x, ¬ f x = z)
-      ⟨Nat.succ, (0 : Nat), fun _ _ => propext ⟨Nat.succ.inj, congrArg _⟩, Nat.succ_ne_zero⟩
+      ⟨Nat.succ, 0, fun _ _ => propext ⟨Nat.succ.inj, congrArg _⟩, Nat.succ_ne_zero⟩
   exact Classical.epsilon_spec h
 
 /-- The inductive predicate `NUM_REP`, as defined by `new_inductive_definition`. -/
-def NUM_REP (a : Individual) : Prop := ∀ NUM_REP' : Individual → Prop,
+def NUM_REP (a : Nat) : Prop := ∀ NUM_REP' : Nat → Prop,
   (∀ a, (a = IND_0 ∨ ∃ i, a = IND_SUC i ∧ NUM_REP' i) → NUM_REP' a) → NUM_REP' a
 
 /-! ### The bijections between `num` and `NUM_REP` -/
 
-noncomputable def dest_num : Nat → Individual
+noncomputable def dest_num : Nat → Nat
   | 0 => IND_0
   | n + 1 => IND_SUC (dest_num n)
-noncomputable def mk_num (r : Individual) : Nat := epsilon fun n => dest_num n = r
+noncomputable def mk_num (r : Nat) : Nat := epsilon fun n => dest_num n = r
 
 theorem dest_num_inj : ∀ {m n : Nat}, dest_num m = dest_num n → m = n
   | 0, 0, _ => rfl
@@ -47,7 +47,7 @@ theorem dest_num_inj : ∀ {m n : Nat}, dest_num m = dest_num n → m = n
 theorem mk_dest (a : Nat) : mk_num (dest_num a) = a :=
   dest_num_inj (Classical.epsilon_spec (p := fun n => dest_num n = dest_num a) ⟨a, rfl⟩)
 
-theorem num_rep_iff (r : Individual) : NUM_REP r ↔ ∃ n, dest_num n = r := by
+theorem num_rep_iff (r : Nat) : NUM_REP r ↔ ∃ n, dest_num n = r := by
   refine ⟨fun h => h (fun r => ∃ n, dest_num n = r) fun a ha => ?_, ?_⟩
   · rcases ha with rfl | ⟨i, rfl, n, rfl⟩
     · exact ⟨0, rfl⟩
@@ -57,7 +57,7 @@ theorem num_rep_iff (r : Individual) : NUM_REP r ↔ ∃ n, dest_num n = r := by
     | zero => exact hR _ (.inl rfl)
     | succ n ih => exact hR _ (.inr ⟨_, rfl, ih⟩)
 
-theorem dest_mk (r : Individual) : NUM_REP r = (dest_num (mk_num r) = r) :=
+theorem dest_mk (r : Nat) : NUM_REP r = (dest_num (mk_num r) = r) :=
   propext <| (num_rep_iff r).trans ⟨fun h => Classical.epsilon_spec h, fun h => ⟨_, h⟩⟩
 
 theorem zero_def : 0 = mk_num IND_0 := (mk_dest 0).symm

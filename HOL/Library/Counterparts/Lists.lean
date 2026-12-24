@@ -9,8 +9,8 @@ type of Lean to `recspace`, injective and with the subset as its range.  For eve
 *definition* is proved for the Lean counterpart.
 
 Functions whose value HOL leaves open for some arguments, such as `HD` for the empty list, have no
-counterpart, since nothing can be proved about the values there; `HOL/Mathlib/ListOps.lean`
-converts them when the relevant side conditions hold.
+counterpart, since nothing can be proved about the values there; `HOL/Library/Counterparts/Lemmas.lean`
+has theorems about their other values.
 HOL Light is by John Harrison and others; see its LICENSE.
 -/
 open Classical (epsilon)
@@ -19,6 +19,15 @@ open Num (of_unique)
 local notation "CONSTR" => HOL.Const.CONSTR
 local notation "BOTTOM" => HOL.Const.BOTTOM
 local notation "FCONS" => HOL.Const.FCONS
+
+/-- `tag% "HD"` is `(72, 68)`: the codes of the characters of a name, by which `new_specification`
+makes each constant different. -/
+elab "tag% " s:str : term => do
+  let l := s.getString.toUTF8.toList.map (·.toNat)
+  let l := l.map fun n => (Lean.mkNatLit n, Lean.mkConst ``Nat)
+  let r := l.dropLast.foldr (init := l.getLast!) fun (n, t) (e, u) =>
+    (Lean.mkApp4 (.const ``Prod.mk [0, 0]) t u n e, Lean.mkApp2 (.const ``Prod [0, 0]) t u)
+  return r.1
 
 /-! ### Type definitions -/
 
@@ -39,11 +48,11 @@ end Rep
 
 theorem constr_inj {A : Type} [Nonempty A] {c₁ c₂ : Nat} {a₁ a₂ : A} {r₁ r₂ : Nat → HOL.Types.recspace A}
     (h : CONSTR c₁ a₁ r₁ = CONSTR c₂ a₂ r₂) : c₁ = c₂ ∧ a₁ = a₂ ∧ r₁ = r₂ :=
-  Eq.mp (HOL.Native.CONSTR_INJ.raw c₁ a₁ r₁ c₂ a₂ r₂) h
+  (HOL.Native.CONSTR_INJ ..).mp h
 
 theorem fcons_def {A : Type} [Nonempty A] :
     (∀ (a : A) (f : Nat → A), FCONS a f 0 = a) ∧ ∀ (a : A) (f : Nat → A) n, FCONS a f (n + 1) = f n :=
-  HOL.Mathlib.fcons_spec
+  HOL.Native.FCONS
 
 /-! ### `option` -/
 

@@ -2,7 +2,7 @@
 
 `run.sh HOL_LIGHT_DIR` compares `HOL/Syntax` with `printer.ml`, `preterm.ml` and
 `parser.ml` as they behave in a running HOL Light. `HOL_LIGHT_DIR` is an upstream
-checkout in which `make` has been run (Ubuntu: `apt-get install ocaml-nox camlp5
+checkout in which `make` has been run (`mise run upstream`, or on Ubuntu: `apt-get install ocaml-nox camlp5
 libcamlp-streams-ocaml-dev libzarith-ocaml-dev`). It takes about a minute and a
 half; the exit status is 0 if everything agrees.
 

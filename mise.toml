@@ -1,0 +1,40 @@
+# `mise install` provides Lean. The comparisons with upstream also need `mise run upstream`.
+[settings]
+experimental = true # for the conda backend
+
+[tools]
+lean = "4.37.1" # as in lean-toolchain
+opam = "2.6.1"
+python = "3.12"
+"conda:gmp" = "6.3.0"
+"conda:pcre2" = "10.50"
+
+[env]
+OPAMROOT = "{{config_root}}/.upstream/opam"
+OPAMSWITCH = "hol-light"
+HOL_LIGHT_DIR = "{{config_root}}/.upstream/hol-light"
+
+[tasks.build]
+description = "Build the library, its tests and the examples"
+run = "lake build"
+
+[tasks.audit]
+description = "Replay all stored proofs of the library"
+run = "lake build LibraryAudit"
+
+[tasks.mathlib]
+description = "Build the optional Mathlib adapter"
+dir = "{{config_root}}/mathlib"
+run = ["lake exe cache get Mathlib.Algebra.Order.Archimedean.Real.Basic Mathlib.Analysis.Real.Sqrt", "lake build"]
+
+[tasks.upstream]
+description = "Install OCaml and build the upstream HOL Light that the port follows, in .upstream"
+run = "test/upstream.sh"
+
+[tasks.compare]
+description = "Compare with upstream: mise run compare NAME [ARGS], for a directory NAME of test/"
+usage = """
+arg "<name>" help="directory of test/"
+arg "[args]" var=#true help="further arguments of its run.sh"
+"""
+run = 'opam exec -- "test/${usage_name?}/run.sh" "$HOL_LIGHT_DIR" ${usage_args:-}'

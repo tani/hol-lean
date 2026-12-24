@@ -88,7 +88,20 @@ HOL の状態は `.olean` に保存され、`import` 先に引き継がれます
 lake build
 ```
 
-試験と例も含みます。一部だけビルドするには `lake build HOL.Library.Export.Lists` のようにモジュールを指定します。
+試験と例も含みます。一部だけビルドするには `lake build HOL.Library.Export.Lists` のようにモジュールを指定します。保存証明をすべて再生する監査は既定に含まれず、`lake build LibraryAudit` で実行します。
+
+[mise](https://mise.jdx.dev/) を使うと、必要なツールをまとめて用意できます（Linux で確認）。
+
+```sh
+mise install              # Lean、opam、Python など
+mise run build            # lake build と同じ
+mise run audit            # 保存証明の監査
+mise run mathlib          # 任意の Mathlib 連携
+mise run upstream         # OCaml と比較対象の HOL Light を .upstream に用意
+mise run compare syntax   # test/syntax で本家と比較（ほかの test/ も同様）
+```
+
+比較対象の版は `test/upstream.sh` で固定しています。
 
 Mathlib 連携:
 

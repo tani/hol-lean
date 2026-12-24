@@ -1,5 +1,6 @@
 import HOL.Frontend.Syntax
 import HOL.Export.Export
+import HOL.Certify.Derivation
 import HOL.Proof.Recursion
 /-
 Commands for working with HOL Light in Lean files.
@@ -20,6 +21,7 @@ Commands for working with HOL Light in Lean files.
   hol_thm NAME                               show a theorem
   hol_eval e                                 show the value of e : HolM Thm, HolM Term, ...
   hol_export NAME as leanName                export a theorem as a Lean theorem
+  hol_certify NAME                           prove in Lean that a theorem is derivable
 
 Tactics and expressions are HOL blocks, see `HOL/Frontend/Syntax.lean`.  A theorem `NAME`
 is stored in the state under this name; the Lean function `NAME : HolM Thm` fetches it.
@@ -189,6 +191,12 @@ syntax (name := holThmShow) "hol_thm " ident : command
 syntax (name := holEval) "hol_eval " holBlock : command
 /-- Export a theorem of HOL as a theorem of Lean. -/
 syntax (name := holExport) (docComment)? "hol_export " ident " as " ident : command
+/-- Prove in Lean that a theorem of HOL is derivable, from its proof object.  `hol_certify NAME`
+declares `NAME.theory`, the declarations its proof needs, `NAME.theory_wf`, that they are
+acceptable, and `NAME.derivation : Derives NAME.theory hyps concl`.  Use `hol_certify NAME as n`
+for another prefix.  This checks also the stored theorems used, and takes some milliseconds for
+each inference. -/
+syntax (name := holCertify) "hol_certify " ident (" as " ident)? : command
 
 private def range (stx : Syntax) : Nat × Nat :=
   let r := stx.getRange?.getD ⟨0, 0⟩
@@ -316,5 +324,18 @@ elab_rules : command
       addDeclarationRangesFromSyntax declName (← getRef) l
       if let some doc := _doc then addDocString declName (mkNullNode) doc
       Term.addTermInfo' l (mkConst declName) (isBinder := true)
+  | `(hol_certify $n:ident $[as $l:ident]?) => do
+    let st ← getHol
+    let name := nameOf n
+    unless st.theorems.contains name do throwErrorAt n "there is no theorem {name} in HOL Light"
+    let l := l.getD n
+    let declName ← fullName l
+    for s in [`theory, `theory_wf, `derivation] do
+      if (← getEnv).contains (declName ++ s) then
+        throwErrorAt l "'{declName ++ s}' has already been declared"
+    liftTermElabM do
+      withRef n <| Certify.certify st.theory st.stored? name declName
+      for s in [`theory, `theory_wf, `derivation] do
+        addDeclarationRangesFromSyntax (declName ++ s) (← getRef) l
 
 end HOL.Frontend

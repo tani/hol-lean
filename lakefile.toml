@@ -18,13 +18,19 @@ globs = [
 name = "LibraryAudit"
 globs = ["HOL.ExportLibraryAudit"]
 
+# Proves in Lean that the theory of the library is well formed, which speeds up `hol_certify` for
+# theorems about new constants: `lake build CertifiedTheory`
+[[lean_lib]]
+name = "CertifiedTheory"
+globs = ["HOL.Library.CertifiedTheory"]
+
 # Precompile the prover independently of the exported library.
 [[lean_lib]]
 name = "HOL.Core"
 globs = [
   "HOL.Core", "HOL.Embedding", "HOL.Certified", "HOL.Fibres", "HOL.Spec.+", "HOL.Meta.+", "HOL.Semantics.+",
   "HOL.Kernel.CTerm", "HOL.Kernel.Order", "HOL.Kernel.Subst", "HOL.Kernel.Theory", "HOL.Kernel.Thm",
-  "HOL.Syntax.+", "HOL.Proof.+", "HOL.Export.+", "HOL.Frontend.+", "HOL.Library.Core"
+  "HOL.Syntax.+", "HOL.Proof.+", "HOL.Export.+", "HOL.Certify.+", "HOL.Frontend.+", "HOL.Library.Core"
 ]
 # compiled code runs the theory files about 13 times as fast as the interpreter
 precompileModules = true

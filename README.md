@@ -41,6 +41,7 @@ example (P Q : Prop) : (P ∧ Q) → (Q ∧ P) := by
 | `` hol_check `tm` ``、`` hol_check `:ty` `` | 項・型の表示 |
 | `hol_thm NAME`、`hol_eval e` | 定理・式の表示 |
 | `hol_export NAME as leanName` | Lean の定理として書き出し |
+| `hol_certify NAME` | HOL で導出できることを Lean の定理として証明 |
 
 引用内では HOL Light の構文（バッククォート、空白なし適用、`;` 区切り、`fun x -> ...`、合成 `o`）が使えます。変換など項を値として取る関数にも引用を直接適用できます。
 
@@ -78,7 +79,7 @@ HOL の状態は `.olean` に保存され、`import` 先に引き継がれます
 
 **Lean に書き出した定理は Lean のカーネルが検査します。** 生成証明と `hol_light` の書き換え証明は `propext`、`Classical.choice`、`Quot.sound` 以外の公理に依存しないことを監査します（利用者が `using` で渡した仮定の証明は対象外です）。ただし、書き出された命題が意図した内容かは読んで確認する必要があります。
 
-`hol_prove` の定理は HOL カーネルを実行して得た値で、健全性と標準理論のモデル存在は Lean で証明しています。その実行系、`.olean`、構文解析器、表示器は信頼する必要があります。`new_axiom` や `mk_thm` などは使えますが、理論は非標準になり得ます（`Decls.standard` で判定）。
+`hol_prove` の定理は HOL カーネルを実行して得た値で、健全性と標準理論のモデル存在は Lean で証明しています。その実行系、`.olean`、構文解析器、表示器は信頼する必要があります。`hol_certify NAME` を使うと、導出の全ステップを Lean のカーネルで検査し、実行系への信頼を外せます。`new_axiom` や `mk_thm` などは使えますが、理論は非標準になり得ます（`Decls.standard` で判定）。
 
 形式化の詳細と残る限界は [docs/Verification.md](docs/Verification.md) を参照してください。
 
@@ -88,7 +89,7 @@ HOL の状態は `.olean` に保存され、`import` 先に引き継がれます
 lake build
 ```
 
-試験と例も含みます。一部だけビルドするには `lake build HOL.Library.Export.Lists` のようにモジュールを指定します。保存証明をすべて再生する監査は既定に含まれず、`lake build LibraryAudit` で実行します。
+試験と例も含みます。一部だけビルドするには `lake build HOL.Library.Export.Lists` のようにモジュールを指定します。保存証明をすべて再生する監査は既定に含まれず、`lake build LibraryAudit` で実行します。`lake build CertifiedTheory` は `hol_certify` 用の補助モジュールです（[docs/Verification.md](docs/Verification.md)）。
 
 [mise](https://mise.jdx.dev/) を使うと、必要なツールをまとめて用意できます（Linux で確認）。
 
@@ -119,7 +120,7 @@ lake build
 |---|---|
 | `HOL/Spec`、`HOL/Meta`、`HOL/Semantics` | 構文・理論・健全性・モデル |
 | `HOL/Kernel`、`HOL/Syntax`、`HOL/Proof` | カーネル、構文、タクティク、自動証明、定義、数値計算 |
-| `HOL/Frontend`、`HOL/Export` | コマンド、`hol_light`、Lean への証明翻訳 |
+| `HOL/Frontend`、`HOL/Export`、`HOL/Certify` | コマンド、`hol_light`、Lean への証明翻訳、導出の検査 |
 | `HOL/Library` | コア理論、Lean 対応表、`HOL.Native.*` |
 | `HOL/Port` | 汎用実数の接続（明示的 import） |
 | `HOL/Audit.lean`、`HOL/Tests`、`test/` | 公理監査、ビルド時試験、本家比較試験 |

@@ -35,6 +35,25 @@
 
 ## HOL 内の定理
 
-`hol_prove` で得た定理は、実行中の HOL カーネルが返した値です。Lean で証明しているのはカーネルの健全性（`HOL.soundness`）と標準理論のモデル存在（`HOL.standard_has_model`、`HOL.consistency_F`）です。値自体を Lean カーネルが再検査するわけではないため、コンパイラ・実行時系・`.olean`・構文解析器・表示器は信頼の対象です。
+`hol_prove` で得た定理は、実行中の HOL カーネルが返した値です。Lean で証明しているのはカーネルの健全性（`HOL.soundness`）と標準理論のモデル存在（`HOL.standard_has_model`、`HOL.consistency_F`）です。値自体を Lean カーネルが再検査するわけではないため、コンパイラ・実行時系・`.olean`・構文解析器・表示器は信頼の対象です。個々の定理については、次の `hol_certify` でこの信頼を外せます。
 
 `new_axiom`、`mk_thm`、`CHEAT_TAC` は本家同様に使えますが、`new_axiom` は警告を出し、`mk_thm`/`CHEAT_TAC` を含む理論は `Decls.standard` が偽になります。`hol_prove` は証明中に宣言を加える操作を受け付けないため、`CHEAT_TAC` は失敗します。付属ライブラリの標準性と公理依存はビルド時に監査され、三公理以外の公理に依存する `hol_export` は対応する登録がない限り失敗します。`import` したモジュールが加えた公理は自動警告されないため、必要なら `Decls.standard` を確認してください。
+
+### 導出の検査: `hol_certify`
+
+`hol_certify NAME`（別名を付けるなら `hol_certify NAME as n`）は、証明記録を Lean の証明に変換し、次の三つを宣言します。
+
+| 宣言 | 内容 |
+|---|---|
+| `NAME.theory` | 証明に必要な最後の宣言までの理論 |
+| `NAME.theory_wf` | `Wf NAME.theory`。型定義の対象が空でないことの導出を含む |
+| `NAME.derivation` | `Derives NAME.theory 仮定 結論` |
+
+使った保存定理の導出も含め、全ステップと副条件を Lean のカーネルが検査します。使う公理は `propext`、`Classical.choice`、`Quot.sound` だけです。変換器、HOL の実行系、証明記録に誤りがあれば、検査に失敗します。`HOL.soundness NAME.theory_wf hM NAME.derivation` により、`NAME.theory` の任意のモデルで結論が妥当だと分かります。
+
+- 保証するのは `NAME.derivation` の型に書かれた項の導出です。その項が意図した命題かは、読んで確認する必要があります。
+- 理論に `new_axiom` の公理があれば、導出はその公理に相対的です。`NAME.theory.standard` で判定できます。
+- 所要時間の目安は、1推論あたり数ミリ秒です。`ADD_SYM` は約25秒、`INT_ADD_SYM` は依存する定理と型定義も含めて約10分です（負荷のあるマシンでの実測）。検査済みの定理と理論は、同じモジュールと `import` 先で再利用されます。
+- ライブラリより後に宣言した定数や型を使う定理には、ライブラリの全287宣言の整形式性が必要です。`import HOL.Library.CertifiedTheory` とすると、証明済みの `HOL.Library.theory_wf` を再利用できます。このモジュールのビルドには約10分かかり、既定のビルドには含まれません（`lake build CertifiedTheory`）。
+
+改竄した証明記録が拒否されることは `HOL/Tests/Certify.lean` で確認しています。

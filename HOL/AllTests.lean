@@ -22,6 +22,7 @@ import HOL.Tests.Sets
 import HOL.Tests.Iterate
 import HOL.Tests.Define
 import HOL.Audit
+import HOL.Tests.CertifyImport
 /-
 Tests of the prover that can be imported together. This is not the whole test suite: the others, some of
 which extend the state of HOL Light in ways that exclude each other, are only built by `lake build Tests`.

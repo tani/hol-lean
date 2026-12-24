@@ -66,6 +66,9 @@ Commands (`hol_prove`, `hol_define`, `hol_define_type`, `hol_define_rec`, ...) a
   and translation rewrite proofs, not user proofs supplied with `using`. Types above `Type`, possibly
   empty types, and bound-variable-dependent types are unsupported.
 
+`hol_certify NAME` (`HOL/Certify`) turns the proof object of a theorem into a Lean proof of
+`Derives`, with a proof that the theory is well formed; see `docs/Verification.md`.
+
 ## Export
 
 Every hypothesis-free theorem with an ML-identifier name is exported as `HOL.Native.«NAME»` by modules

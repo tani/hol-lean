@@ -484,46 +484,69 @@ theorem runs_audit {n : Name} (a : AuditSteps k w n z) :
 /-- The simplifier is external to HOL. Its result can carry a conversion
     proof, or just signal definitional equality. -/
 def Presentation (k : Frame) (w : World) (s target eqp : Expr) (z : World) : Prop :=
-  ∃ t h i thms j, Runs k w (clean s) (t,h) i ∧
+  ∃ t h i thms j finalThms start, Runs k w (clean s) (t,h) i ∧
     Runs k i (liftM nativeExt.getTheorems) thms j ∧
-    if thms.lemmaNames.isEmpty then target = t ∧ eqp = h ∧ z = j
-    else ∃ congr ctx procs r stats l m u v,
-      Runs k j (liftM Meta.getSimpCongrTheorems) congr l ∧
+    Runs k j (liftM nativeFinalExt.getTheorems) finalThms start ∧
+    if thms.lemmaNames.isEmpty && finalThms.lemmaNames.isEmpty then target = t ∧ eqp = h ∧ z = start
+    else ∃ congr ctx procs first stats l m u mid, ∃ r : Meta.Simp.Result, ∃ v,
+      Runs k start (liftM Meta.getSimpCongrTheorems) congr l ∧
       Runs k l (Meta.Simp.mkContext {failIfUnchanged := false} #[thms] congr) ctx m ∧
       Runs k m (liftM nativeProcs.getSimprocs) procs u ∧
       Runs k u (Meta.Simp.main t ctx (methods := Meta.Simp.mkDefaultMethodsCore #[procs]))
-        (r,stats) v ∧ target = r.expr ∧
+        (first,stats) mid ∧
+      (if !finalThms.lemmaNames.isEmpty && (first.expr.find? fun e =>
+          match e.getAppFn.constName? with
+          | some n => finalThms.post.root.contains (.const n e.getAppNumArgs)
+          | none => false).isSome then
+        ∃ ctx' a second stats' b,
+          Runs k mid (Meta.Simp.mkContext {failIfUnchanged := false} #[thms, finalThms] congr) ctx' a ∧
+          Runs k a (Meta.Simp.main first.expr ctx' (methods := Meta.Simp.mkDefaultMethodsCore #[procs]))
+            (second,stats') b ∧ Runs k b (first.mkEqTrans second) r v
+       else r = first ∧ v = mid) ∧ target = r.expr ∧
       match r.proof? with
       | none => eqp = h ∧ z = v
       | some p => Runs k v (Meta.mkEqTrans h p) eqp z
 
 theorem runs_presentation {s target eqp : Expr} (h : Presentation k w s target eqp z) :
     Runs k w (publicStatement s) (target,eqp) z := by
-  obtain ⟨t,p,i,thms,j,cleaned,read,next⟩ := h
+  obtain ⟨t,p,i,thms,j,finalThms,start,cleaned,read,readFinal,next⟩ := h
   unfold publicStatement
   apply Runs.bind cleaned
   apply Runs.bind read
+  apply Runs.bind readFinal
   dsimp only
   split at next
   · rw [ite_eq_left (by assumption)]
     obtain ⟨rfl,rfl,rfl⟩ := next
     exact Runs.pure _
   rw [ite_eq_right (by assumption)]
-  obtain ⟨congr,ctx,procs,r,stats,l,m,u,v,cg,context,ps,run,rfl,proof⟩ := next
+  obtain ⟨congr,ctx,procs,first,stats,l,m,u,mid,r,v,cg,context,ps,run,finish,rfl,proof⟩ := next
   apply Runs.bind cg
   apply Runs.bind context
   apply Runs.bind ps
   apply Runs.bind run
   dsimp only
-  cases hp : r.proof? with
-  | some q =>
-    rw [hp] at proof
-    apply Runs.bind proof
-    exact Runs.pure _
-  | none =>
-    rw [hp] at proof
-    obtain ⟨rfl,rfl⟩ := proof
-    rfl
+  split at finish
+  all_goals
+    first
+    | rw [ite_eq_left (by assumption)]
+      obtain ⟨ctx',a,second,stats',b,context',run',compose⟩ := finish
+      apply Runs.bind context'
+      apply Runs.bind run'
+      apply Runs.bind compose
+    | rw [ite_eq_right (by assumption)]
+      obtain ⟨rfl,rfl⟩ := finish
+      apply Runs.bind (Runs.pure _)
+    try dsimp only
+    cases hp : r.proof? with
+    | some q =>
+      rw [hp] at proof
+      apply Runs.bind proof
+      exact Runs.pure _
+    | none =>
+      rw [hp] at proof
+      obtain ⟨rfl,rfl⟩ := proof
+      rfl
 
 /-- Effects between the raw insertion and the final audit. Presentation is
     allowed to change the proposition. It must preserve the current environment

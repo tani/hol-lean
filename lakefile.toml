@@ -5,7 +5,13 @@ defaultTargets = ["HOL", "Tests", "Examples"]
 [[lean_lib]]
 name = "HOL"
 roots = []
-globs = ["HOL", "HOL.ExportGraph", "HOL.ExportSchedule", "HOL.ExportFaithful", "HOL.ExportHistory", "HOL.ExportExecution", "HOL.ExportRules", "HOL.ExportReplay", "HOL.ExportProviders", "HOL.ExportFailure", "HOL.Port.+", "HOL.Library.Counterparts.+", "HOL.Library.Export", "HOL.Library.Export.+"]
+globs = [
+  "HOL", "HOL.Port", "HOL.Port.+", "HOL.Library.Counterparts.+", "HOL.Library.Export",
+  "HOL.Library.Export.+", "HOL.ExportGraph", "HOL.ExportSchedule", "HOL.ExportFaithful",
+  "HOL.ExportHistory", "HOL.ExportExecution", "HOL.ExportRules", "HOL.ExportReplay",
+  "HOL.ExportProviders", "HOL.ExportFailure", "HOL.ExportDictionary", "HOL.ExportCheckHistory",
+  "HOL.ExportInterpretation", "HOL.ExportLibraryAudit"
+]
 
 # Precompile the prover independently of the exported library.
 [[lean_lib]]

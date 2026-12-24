@@ -80,7 +80,7 @@ example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by hol_light "ASM_ARITH_TAC" 
 - 翻訳できるもの: 命題論理の結合子、`=`、`↔`、`∀`、`∃`、`if`、関数、組、`Nat` と `Int` の数・四則・冪・剰余・比較・整除・gcd、`List`、`Option`、`⊕` とその主な関数、集合の演算 `HOL.Set.*` など。HOL の定数との対応は [PORTING.md](PORTING.md) の Export の節にあります。
 - `Int.gcd`、`Int.lcm`、`Int.natAbs` の値は `Nat` ですが、HOL の `gcd`、`lcm`、`abs` の値は `int` です。まずこれらを自然数の値をとる変数とみなして翻訳します(`t x <= n`)。`Nat` についての普通の証明にはこれで足ります。タクティクが失敗したときは、整数のゴールに直してもう一度試します。`x.natAbs ≤ n` のような関係は整数の関係 `abs x <= &n` に、`Int.gcd a b = 1` は `coprime(a,b)` に、ほかの場所の `x.natAbs` は `num_of_int (abs x)` になります。
 - `x % n = y % n` は `(x == y) (mod n)` にもあたります。まず書かれたとおりに翻訳し、タクティクが失敗したときだけ、合同式に直したゴールでもう一度試します。したがって `INTEGER_TAC` と `NUMBER_TAC` がそのまま使えます。`REWRITE_TAC[INT_REM_EQ]` で明示的に直すこともできます。
-- このように翻訳が複数あるゴールでは、MESON、METIS、leanCoP、nanoCoP の探索をまず一定の手数で打ち切りながらすべての翻訳を試し、どれでも証明できなければ打ち切らずに試し直します。すべて失敗したときは、最初の翻訳についてのエラーと、ほかの翻訳のゴールが表示されます。`SMT_TAC` の探索は打ち切られないので、最初の翻訳で終わらず、次の翻訳が試されないことがあります。そのときは `METIS_TAC` などを使います。
+- 外部の実数への接続があるときは、HOL の実数への翻訳と、元の型を型変数とする翻訳も試します。これと上の選択肢を合わせて、異なる翻訳を最大八通り試します。MESON、METIS、leanCoP、nanoCoP の探索はまず一定の手数で打ち切り、どれでも証明できなければ打ち切りに達したものを試し直します。すべて失敗したときは、最初の翻訳についてのエラーと、ほかの翻訳のゴールが表示されます。`SMT_TAC` の探索は打ち切られないので、最初の翻訳で終わらず、次の翻訳が試されないことがあります。そのときは `METIS_TAC` などを使います。
 - それ以外の項は変数とみなします。`Type` に属するそれ以外の型は型変数とみなします。
 - `List`、`Int` などの対応は、`import HOL`(または `HOL.Library.Export`)をしたファイルで使えます。
 - HOL の型は空でないので、型変数になる型 `α` には `Nonempty α` が必要です。型クラスか、`α` 型の局所変数から見つけます。
@@ -89,7 +89,7 @@ example (m n : Nat) (h : 2 * m = 2 * n) : m = n := by hol_light "ASM_ARITH_TAC" 
 
 ### ほかの実数との接続
 
-このプロジェクトは Mathlib に依存しません。その代わり、よそで定義された実数の型 `R` をつなぐ口(型クラス `HOL.RealPort`)があります。`R` が完備順序体であること(`HOL.CompleteField R`)を示せば、HOL の実数との同型は `HOL.RealPort.ofCompleteField` が作ります。すると次のことができます。
+このプロジェクトは Mathlib に依存しません。一般の実数への接続や HOL の実数での `grind` には `import HOL.Port` を使います。よそで定義された実数の型 `R` が完備順序体であること(`HOL.CompleteField R`)を示し、`HOL.RealPort.ofCompleteField` と `HOL.RealPort.lawful_ofCompleteField` で `HOL.RealPort R` と `HOL.RealPort.Lawful R` を登録します。自然数からのキャスト、数字、冪、最大・最小も使うには、それぞれ `HOL.LawfulCast`、`HOL.LawfulNumeral`、`HOL.LawfulPow`、`HOL.LawfulMaxMin` を登録します。すると次のことができます。
 
 ```lean
 example (x y : R) (h : 0 < x) : x * 2 + y / 1 ≥ y - x := by   -- R のゴールを HOL で証明する
@@ -97,7 +97,7 @@ example (x y : R) (h : 0 < x) : x * 2 + y / 1 ≥ y - x := by   -- R のゴー�
 hol_transfer R : REAL_COMPLETE REAL_LE_MUL                   -- HOL の定理を R の定理として言い直す
 ```
 
-Mathlib の `ℝ` につなぐ小さなパッケージのひな形と制限は [docs/Mathlib.md](docs/Mathlib.md) にあります。`mathlib/` に実際のパッケージがあり、`cd mathlib && lake build` でビルドします(Mathlib が必要で、主パッケージのビルドには不要です)。
+Mathlib の `ℝ` には別パッケージの `import HOLLeanMathlib` を使います。接続の制限とビルド方法は [docs/Mathlib.md](docs/Mathlib.md) にあります。未登録の関数は移送後も HOL の関数として残ります。特に平方根は自動的に Mathlib の `Real.sqrt` にはなりません。
 
 ### ファイルをまたぐ状態
 
@@ -115,7 +115,7 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 
 信頼する必要があるもの:
 
-- Lean のカーネルと、Lean の三つの公理 `propext`、`Classical.choice`、`Quot.sound`。これ以外の公理を使っていれば書き出しは失敗します。
+- Lean のカーネルと、Lean の三つの公理 `propext`、`Classical.choice`、`Quot.sound`。生成された証明と `hol_light` の翻訳時の書き換え証明は、これ以外の公理への依存を監査します。ただし `using` で渡した利用者の仮定の証明は監査しません。
 
 このプロジェクトの構文解析器、HOL カーネル、タクティク、翻訳器に誤りがあっても、誤った定理が書き出されることはありません。ただし、**書き出された命題が意図したものかどうかは、その Lean の命題を読んで確かめる必要があります。** HOL の定数と Lean の関数の対応(`+` は `Nat` の加法、など)は `HOL/Export/Num.lean`、`Builtin.lean` と `HOL/Library/Counterparts` にあり、証明に現れる定義や公理が対応先で成り立つことを Lean で証明してあります。対応先のない定数は `HOL.Const.名前`、型は `HOL.Types.名前` として自動的に定義されます。
 
@@ -163,9 +163,19 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 `HOL.Export.Eligible`（`HOL/ExportHistory.lean`）は標準理論、そのモデルに忠実な型・定数対応、有限で非循環な保存先に、次の二条件を加えます。翻訳の成功は適格性に含めません。
 
 - 各保存先の `Prf` は `History` に従って、その保存先の仮定列と結論を導くこと。保存定理の参照先、α 同値、代入の側条件、仮定の順序も調べます。
-- 証明中に現れる定義規則には `CertifiedEquation` があること。定数定義と型定義の二方向の等式を区別し、登録した証明項を入力環境の Lean カーネルで型検査し、独立に生成した等式と型が定義的に等しいことを要求します。簡約後の命題だけの証明や、証明を生成させるための記号 `rfl` は、この条件を自動的には満たしません。
+- 証明中に現れる定義規則には `CertifiedEquation` があること。定数定義と型定義の二方向の等式を区別し、登録した証明項を入力環境の Lean カーネルで型検査し、独立に生成した等式またはその簡約形と型が一致することを要求します。簡約形との間の等式も Lean カーネルが型検査し、式の移送を明示的に持つため、証明を生成させるための記号 `rfl` はこの条件を自動的には満たしません。
 
 `Eligible.derive` は保存済みの `Thm.valid` を使わず、依存関係に沿って各導出を再構成します。`Eligible.scheduled` は、任意のキャッシュによる省略の下で、実際の計画が生成され、各命令の部分証明に対応する導出と、忠実な解釈で真になる Lean 命題が存在することを示します。
+
+#### 現行ライブラリへの適用
+
+`HOL/ExportLibraryAudit.lean` は、インポート済みの標準ライブラリに対して次の証明付き検査をコンパイル時に実行します。失敗すると、そのモジュールのビルドが失敗します。
+
+- `HOL.Export.checkDictionary` は、全宣言の型・定数対応と定義証明を調べ、`Dictionary` の証明を返します。定義証明が原方程式ではなく簡約形を証明している場合も、カーネルで検査した等式による移送を受理します。
+- `HOL.Export.checkDag` は、全保存定理の参照先が有限の頂点集合内にあり、与えた順位が各参照で厳密に減少することを検査し、`Dependencies` の証明を返します。`run_cmd` の側で実際の保存先から依存関係と位相順位を計算します。
+- `HOL.Export.checkStored` は、公開定理 3,006 件の証明を依存順に再生し、仮定・結論・規則の側条件が元の `Thm` と一致することを検査します。
+
+`HOL.Export.checkDag` と `HOL.Export.checkStored` が返す証明は `HOL.Export.eligible_of_checked` に渡せます。`HOL/ExportInterpretation.lean` の `ReadingCoherence` は、対象の式の読みが型・定数の対応と整合するための十分条件で、`ReadingCoherence.interpretation` は対応表から解釈を作り、`ReadingCoherence.faithful` で `Faithful` を導きます。`eligible_from_coherence` はこれらを `Eligible` に接続します。具体的な標準対応表が `ReadingCoherence` を満たすことの証明は別途必要で、現状では対応表の意味論的な正しさを自動的には導きません。`shadowed_slots_obstruction` は、名前だけで変数を引く単純な解釈が影付きの束縛を正しく扱えないことを示します。
 
 #### 翻訳器の実行について証明したこと
 
@@ -175,7 +185,7 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 |---|---|
 | `Step.runs`、`runs_nodes` | 15 種類の規則の局所仕様からの証明項の構築、型・項代入の逆順走査、前提の参照、補助定理への置換、末尾の結果の取得 |
 | `runs_known`、`runs_fresh`、`runs_named` | 登録証明の利用、キャッシュ先の存在と型の照合、失効時の再探索、新しい補助定理の生成と結果の保存 |
-| `registration`、`runs_certified` | 命題の照合、三つの宣言の登録と再検査、公開用の簡約の分岐、公理リストの検査と環境の復元 |
+| `registration`、`runs_certified` | 命題の照合、三つの宣言の登録と再検査、公理リストの検査と環境の復元。公開用の簡約の実行結果は仮定する |
 
 `Execution.runs_eligible` は `Eligible` と `LocalSteps` から、**入力環境で生成した命題と、最終環境に登録した簡約前の定理の型が一致する**ことまで示します。型と定数の登録を命題の生成時点まで保存すれば、キャッシュは変わって構いません。公理監査後の対応表の忠実性を別に仮定する必要はありません。
 
@@ -199,6 +209,7 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 | HOL | Lean |
 |---|---|
 | `num`、`int` | `Nat`、`Int` |
+| `ind` | `HOL.Export.Individual`。HOL の個体型を自然数型とは別の対応として登録 |
 | `(A)list`、`(A)option`、`A+B`、`A#B`、`char` | `List A`、`Option A`、`A ⊕ B`、`A × B`、`UInt8` |
 | 集合 `A->bool`、`x IN s` | `A → Prop`、`s x`。演算は `HOL.Set.union` など |
 | `FINITE s` | `HOL.Set.Finite s`(要素をすべて含むリストがある) |
@@ -221,7 +232,7 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 限界:
 
 - 個々の定理は、カーネルの関数を**実行して**得た値です。その定理自体を Lean のカーネルが検査するわけではありません。したがって上に加えて、Lean のコンパイラ、インタプリタ、実行時システム(コンパイルのための C コンパイラを含む)と、`.olean` ファイルが改変されていないことを信頼する必要があります。
-- コマンドは、Lean の三つの公理以外の公理や `sorry` に依存するコードを拒否します。`unsafe` や `implemented_by` を使って偽の `Thm` を作るコードや、コマンドを通さずに状態を書き換えるコードは検出しません。
+- コマンドは、検査対象のコードが Lean の三つの公理以外の公理や `sorry` に依存すると拒否します。`hol_light` では翻訳時の書き換え証明も監査しますが、利用者が `using` で渡した仮定の証明は監査対象ではありません。`unsafe` や `implemented_by` を使って偽の `Thm` を作るコードや、コマンドを通さずに状態を書き換えるコードは検出しません。
 - 表示された定理を信じるには、構文解析器と表示器も信頼する必要があります。
 - `new_axiom`、`mk_thm`、`CHEAT_TAC` は、本家と同じく公理を加えられます。理論が標準の公理だけを使うことは `Decls.standard` で判定できます。付属のライブラリについてはビルド時に検査しています。標準の三つ以外の公理を `hol_let` などで加えると、そのたびに警告が出ます。`import` したモジュールが加えた公理については警告が出ないので、`Decls.standard` で確かめてください。`hol_prove` の中で `CHEAT_TAC` を使うとエラーになります。
 
@@ -252,9 +263,9 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 lake build
 ```
 
-4 コアの計算機で、何もない状態から約 11 分でした(途中まで別のプログラムも動かしていました)。メモリは最大で約 4 GB、`.lake` の中の定理の Lean 版(`HOL/Library/Export`)は約 590 MB になります。このうち、全定理の Lean への書き出しに約 4 分かかります。一部の定理だけでよければ、`import HOL` の代わりに `import HOL.Library.Export.Lists` のように必要なモジュールを読み込めば、残りはビルドされません。モジュールの一覧は `HOL/Library/Export/Common.lean` にあります。
+一部の定理だけでよければ、`import HOL` の代わりに `import HOL.Library.Export.Lists` のように必要なモジュールを読み込み、`lake build HOL.Library.Export.Lists` と対象を指定すれば、残りの書き出しモジュールはビルドされません。モジュールの一覧は `HOL/Library/Export/Common.lean` にあります。`lake build HOL` は `HOL` ライブラリ全体を対象にします。
 
-理論の読み込みはビルド時に一度だけ行われます。`import HOL` だけのファイルの処理は 0.7 秒ほどで、HOL の状態を最初に使うところでは約 2.5 ミリ秒かかります。
+理論の読み込みはビルド時に行われます。
 
 本家との比較には、ビルド済みの HOL Light が別に必要です。`test/*/README.md` を見てください。
 

@@ -136,7 +136,7 @@ where
     | .forallE _ a b _ => size a + size b
     | _ => 0
   /-- `x ∈ l` is `MEM x l`, not `set_of_list l x`. -/
-  omitted : List String := ["set_of_list", "ind"]
+  omitted : List String := ["set_of_list"]
 
 /-- Match `e` with a template: the types and the terms for its variables, and the arguments
 of `e` that are left. -/
@@ -599,6 +599,8 @@ def transport (st : HolState) (th : Thm) (s : ToHol.State) (hyps : List (HOL.Ter
 structure Attempt where
   /-- the proposition that is translated, equal to that of the goal -/
   r : Simp.Result
+  /-- Equality proofs generated while preparing the hypotheses. -/
+  hypBridges : Array Expr
   tm : HOL.Term
   /-- names, statements and proofs of the hypotheses -/
   asl : List (String × HOL.Term × Expr)
@@ -634,19 +636,20 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
   -- a translation of the goal, see the beginning of this file
   let attempt (port lift congruences : Bool) : MetaM Attempt := do
     let r ← prepare port lift target
-    let main : ToHol.M (HOL.Term × List (String × HOL.Term × Expr)) := do
-      let asl ← hyps.mapM fun h => do
+    let main : ToHol.M (HOL.Term × List (String × HOL.Term × Expr) × Array Expr) := do
+      let prepared ← hyps.mapM fun h => do
         let r ← prepare port lift (← h.getType)
         let proof ← match r.proof? with
           | some e => mkEqMP e (.fvar h)
           | none => pure (.fvar h)
-        return ((← h.getUserName).eraseMacroScopes.toString (escape := false), ← ToHol.term r.expr, proof)
-      return (← ToHol.term r.expr, asl.toList)
+        return (((← h.getUserName).eraseMacroScopes.toString (escape := false), ← ToHol.term r.expr, proof),
+          r.proof?)
+      return (← ToHol.term r.expr, (prepared.map Prod.fst).toList, prepared.filterMap Prod.snd)
     let coprime := lift && maps.consts.contains "int_coprime"
-    let ((tm, asl), s) ← (main.run { ctx with congruences, coprime }).run {}
+    let ((tm, asl, hypBridges), s) ← (main.run { ctx with congruences, coprime }).run {}
     let mkGoal : HolM Goal := do
       return ((← asl.mapM fun (l, t, _) => return (l, ← ASSUME t)).reverse, tm)
-    return { r, tm, asl, s, g := ← runAt ref mkGoal }
+    return { r, hypBridges, tm, asl, s, g := ← runAt ref mkGoal }
   let prove (limit : Option Nat) (a : Attempt) := (TAC_PROOF (a.g, tac)).run
     { st with messages := [], failed_goal := none, search_limit := limit, search_limited := false }
   -- with a port, goals about other reals are first translated to the reals of HOL
@@ -656,7 +659,11 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
     | none => attempt false false false
   let mut attempts := #[first]
   let ways := [(false, false), (false, true), (true, false), (true, true)]
-  for (port, lift, congruences) in (if ported.isSome then ways.map (true, ·) else []) ++ ways.map (false, ·) do
+  let remaining := if ported.isSome then
+    (ways.drop 1).map (true, ·) ++ ways.map (false, ·)
+  else
+    (ways.drop 1).map (false, ·)
+  for (port, lift, congruences) in remaining do
     if let some a ← observing? (attempt port lift congruences) then
       unless attempts.any (equals_goal a.g ·.g) do attempts := attempts.push a
   let mut best := first
@@ -675,7 +682,7 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
         -- a failure is reported for the first translation
         if i = 0 || result' matches .ok .. then (best, result) := (a, result')
         if result' matches .ok .. then break
-  let { r, tm, asl, s, g } := best
+  let { r, hypBridges, tm, asl, s, g } := best
   match result with
   | .error e st' =>
     let (pos?, msg) := splitError e
@@ -700,6 +707,12 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
     unless aconv th.concl tm do throwErrorAt ref "hol_light: the tactic proved another theorem"
     Export.restoringEnv do
       let proof ← transport st th s (asl.map (·.2))
+      -- Audit generated bridges separately, not the caller's hypothesis proofs.
+      for e in hypBridges ++ r.proof?.toArray ++ s.types.map (·.inst) do
+        for c in (← instantiateMVars e).getUsedConstants do
+          for ax in ← collectAxioms c do
+            unless [``propext, ``Classical.choice, ``Quot.sound].contains ax do
+              throwErrorAt ref "hol_light: bridge depends on the Lean axiom '{ax}'"
       let type ← inferType proof
       unless ← isDefEq type r.expr do
         throwErrorAt ref "hol_light: the theorem proved in HOL{indentExpr (← Core.betaReduce type)}\ndoes not agree {
@@ -753,6 +766,7 @@ where
       | none => pure (arg, true)
     let r := arg.getRange?.getD ⟨0, 0⟩
     let tac ← elabBlock (← liftMacroM (expandTactic block)) (mkConst ``HOL.Tactic)
+    checkAxioms arg tac
     -- hypotheses become premises of the goal, in their order
     let hyps := stx[2][1].getSepArgs
     let mut goal ← Lean.Elab.Tactic.getMainGoal

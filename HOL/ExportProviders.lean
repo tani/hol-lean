@@ -32,14 +32,15 @@ theorem manual {s : Replay.Signature} {d : Decl}
 /-- Compatibility between kernel and Meta operations on a particular
     registered proof. A syntactic hit needs no conversion check or hint.
     This concerns actual proof terms, not the special unelaborated rfl marker. -/
-structure ProofOps (r : LocalFrame) (w : World) (proof actual s : Expr) : Prop where
+structure ProofOps (r : LocalFrame) (w : World) (what : String)
+    (proof actual s : Expr) : Prop where
   term : proof.isConstOf ``rfl = false
   infer : ∃ v, RunsT r w (liftM (Meta.inferType proof)) actual v
   convert : ∀ v, RunsT r w (liftM (Meta.inferType proof)) actual v → (actual == s) = false →
-    ∃ u q z, RunsT r v (liftM (withoutModifyingState (Meta.isDefEq actual s))) true u ∧
-      RunsT r u (liftM (Meta.mkExpectedTypeHint proof s)) q z
+    ∃ q z, RunsT r v (liftM (certifyTail what s proof actual)) q z
 
-theorem ProofOps.certify {proof actual s : Expr} (ops : ProofOps r w proof actual s) (what : String) :
+theorem ProofOps.certify {what : String} {proof actual s : Expr}
+    (ops : ProofOps r w what proof actual s) :
     ∃ q z, RunsT r w (liftM (HOL.Export.certify what s proof)) q z := by
   obtain ⟨v,hi⟩ := ops.infer
   unfold HOL.Export.certify
@@ -51,12 +52,11 @@ theorem ProofOps.certify {proof actual s : Expr} (ops : ProofOps r w proof actua
     simp only [h, ↓reduceIte]
     rfl
   | false =>
-    obtain ⟨u,q,z,conv,hint⟩ := ops.convert v hi h
+    obtain ⟨q,z,tail⟩ := ops.convert v hi h
     refine ⟨q,z,?_⟩
     apply Runs.bind (x := Meta.inferType proof) hi
     simp only [h,Bool.false_eq_true,↓reduceIte]
-    apply Runs.bind (x := withoutModifyingState (Meta.isDefEq actual s)) conv
-    exact hint
+    exact tail
 
 /-- The syntax and binder operations demanded at one use of a definition.
     On a cache miss the closed statement must agree with independent
@@ -69,15 +69,13 @@ def GivenOps (r : LocalFrame) (w : World) (E : Environment) (th : Thm)
     ((state r l).val.certified[what]? = none →
       ∀ s actual, compile (mapExt.getState E) th = some s →
       Lean.Kernel.check E {} proof = .ok actual →
-      Lean.Kernel.isDefEq E {} actual s = .ok true →
       ∃ b, RunsT r (state r l).state (abstractVars true (args ps ++ vs.terms.map Expr.fvar) a) s b ∧
-        ProofOps r b proof actual s)
+        ProofOps r b what proof actual s)
 
 theorem runs_given {E : Environment} {th : Thm} {what : String} {tvs : List String}
     {proof actual s : Expr} (ops : GivenOps r w E th what tvs proof)
     (hc : compile (mapExt.getState E) th = some s)
-    (hk : Lean.Kernel.check E {} proof = .ok actual)
-    (he : Lean.Kernel.isDefEq E {} actual s = .ok true) :
+    (hk : Lean.Kernel.check E {} proof = .ok actual) :
     ∃ y z, RunsT r w (Replay.trGiven (resolved r) what th.concl tvs proof) y z := by
   obtain ⟨a,i,ps,j,vs,l,tm,params,free,cold⟩ := ops
   let xs := args ps ++ vs.terms.map Expr.fvar
@@ -93,8 +91,8 @@ theorem runs_given {E : Environment} {th : Thm} {what : String} {tvs : List Stri
     simp only [cache]
     rfl
   | none =>
-    obtain ⟨b,abs,check⟩ := cold cache s actual hc hk he
-    obtain ⟨q,z,cert⟩ := check.certify what
+    obtain ⟨b,abs,check⟩ := cold cache s actual hc hk
+    obtain ⟨q,z,cert⟩ := check.certify
     refine ⟨⟨a,q.beta xs,1,1⟩,update r z (fun t => {t with certified := t.certified.insert what q}),?_⟩
     apply RunsT.bind tm
     apply RunsT.bind (params.runs #[])
@@ -202,9 +200,9 @@ private theorem equation_proof {e : Equation T prf c φ}
     ∃ m proof u y z,
       RunsT r w ((resolved r).constMap c) (m,σ) u ∧ m.proof? = some proof ∧
       RunsT r u (Replay.trGiven (resolved r) what φ tvs proof) y z := by
-  obtain ⟨m,p,s,actual,hm,hp,hc,hk,he⟩ := cert
+  obtain ⟨m,p,s,actual,_,_,_,_,_,hm,hp,hc,hk,_,_,_,_,_,_⟩ := cert
   obtain ⟨u,read⟩ := manual (s := r.context.signature) decl (ops.stable.trans hm) (ops.manual _ hm)
-  obtain ⟨y,z,ok⟩ := runs_given (ops.given m σ u p hm hp read) hc hk he
+  obtain ⟨y,z,ok⟩ := runs_given (ops.given m σ u p hm hp read) hc hk
   exact ⟨m,p,u,y,z,read,hp,ok⟩
 
 /-- Replay of a manual constant definition from the independently checked

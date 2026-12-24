@@ -331,6 +331,15 @@ def cut (r : Res) (name? : Option Name := none) : TransM Res := do
   addThm name (← abstractVars true xs r.concl) (← abstractVars false xs (← closeProof xs r.proof))
   return { concl := r.concl, proof := mkAppN (.const name []) xs }
 
+/-- Adapt a proof whose inferred type is `t` to the statement `s`, optionally
+    through its native form. -/
+def certifyTail (what : String) (s proof t : Expr) : MetaM Expr := do
+  if ← withoutModifyingState (isDefEq t s) then return ← mkExpectedTypeHint proof s
+  let (s', e) ← clean s
+  if ← isDefEq t s' then return ← mkEqMPR e proof
+  throwError "hol export: the proof registered for {what} proves{indentExpr t}\ninstead of{
+    indentExpr s}\nor its native form{indentExpr s'}"
+
 /-- Bring a registered proof to the statement `s`, a closed proposition. -/
 def certify (what : String) (s proof : Expr) : MetaM Expr := do
   if proof.isConstOf ``rfl then
@@ -342,11 +351,7 @@ def certify (what : String) (s proof : Expr) : MetaM Expr := do
     return ← mkExpectedTypeHint p s
   let t ← inferType proof
   if t == s then return proof
-  if ← withoutModifyingState (isDefEq t s) then return ← mkExpectedTypeHint proof s
-  let (s', e) ← clean s
-  if ← isDefEq t s' then return ← mkEqMPR e proof
-  throwError "hol export: the proof registered for {what} proves{indentExpr t}\ninstead of{
-    indentExpr s}\nor its native form{indentExpr s'}"
+  certifyTail what s proof t
 
 /-! ### Types and terms -/
 

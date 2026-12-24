@@ -129,9 +129,17 @@ open Lean Statement
     nonempty proof field would admit arbitrary expressions. -/
 def CertifiedEquation (E : Environment) (e : Equation T p c φ) : Prop :=
   let maps := mapExt.getState E
-  ∃ m proof s actual, maps.consts[c]? = some m ∧ m.proof? = some proof ∧
-    compile maps e.theoremOf = some s ∧ Lean.Kernel.check E {} proof = .ok actual ∧
-    Lean.Kernel.isDefEq E {} actual s = .ok true
+  ∃ m proof s actual s' eqProof eqType adapted actual',
+    maps.consts[c]? = some m ∧ m.proof? = some proof ∧
+    compile maps e.theoremOf = some s ∧
+    Lean.Kernel.check E {} proof = .ok actual ∧
+    Lean.Kernel.check E {} eqProof = .ok eqType ∧
+    Lean.Kernel.isDefEq E {} eqType
+      (mkApp3 (.const ``Eq [1]) (.sort 0) s s') = .ok true ∧
+    Lean.Kernel.isDefEq E {} actual s' = .ok true ∧
+    adapted = mkApp4 (.const ``Eq.mpr [0]) s s' eqProof proof ∧
+    Lean.Kernel.check E {} adapted = .ok actual' ∧
+    Lean.Kernel.isDefEq E {} actual' s = .ok true
 
 /-- The semantic dictionary and source histories are independent of
     translation. In particular neither Runs nor a successful kernel call

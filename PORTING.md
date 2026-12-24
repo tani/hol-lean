@@ -157,15 +157,18 @@ tactic `hol_light` in `HOL/Frontend/Tactic.lean`. They have no counterpart upstr
 * `hol_prove` keeps only the theorem; other changes of the state by a proof are lost.
 * No interactive display of goals: a failing or unfinished proof shows its goals in the
   error message. `g`, `e`, `b` etc. exist as functions (`HOL.Interactive`).
-* `hol_light` tries up to four translations of a goal in turn, those that differ: equations `x % n = y % n` as they are and
-  as `(x == y) (mod n)`, and `Int.natAbs`, `Int.gcd` and `Int.lcm` as variables with values in `num` and as the
-  functions `abs`, `gcd` and `lcm` of integers (see Export). So `INTEGER_TAC` and `NUMBER_TAC` understand congruences in
-  the form in which they are exported, and other tactics see `%`; and tactics for `num` work with `x.natAbs` as with
-  any other number. The messages are about the first translation and list the others.
+* `hol_light` tries up to eight distinct translations of a goal: equations `x % n = y % n` as they are and
+  as `(x == y) (mod n)`; `Int.natAbs`, `Int.gcd` and `Int.lcm` as variables with values in `num` and as the
+  functions `abs`, `gcd` and `lcm` of integers; and, when a real port is available, with the external real type
+  transported to HOL reals first and then treated as a type variable (see Export). So `INTEGER_TAC` and `NUMBER_TAC`
+  understand congruences in the form in which they are exported, and other tactics see `%`; tactics for `num` work
+  with `x.natAbs` as with any other number. The messages are about the first translation and list the others.
 * With several translations the searches of MESON, METIS, leanCoP and nanoCoP are first limited to
   `searchLimit` steps (`HolState.search_limit`, about a second). If no translation is proved, those in which a search met
   the limit are tried again without it. SMT has no such limit, so a search of `SMT_TAC` that does not end in the first
   translation keeps the others from being tried. A tactic that fails for all of them can take several times as long.
+* The axiom audit covers the generated proof and translation rewrite proofs, but not the user's proofs supplied
+  with `using`.
 * `hol_light` cannot use types above `Type`, types that may be empty, or types that depend on
   bound variables.
 
@@ -184,6 +187,7 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 
 | HOL | Lean |
 |---|---|
+| `ind` | `HOL.Export.Individual`, registered separately from the HOL natural number type |
 | `EVEN n`, `ODD n`, `FACT` | `n % 2 = 0`, `n % 2 = 1`, `HOL.Export.Num.FACT` |
 | `(A)option`, `A+B`, `(A)list` | `Option A`, `A ⊕ B`, `List A` with their constructors |
 | `APPEND` `REVERSE` `LENGTH` `MAP` `BUTLAST` `REPLICATE` `ITLIST` `MEM` | `++` `reverse` `length` `map` `dropLast` `replicate` `foldr` `∈` |
@@ -197,19 +201,25 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 | `EMPTY` `UNIV` `INSERT` `DELETE` `UNION` `INTER` `DIFF` `UNIONS` `INTERS` `SUBSET` `PSUBSET` `DISJOINT` `SING` `IMAGE` `INJ` `SURJ` `BIJ` `CROSS` `pairwise` | functions of the namespace `HOL.Set` with the usual definitions |
 | `FINITE s` | `HOL.Set.Finite s`: some list has all elements of `s` |
 | `set_of_list l`, `m..n` | `fun x => x ∈ l`, `HOL.Set.segment m n` |
-| `nsum`, `isum`, `nproduct`, `iproduct` | `HOL.Set.nsum` etc., the sum of a list, 0 for infinite supports |
-| `A^N`, `x$i`, `finite_image`, `finite_sum`, `finite_prod` | `Fin (HOL.Vec.dim N) → A`, `HOL.Vec.nth x i`, `Fin ...`; `dim N` is the number of elements of `N` |
+| `nsum`, `isum`, `nproduct`, `iproduct` | `HOL.Set.nsum` etc.; sums are 0 and products are 1 for infinite support |
+| `A^N`, `x$i`, `finite_image`, `finite_sum`, `finite_prod` | `Fin (HOL.Vec.dim N) → A`, `HOL.Vec.nth x i`, `Fin ...`; `dim N` is the number of elements of finite `N`, and 1 for infinite `N` |
 
 * `real`, `nadd` and `hreal` are automatic definitions, as they are constructed in `realax.ml`:
   Lean's core library has no real numbers. `HOL/Library/Counterparts/Reals.lean` gives `HOL.Types.real` the notation of
   Lean, and the constants `real_add`, `real_mul`, `real_neg`, `real_sub`, `real_inv`, `real_div`, `real_pow`, `real_max`,
   `real_min`, the comparisons and `real_of_num` are exported with it. `real_abs`, `sqrt`, `sum`, `sup` etc. are automatic.
-  `HOL.Types.real` is also an instance of `Lean.Grind.Field`, so that `grind` works.
-* Reals from elsewhere, for example from Mathlib, are connected by `HOL/Port`, which has no counterpart upstream and
-  adds no dependency: `HOL.CompleteField R` gives `HOL.RealPort R`, an isomorphism. `hol_light` then reads goals about `R`,
-  and types made of `R` with `→` and `×`, as goals about `real`. `hol_transfer R : NAME …` restates `HOL.Native.NAME`.
-  The optional nested package `mathlib/` (`HOLLeanMathlib`, built by `cd mathlib && lake build`) supplies the instance for Mathlib's `ℝ`.
-  See `docs/Mathlib.md`.
+  Import `HOL.Port` for the `Lean.Grind.Field` instance and `grind` support.
+* Reals from elsewhere are connected by `import HOL.Port`, with no Mathlib dependency. Provide `HOL.CompleteField R`,
+  then register `HOL.RealPort R` using `ofCompleteField` and `HOL.RealPort.Lawful R` using `lawful_ofCompleteField`.
+  Register `HOL.LawfulCast`, `HOL.LawfulNumeral`, `HOL.LawfulPow` and `HOL.LawfulMaxMin` for the corresponding notation.
+  `hol_light` reads goals about `R`, and types made of `R` with `→` and `×`, as goals about `real`.
+  `hol_transfer R : NAME …` restates `HOL.Native.NAME`; unregistered counterparts remain HOL functions applied to
+  transported arguments. In particular, `sqrt` is not automatically converted to an external square root.
+  For Mathlib's `ℝ`, import `HOLLeanMathlib` from the optional nested package `mathlib/`; see `docs/Mathlib.md`.
+* `HOL/ExportLibraryAudit.lean` checks the imported dictionary, computes a ranked finite dependency
+  certificate for all stored proofs, and replays the 3,006 public theorem histories during the build.
+  `eligible_of_checked` and `eligible_from_coherence` connect those certificates to `Eligible`;
+  a concrete proof of `ReadingCoherence` for a chosen vocabulary model remains a separate semantic obligation.
 * `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`, `ASSOC`, `OUTL`, `CARD`, `ITSET`, `num_of_int` etc. are automatic, since HOL
   leaves their values open for some arguments, and nothing about these can be proved for a function of
   Lean. For the other arguments `HOL/Library/Counterparts/Lemmas.lean` says what `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`,
@@ -615,33 +625,7 @@ libraries together with random ones, some of them false:
 | `REAL_FIELD` | 219 | 1.99 s | 1.94 s |
 | `REAL_RING` | 155 | 0.42 s | 0.55 s |
 
-`HOL/Library/Core.lean` runs `loadDefine` once, in the build. Its `.olean` file has 70 MB, with all proof
-objects. A file that imports it gets the state in about 2.5 ms, also in the interpreter.
-A module that adds a few theorems or definitions stores about 0.05 to 0.5 MB.
-
-The modules of `HOL/Library/Export` translate the theorems to Lean; most of the time goes into the check by
-Lean's kernel and into writing the files, which consist of proofs. Times in a build on 4 cores:
-
-| module | time | `.olean` |
-|---|---|---|
-| `Arith` | 13 s | 55 MB |
-| `Lists` | 8 s | 23 MB |
-| `Reals` | 7 s | 21 MB |
-| `Real` | 107 s | 97 MB |
-| `Ints` | 11 s | 19 MB |
-| `Divides` | 64 s | 63 MB |
-| `Sets` | 64 s | 159 MB |
-| `Iterate` | 32 s | 87 MB |
-| `Cart` | 13 s | 44 MB |
-| all of `HOL/Library/Counterparts` | 22 s | 24 MB |
-
-`Lists` and `Reals`, and `Divides` and `Sets`, are built side by side, the others one after the other. `Real` needs about
-4 GB of memory. The proofs by `REAL_ARITH` with `abs`, `max` and `min` are the largest; such a
-theorem takes about 0.3 to 1 s, and `REAL_ABS_LE_SQRT` 8 s. A file that has only `import HOL` takes 0.65 s,
-as the files are mapped into memory, and one with `hol_light "INT_ARITH_TAC"` 0.8 s.
-
-A build of everything from scratch, with tests, took 11 min 10 s on 4 cores (17 min of processor time), while another
-program used one of the cores for a part of the time. Of these the modules up to `HOL/Library/Core.lean` took 7 min; they
-form a long chain, as the files of upstream do.
-Files checked
-with `lake env lean FILE` run in the interpreter; `lake lean FILE` uses the compiled code.
+`HOL/Library/Core.lean` runs `loadDefine` during the build, and the modules of `HOL/Library/Export` translate
+the theorems to Lean. To build only one export module and its dependencies, use for example
+`lake build HOL.Library.Export.Lists`; `lake build HOL` targets the entire `HOL` library.
+Files checked with `lake env lean FILE` run in the interpreter; `lake lean FILE` uses the compiled code.

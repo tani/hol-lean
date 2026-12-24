@@ -35,4 +35,6 @@ end Transferred
 
 `hol_light` は `HOL.RealPort` の同型を使ってゴールを HOL の実数に移します。`hol_transfer` は指定した定理を現在の名前空間に Mathlib の実数の定理として作ります。
 
-[接続の実装](../mathlib/HOLLeanMathlib.lean) では `HOL.CompleteField ℝ` を示し、絶対値の対応を `hol_port` に登録しています。HOL の平方根と `Real.sqrt` の対応には非負の仮定が必要です。[利用例とテスト](../mathlib/test/Real.lean) を参照してください。
+[接続の実装](../mathlib/HOLLeanMathlib.lean) は `HOL.Port` を読み込み、`HOL.CompleteField ℝ`、`HOL.RealPort ℝ`、`HOL.RealPort.Lawful ℝ`、キャスト・数字・冪・最大最小の `HOL.LawfulCast`、`HOL.LawfulNumeral`、`HOL.LawfulPow`、`HOL.LawfulMaxMin` を登録します。また絶対値の対応を `hol_port` に登録しています。
+
+`hol_transfer` は未登録の関数を自動で Mathlib の関数に置き換えません。例えば平方根は `HOL.Const.sqrt` と HOL 実数への変換を含んだまま残り、`Real.sqrt` にはなりません。平方根の対応には非負の仮定が必要なので、無条件の `hol_port` の書き換えとしては登録していません。[利用例とテスト](../mathlib/test/Real.lean) を参照してください。Mathlib を使わない一般の接続や HOL の実数での `grind` には `import HOL.Port` を使います。

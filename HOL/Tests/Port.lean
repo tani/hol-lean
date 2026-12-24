@@ -1,4 +1,4 @@
-import HOL
+import HOL.Port
 /- The port for other reals, see `HOL/Port/Real.lean`: goals about a type that is only known to be a complete ordered
 field, and a type of its own that takes the place of the reals of another library. -/
 namespace HOL.Tests.Port
@@ -158,4 +158,31 @@ hol_transfer Num : REAL_LE_MUL REAL_COMPLETE REAL_ABS_TRIANGLE REAL_BOUNDS_LT RE
 #guard_msgs in hol_transfer Num : NO_SUCH_THEOREM
 /-- error: hol_transfer: no instance of `HOL.RealPort` for Nat -/
 #guard_msgs in hol_transfer Nat : REAL_LE_MUL
+/-- error: hol_transfer: no instance of `HOL.RealPort` for Num × Num -/
+#guard_msgs in hol_transfer (Num × Num) : REAL_LE_MUL
+
+-- A bijection alone does not provide any order laws.
+structure Bare where
+  val : ℝ
+instance : RealPort Bare where
+  toHol := Bare.val
+  ofHol := Bare.mk
+  ofHol_toHol := by intro x; cases x; rfl
+  toHol_ofHol := by intro x; rfl
+
+namespace Bare
+hol_transfer Bare : REAL_LE_TOTAL REAL_ABS_TRIANGLE
+example (x y : Bare) : RealPort.toHol x ≤ RealPort.toHol y ∨ RealPort.toHol y ≤ RealPort.toHol x :=
+  REAL_LE_TOTAL x y
+example (x y : Bare) :
+    HOL.Const.real_abs (RealPort.toHol x + RealPort.toHol y) ≤
+      HOL.Const.real_abs (RealPort.toHol x) + HOL.Const.real_abs (RealPort.toHol y) :=
+  REAL_ABS_TRIANGLE x y
+
+noncomputable def neg (x : Bare) : Bare := ⟨-x.val⟩
+@[hol_port] axiom bad_neg (x : Bare) : RealPort.toHol x.neg = -RealPort.toHol x
+
+/-- error: HOL Light cannot use code that depends on the Lean axiom 'HOL.Tests.Port.Bare.bad_neg' -/
+#guard_msgs in hol_transfer Bare : REAL_NEG_NEG
+end Bare
 end HOL.Tests.Port

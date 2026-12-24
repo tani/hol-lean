@@ -60,20 +60,30 @@ def ofHolPre (R : Expr) : Simp.Simproc := fun e => do
 def ofHolPost : Simp.Simproc := fun e => do
   if let some (_, a, b) := e.eq? then
     let some (A, B, t, a) := isTo? a | return .continue
-    let some (_, _, _, b) := isTo? b | return .continue
+    let some (A', B', t', b) := isTo? b | return .continue
+    unless ← isDefEq A A' do return .continue
+    unless ← isDefEq B B' do return .continue
+    unless ← isDefEq t t' do return .continue
     return ← by_ e (mkApp3 (.const ``Eq [1]) A a b) (← mkEqSymm (mkAppN (.const ``Transfer.eq_eq []) #[A, B, t, a, b]))
   if e.isAppOfArity ``ite 5 then
     let some (A, B, t, a) := isTo? e.appFn!.appArg! | return .continue
-    let some (_, _, _, b) := isTo? e.appArg! | return .continue
+    let some (A', B', t', b) := isTo? e.appArg! | return .continue
+    unless ← isDefEq A A' do return .continue
+    unless ← isDefEq B B' do return .continue
+    unless ← isDefEq t t' do return .continue
     let #[_, c, d, _, _] := e.getAppArgs | return .continue
     return ← by_ e (convert true A B t (mkAppN (.const ``ite [1]) #[A, c, d, a, b]))
       (mkAppN (.const ``ite_eq []) #[A, B, t, c, d, a, b])
   for (rel, thm) in [(``GE.ge, ``RealPort.ge), (``GT.gt, ``RealPort.gt)] do
     if e.isAppOfArity rel 4 then
-      let some (_, _, _, a) := isTo? e.appFn!.appArg! | return .continue
-      let some (_, _, _, b) := isTo? e.appArg! | return .continue
-      let h ← mkEqSymm (← mkAppM thm #[a, b])
-      let some (_, _, r) := (← inferType h).eq? | return .continue
+      let some (A, B, t, a) := isTo? e.appFn!.appArg! | return .continue
+      let some (A', B', t', b) := isTo? e.appArg! | return .continue
+      unless ← isDefEq A A' do return .continue
+      unless ← isDefEq B B' do return .continue
+      unless ← isDefEq t t' do return .continue
+      let h ← try mkEqSymm (← mkAppM thm #[a, b]) catch _ => return .continue
+      let some (_, lhs, r) := (← inferType h).eq? | return .continue
+      unless ← isDefEq lhs e do return .continue
       return ← by_ e r h
   -- `to f a₁ … aₙ`; the first argument is moved inside
   unless e.isAppOf ``Transfer.to && e.getAppNumArgs > 4 do return .continue
@@ -84,7 +94,13 @@ def ofHolPost : Simp.Simproc := fun e => do
   -- `a` is `s.to a'`, or anything if there are no reals in its type
   let a' ← if s.isAppOf ``Transfer.same then pure a else
     match isTo? a with
-    | some (_, _, _, a') => pure a'
+    | some (A', B', s', a') =>
+      if ← isDefEq A A' then
+        if ← isDefEq B B' then
+          if ← isDefEq s s' then pure a'
+          else pure (convert false A B s a)
+        else pure (convert false A B s a)
+      else pure (convert false A B s a)
     | none => pure (convert false A B s a)
   let r := convert true C D t (.app f a')
   let rest := args.extract 5 args.size
@@ -96,8 +112,21 @@ def ofHolPost : Simp.Simproc := fun e => do
   -- `s.to (s.of a) = a` holds up to reduction inside of the function
   else return .visit { expr := mkAppN r rest }
 
+/-- Only use rules whose port applications refer to the selected port. -/
+partial def usesPort (R inst : Expr) (e : Expr) : MetaM (Bool × Bool) := do
+  let mut found := false
+  let mut valid := true
+  if e.isAppOfArity ``RealPort.toHol 3 || e.isAppOfArity ``RealPort.ofHol 3 then
+    let args := e.getAppArgs
+    found := true
+    valid ← isDefEq args[0]! R <&&> isDefEq args[1]! inst
+  e.foldlM (fun (found, valid) child => do
+    let (found', valid') ← usesPort R inst child
+    return (found || found', valid && valid')) (found, valid)
+
 /-- The theorems tagged `hol_port` for the type `R`, from right to left -/
 def reversed (R : Expr) : MetaM SimpTheorems := do
+  let inst ← synthInstance (mkApp (.const ``RealPort []) R)
   let mut thms : SimpTheorems := {}
   for origin in (← Export.holPortExt.getTheorems).lemmaNames.toList do
     let .decl n .. := origin | continue
@@ -112,7 +141,10 @@ def reversed (R : Expr) : MetaM SimpTheorems := do
         if bi.isInstImplicit then
           let type ← instantiateMVars (← inferType a)
           unless type.hasExprMVar do a.mvarId!.assign (← synthInstance type)
-      let r ← abstractMVars (← instantiateMVars (mkAppN c args))
+      let proof ← instantiateMVars (mkAppN c args)
+      let (found, valid) ← usesPort R inst (← instantiateMVars (← inferType proof))
+      unless found && valid do failure
+      let r ← abstractMVars proof
       return r.expr) | continue
     thms ← thms.add (.other n) #[] proof (inv := true)
   return thms
@@ -143,7 +175,8 @@ syntax (name := holTransfer) "hol_transfer " term " : " ("*" <|> (ppSpace ident)
   let ns ← getCurrNamespace
   liftTermElabM do
     let R ← instantiateMVars (← Term.elabType stx[1])
-    if (← transfer? R).isNone then throwErrorAt stx[1] "hol_transfer: no instance of `HOL.RealPort` for {R}"
+    if (← synthInstance? (mkApp (.const ``RealPort []) R)).isNone then
+      throwErrorAt stx[1] "hol_transfer: no instance of `HOL.RealPort` for {R}"
     let thms ← reversed R
     let names : Array (Syntax × Name) ← if stx[3].isOfKind nullKind then pure (stx[3].getArgs.map fun s => (s, s.getId)) else do
       let env ← getEnv
@@ -158,6 +191,8 @@ syntax (name := holTransfer) "hol_transfer " term " : " ("*" <|> (ppSpace ident)
           continue
       withRef ref do
         let (type, proof) ← portTheorem thms R info.type (.const full [])
+        checkAxioms ref type
+        checkAxioms ref proof
         let decl := ns ++ n
         addDecl (.thmDecl { name := decl, levelParams := [], type, value := proof })
         addDocStringCore decl s!"The theorem `{n}` of HOL Light"

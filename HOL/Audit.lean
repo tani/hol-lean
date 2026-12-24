@@ -668,7 +668,7 @@ example (P : Nat → Prop) : (P 0 ∧ ∀ n, P n → P (n + 1)) → ∀ n, P n :
 -- arith.ml
 example (m n p : Nat) : m * (n + p) = m * n + m * p := LEFT_ADD_DISTRIB m n p
 example (m n : Nat) : ¬ n = 0 → m = m / n * n + m % n ∧ m % n < n := DIVISION m n
-example (P : Nat → Prop) : (∃ n, P n) ↔ ∃ n, P n ∧ ∀ m, m < n → ¬ P m := num_WOP P
+example (P : Nat → Prop) : (∃ n, P n) ↔ ∃ n, IsLeast {i | P i} n := num_WOP P
 end
 
 /-- info: 'HOL.Native.FORALL_AND_THM' depends on axioms: [propext, Quot.sound] -/

@@ -39,7 +39,7 @@ example : (∑ᶠ i ∈ (Set.univ : Set ℕ), if i = 3 then (7 : ℕ) else 0) = 
   by_cases he : i = 3 <;> simp [he]
 example : (∑ᶠ _i ∈ (Set.univ : Set ℕ), (1 : ℕ)) = 0 := by
   apply NSUM_DEGENERATE
-  simpa using Set.infinite_univ (α := ℕ)
+  simpa [Function.support] using Set.infinite_univ (α := ℕ)
 
 example (n : ℕ) : 0 < n.factorial := by hol_light "REWRITE_TAC[FACT_LT]"
 example (m n : ℕ) : Even (m + n) ↔ (Even m ↔ Even n) := by hol_light "REWRITE_TAC[EVEN_ADD]"
@@ -52,8 +52,33 @@ example (x y n : ℤ) : Int.ModEq n x y → Int.ModEq n (x + 1) (y + 1) := by
   hol_light "INTEGER_TAC"
 
 example (s : Set α) : s.Finite ∧ s.ncard = 0 ↔ s = ∅ := by hol_light "REWRITE_TAC[HAS_SIZE_0]"
-example (s : Set α) : s.Countable ↔ Cardinal.mk ↥s ≤ Cardinal.mk ↥(Set.univ : Set ℕ) := by
+example (s : Set α) : s.Countable ↔ Cardinal.mk ↥s ≤ Cardinal.aleph0 := by
   hol_light "REWRITE_TAC[COUNTABLE; ge_c]"
+
+example : Infinite ℕ := by hol_light "MATCH_ACCEPT_TAC num_INFINITE"
+example : Finite Prop ∧ Nat.card Prop = 2 := by hol_light "MATCH_ACCEPT_TAC HAS_SIZE_BOOL"
+example : Nat.card Prop = 2 := by hol_light "MATCH_ACCEPT_TAC CARD_BOOL"
+example : Infinite α → Nat.card α = 0 := by hol_light "SIMP_TAC[INFINITE]"
+example (s : Set α) : s.Infinite → s.ncard = 0 := by hol_light "SIMP_TAC[INFINITE]"
+open Classical in
+example (s : Set α) (a : α) :
+    s.Finite → (insert a s).ncard = if a ∈ s then s.ncard else s.ncard + 1 := by
+  hol_light "SIMP_TAC[FINITE_INSERT; CARD_CLAUSES; ADD1; IN]"
+example : Countable α ↔ Cardinal.mk α ≤ Cardinal.aleph0 := by
+  hol_light "REWRITE_TAC[COUNTABLE; ge_c]"
+example {β : Type} [Nonempty β] :
+    Finite α ∧ Finite β → Nat.card (α → β) = Nat.card β ^ Nat.card α := by
+  hol_light "SIMP_TAC[CARD_FUNSPACE_UNIV; FINITE_FUNSPACE_UNIV]"
+example {β : Type} [Nonempty β] :
+    Finite (α × β) ↔ Finite α ∧ Finite β := FINITE_CROSS_UNIV
+example {β : Type} [Nonempty β] :
+    Infinite (α × β) ↔ Infinite α ∨ Infinite β := INFINITE_CROSS_UNIV
+example {β : Type} [Nonempty β] :
+    Finite α ∧ Finite β → Nat.card (α → β) = Nat.card β ^ Nat.card α :=
+  CARD_FUNSPACE_UNIV
+example {β : Type} [Nonempty β] (m n : ℕ) :
+    (Finite α ∧ Nat.card α = m) ∧ Finite β ∧ Nat.card β = n →
+      Finite (α → β) ∧ Nat.card (α → β) = n ^ m := HAS_SIZE_FUNSPACE_UNIV m n
 
 hol_prove CARDINAL_STRICT : `!s:A->bool t:B->bool. s <_c t <=> (s <=_c t /\ ~(t <=_c s))` by
   REWRITE_TAC[lt_c]
@@ -112,7 +137,7 @@ hol_prove NPRODUCT_DEGENERATE : `!f s:A->bool.
 hol_export NPRODUCT_DEGENERATE as nproductDegenerate
 example : (∏ᶠ _i ∈ (Set.univ : Set ℕ), (0 : ℕ)) = 1 := by
   apply nproductDegenerate
-  simpa using Set.infinite_univ (α := ℕ)
+  simpa [Function.mulSupport] using Set.infinite_univ (α := ℕ)
 
 -- Numeral dimensions are read from the HOL type, not supplied by the caller.
 hol_prove TUPLE_EQ_3 : `!x y:real^3. x = y <=> !i. 1 <= i /\ i <= dimindex(:3) ==> x$i = y$i` by

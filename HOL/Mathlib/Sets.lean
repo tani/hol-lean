@@ -35,15 +35,35 @@ def pred (s : _root_.Set α) : α → Prop := fun x => x ∈ s
 -- Public statements use sets. Only the proof replay layer sees predicates.
 open _root_.Set (ofPred)
 @[hol_native] theorem ofPred_pred (s : _root_.Set α) : ofPred (pred s) = s := rfl
+@[hol_native] theorem eqOn_pred {ι : Type} (s t : ι → _root_.Set α) (k : _root_.Set ι) :
+    _root_.Set.EqOn (fun i => pred (s i)) (fun i => pred (t i)) k = _root_.Set.EqOn s t k := by
+  apply propext
+  exact ⟨fun h _ hi => congrArg ofPred (h hi), fun h _ hi => congrArg pred (h hi)⟩
 @[hol_native] theorem pred_apply (s : _root_.Set α) (x : α) : pred s x = (x ∈ s) := rfl
 @[hol_native] theorem pred_eq (s : _root_.Set α) (p : α → Prop) :
     (pred s = p) = (s = ofPred p) := (set_eq s (ofPred p)).symm
 @[hol_native] theorem eq_pred (s : _root_.Set α) (p : α → Prop) :
     (p = pred s) = (ofPred p = s) := (set_eq (ofPred p) s).symm
 
+-- If one branch is already a set, transport the whole conditional. Do not
+-- change ordinary proposition-valued functions just because they use `if`.
+@[hol_native] theorem pred_ite (c : Prop) [Decidable c] (s : _root_.Set α) (p : α → Prop) :
+    (if c then pred s else p) = pred (if c then s else ofPred p) := by split <;> rfl
+@[hol_native] theorem ite_pred (c : Prop) [Decidable c] (s : _root_.Set α) (p : α → Prop) :
+    (if c then p else pred s) = pred (if c then ofPred p else s) := by split <;> rfl
+
+-- A higher-order predicate argument (e.g. ITSET's choice of a recursion)
+-- cannot change domain. Expose Set.Mem at this boundary, not a new coercion.
+@[hol_native_final] theorem pred_mem (s : _root_.Set α) : pred s = s.Mem := rfl
+@[hol_native] theorem ofPred_mem (s : _root_.Set α) : ofPred s.Mem = s := rfl
+
 variable (p q : α → Prop)
 @[hol_native] theorem native_mem (x : α) : Set.mem x p = (x ∈ ofPred p) := rfl
 @[hol_native] theorem native_empty : @Set.empty α = pred ∅ := rfl
+@[hol_native] theorem native_nonempty (s : _root_.Set α) : (¬s = ∅) = s.Nonempty :=
+  propext _root_.Set.ne_empty_iff_nonempty
+@[hol_light_simp] theorem nonempty_set (s : _root_.Set α) : s.Nonempty = (¬s = ∅) :=
+  (native_nonempty s).symm
 @[hol_native] theorem native_univ : @Set.univ α = pred _root_.Set.univ := rfl
 @[hol_native] theorem native_union : Set.union p q = pred (ofPred p ∪ ofPred q) := rfl
 @[hol_native] theorem native_inter : Set.inter p q = pred (ofPred p ∩ ofPred q) := rfl
@@ -171,17 +191,27 @@ open Lean Meta in
 private def setBinder (n : Name) (t body : Expr) (ex : Bool) : SimpM Simp.Step := do
   let .forallE _ a (.sort .zero) _ := t | return .continue
   let marker := Expr.fvar (← mkFreshFVarId)
-  unless ((body.instantiate1 marker).find? fun e =>
-      e.isAppOfArity ``_root_.Set.ofPred 2 && e.appArg! == marker).isSome do return .continue
+  let marked := body.instantiate1 marker
+  let asSet := fun e : Expr => e.isAppOfArity ``_root_.Set.ofPred 2 && e.appArg! == marker
+  unless (marked.find? asSet).isSome do return .continue
   let p := .lam n t body .default
   let mkSet := fun ty => mkApp (.const ``_root_.Set [0]) ty
+  let s := Expr.fvar (← mkFreshFVarId)
   let (lemmaName, arg, set, value) := match a with
     | .forallE _ u (.sort .zero) _ =>
       (if ex then ``existsFamily else ``forallFamily, u, mkSet (mkSet u),
-        mkApp2 (.const ``rawFamily []) u (.bvar 0))
-    | _ => (if ex then ``existsSet else ``forallSet, a, mkSet a, Expr.bvar 0)
+        mkApp2 (.const ``rawFamily []) u s)
+    | _ => (if ex then ``existsSet else ``forallSet, a, mkSet a, s)
   let pf := mkApp2 (.const lemmaName []) arg p
-  let b := (body.liftLooseBVars 1 1).instantiate1 (mkApp2 (.const ``pred []) a value)
+  -- Substitute under proof and instance arguments too: simp skips them,
+  -- leaving decisions about ofPred (pred s) attached to expressions on s.
+  let asPred := mkApp2 (.const ``pred []) a value
+  let b := marked.replace fun e =>
+    if e.isAppOfArity ``family 2 && asSet e.appArg! then some s
+    else if asSet e then some value
+    else if e == marker then some asPred
+    else none
+  let b := b.abstract #[s]
   let out := if ex then mkApp2 (.const ``Exists [1]) set (.lam n set b .default)
     else Expr.forallE n set b .default
   return .visit { expr := out, proof? := some pf }

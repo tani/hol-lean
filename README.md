@@ -97,14 +97,21 @@ example (s t : Set ℕ) : s ∩ t = t ∩ s := by hol_light "SET_TAC[]"
 example (s : Finset ℕ) : (∑ _i ∈ s, (0 : ℕ)) = 0 := by hol_light "REWRITE_TAC[NSUM_0]"
 ```
 
-`HOL.Native.*` と `hol_export` は Mathlib の実数・集合・有限和・有限積を使う定理を直接生成します。
+`HOL.Native.*` と `hol_export` は、実数・集合・有限和・有限積に加え、整礎関係や多項式なども Lean と Mathlib の型・演算で公開します。
 
 ```lean
 example (x y : ℝ) : |x + y| ≤ |x| + |y| := HOL.Native.REAL_ABS_TRIANGLE x y
 example (s t : Set ℕ) : s ∩ t = t ∩ s := HOL.Native.INTER_COMM s t
+example (m : ℕ → ℕ) : WellFounded (measure m).rel := HOL.Native.WF_MEASURE m
+example (s : Set ℝ) (a : ℝ) : IsLUB s a ↔ s.Nonempty ∧ BddAbove s ∧ sSup s = a :=
+  HOL.Native.HAS_SUP_SUP s a
 example (x y : Fin 3 → ℝ) : x = y ↔ ∀ i, x i = y i := HOL.Native.CART_EQ x y
 example (s : Finset ℕ) (f g : ℕ → ℝ) :
     (∑ i ∈ s, (f i + g i)) = s.sum f + s.sum g := HOL.Native.SUM_ADD f g s
+example (f : ℕ → ℝ) (s t : Finset ℕ) (h : Disjoint s t) :
+    (s ∪ t).sum f = s.sum f + t.sum f := HOL.Native.SUM_UNION f s t h
+example (f : ℕ → ℕ) : Function.Injective f ↔ ∃ g, Function.LeftInverse g f :=
+  HOL.Native.INJECTIVE_LEFT_INVERSE f
 ```
 
 対応範囲、更新手順は [docs/Mathlib.md](docs/Mathlib.md) を参照してください。
@@ -202,29 +209,61 @@ HOL の証明を Lean の証明項に翻訳し、普通の定理として Lean �
 
 `HOL/Tests/TotalExport.lean` では標準の `T` を `True` に対応させ、保存先が一つの定義定理を使って検査します。`T_def` を登録しない場合は再生が失敗し、登録すると同じ命題で成功します。また、`Thm.valid` と `Thm.prf` の一致は構造体の型からは得られません。テストでは結論が異なる証明を拒否することも確認します。
 
+標準ライブラリの `HOL.Native` 公開定理 3,006 件は、すべて Lean と Mathlib の語彙で記述されています。HOL 固有の表現は元の命題（`.raw`）と証明・変換の内部に残し、公開型に `HOL.*` が現れないことを検査します。
+
 主な対応は次のとおりです。
 
 | HOL | Lean |
 |---|---|
 | `num`、`int` | `Nat`、`Int` |
 | `FACT`、`prime`、`EVEN`、`ODD` | `Nat.factorial`、`Nat.Prime`、`Even`、`Odd` |
-| 自然数の `coprime`、自然数・整数の合同式 | `Nat.Coprime`、`Nat.ModEq`、`Int.ModEq` |
+| 自然数・整数の `coprime`、合同式 | `Nat.Coprime`、`IsCoprime`、`Nat.ModEq`、`Int.ModEq` |
+| `BIT0`、`BIT1`、`NUMSUM` | `Nat.bit`。閉じた数値は通常の数字 |
+| `?!`、単射・全射・全単射 | `∃!`、`Function.Injective`、`Function.Surjective`、`Function.Bijective` |
 | `(A)list`、`(A)option`、`A+B`、`A#B`、`char` | `List A`、`Option A`、`A ⊕ B`、`A × B`、`UInt8` |
 | 集合 `A->bool`、`x IN s` | `Set A`、`x ∈ s`。通常の述語は `A → Prop` |
 | `FINITE s` | `s.Finite` |
 | `s HAS_SIZE n`、`COUNTABLE s` | `s.Finite ∧ s.ncard = n`、`s.Countable` |
+| `FINITE (:A)`、`INFINITE (:A)`、`(:A) HAS_SIZE n` | `Finite A`、`Infinite A`、`Finite A ∧ Nat.card A = n` |
+| `INFINITY_AX`、`IND_SUC_0_EXISTS` | `Infinite α` と全射でない自己埋め込みの存在の同値、指定した一点だけを像から除く自己埋め込み |
 | `s <=_c t`、`s =_c t`、`s <_c t` | `Cardinal.mk ↥s` と `Cardinal.mk ↥t` の比較 |
 | `UNIONS S`、`INTERS S` | `S : Set (Set α)` に対する `⋃₀ S`、`⋂₀ S` |
+| `UNIONS (IMAGE f s)`、`INTERS (IMAGE f s)` | `⋃ i ∈ s, f i`、`⋂ i ∈ s, f i` |
+| 集合上の単射・全射・写像条件 | `Set.InjOn`、`Set.SurjOn`、`Set.MapsTo` |
+| `HAS_SIZE_INDEX`、`CARD_EQ_BIJECTION`、`CARD_LE_INJ` の結論 | `Nonempty (Fin n ≃ s)`、`Nonempty (s ≃ t)`、`Nonempty (s ↪ t)` |
+| `CARD s`、`ITSET f s b` | `hs : s.Finite` の下で `s.ncard`、さらに `LeftCommutative f` の下で `hs.toFinset.val.foldr f b`（`Multiset.foldr`） |
+| `FINREC`、`iterato` | 重複のない列挙と `List.foldr`。全順序の有限領域では `Finset.sort`、一般の関係では `List.iterate` と極小元集合の `Set.Nonempty.some` |
+| `WF_REC`、`WF_EREC` | `WellFounded`、先行する引数での `Set.EqOn`、`Function.IsFixedPt` |
+| `WF_RESTRICT`、`WF_LEX_DEPENDENT` | `Set.WellFoundedOn`、`Sigma.Lex` |
 | `nsum (1..n) f` | `∑ i ∈ Finset.Icc 1 n, f i` |
 | `sum s f` | 一般の集合では `∑ᶠ i ∈ s, f i`、有限集合の引数では `s.sum f` |
+| `SUM_SUM_PRODUCT`、`ITERATE_ITERATE_PRODUCT`、`CARD_UNIONS_IMAGE` | 有限な集合族を `Finset.sigma`、`Finset.biUnion`、`Set.PairwiseDisjoint` で扱う |
 | `nproduct`、`iproduct`、`product` | 一般の集合では `∏ᶠ i ∈ s, f i`、有限集合の引数では `s.prod f` |
 | `A^N`、`x$i` | `Fin n → A`、`x i`（範囲付きの添字は `i : Fin n`） |
 | `pastecart`、`fstcart`、`sndcart` | `Fin.append`、`Fin.castAdd` と `Fin.natAdd` による射影 |
 | `s PCROSS t` | `Set.image2 Fin.append s t` |
+| `hreal`、非負実数の差の同値類 | `ℝ≥0` (`NNReal`)、`ℝ` |
+| `is_nadd f` | `f : ℕ → ℕ` と直線 `n ↦ r * n`（`r : ℝ≥0`）との距離が有界 |
+| `NADD_ADD`、`NADD_MUL`、`NADD_INV` | 点ごとの和・関数合成・逆数を表す数列の傾きと有界性 |
+| `NADD_DIST`、`NADD_UBOUND`、`NADD_NONZERO` | `LipschitzWith`、`Asymptotics.IsBigO`、`Filter.Eventually` |
 | `real` | Mathlib の `ℝ` (`Real`) |
 | 実数の四則、`inv`、`pow`、`max`、`min`、比較、`&n` | `+` `-` `*` `/` `⁻¹` `^` `max` `min` `≤` `<`、自然数からの `↑n` と数字 |
 | `real_abs`、`real_of_int` | 絶対値、`ℤ` から `ℝ` へのキャスト |
-| `sqrt`、`sup` など | HOL 独自の仕様を持つ `HOL.Const.sqrt` など。引数や値の実数型は `ℝ` |
+| `integer x`、`INT_DIVISION` | `x ∈ (Int.castRingHom ℝ).range`、除数が 0 でなければ剰余は `Set.Ico 0 \|n\|` に所属 |
+| `int_gcd`、`INT_LCM` | `Ideal.span` による最大公約数・最小公倍数の特徴付け |
+| `REAL_ABS_BETWEEN`、`REAL_ABS_SUB_ABS` | `Metric.ball`、絶対値関数の `LipschitzWith 1` |
+| `dist`、`real_sgn`、`real_zpow`、`real_mod` | `Nat.dist`、`Real.sign`、整数乗、`AddCommGroup.ModEq` |
+| `sqrt x` | 非負と分かれば `Real.sqrt x`、一般には `x.sign * Real.sqrt \|x\|` |
+| `has_sup`、`has_inf`、`sup`、`inf` | `IsLUB`、`IsGLB`、非空性と有界性の下で `sSup`、`sInf` |
+| `WF`、`MEASURE`、`minimal` | `WellFounded`、`measure` の関係、存在仮定の下で `Nat.find` |
+| `recspace`、`CONSTR_IND`、`CONSTR_REC` | `WType` の帰納法と、葉の値を指定する一意な再帰関数 |
+| `BOTTOM`、`CONSTR`、`recspace_tydef_1`、`recspace_tydef_2` | `WType.elim` と `Function.partialInv` による符号化と復号。符号化の像の外は `none` |
+| `vector` | `List.ofFn` で座標を列挙し、`List.take` で得た接頭辞に不足分だけを追加 |
+| `FILTER`、`ASSOC` | `List.filter` に `α → Bool`、`List.lookup` に `BEq` と `LawfulBEq` を使用 |
+| `ALL2`、`ZIP`、`MAP2`、`ITLIST2` | `List.Forall₂`、`List.zip`、`List.zipWith`、`List.foldr`。`*_DEF` は右入力を `ℕ → β` から `List.ofFn` で必要な長さだけ取得 |
+| `HD`、`LAST`、`EL` | 連結の法則は `head?`、`getLast?`、`l[i]?`。範囲外の値そのものには HOL の選択を保持 |
+| `polynomial_function f` | `f ∈ (Polynomial.aeval (R := ℝ) id).range` |
+| `REAL_POLYFUN_ROOTBOUND` | 非零の `p : Polynomial ℝ` に対し `(p.rootSet ℝ).ncard ≤ p.natDegree` |
 
 ### 2. HOL の中だけの定理(`hol_prove` で登録したもの)
 
@@ -267,8 +306,13 @@ Lean で証明してあること(`HOL/Semantics`、`HOL/Kernel`、`HOL/Audit.lea
 ```
 lake exe cache get Mathlib.Algebra.Field.MinimalAxioms Mathlib.Algebra.Order.CompleteField \
   Mathlib.Analysis.Real.Sqrt Mathlib.Algebra.BigOperators.Finprod Mathlib.Data.Set.Card \
+  Mathlib.Analysis.Asymptotics.Defs Mathlib.Topology.Instances.Nat Mathlib.Topology.MetricSpace.Lipschitz \
+  Mathlib.Order.Sigma.Lex Mathlib.Order.WellFoundedSet Mathlib.Data.W.Basic \
   Mathlib.Order.Interval.Finset.Nat Mathlib.Algebra.Ring.Parity Mathlib.Data.Nat.Factorial.Basic \
-  Mathlib.Data.Nat.Prime.Defs Mathlib.Data.Int.ModEq
+  Mathlib.Data.Nat.Prime.Defs Mathlib.Data.Int.ModEq Mathlib.Order.WellFounded Mathlib.Data.Nat.Find \
+  Mathlib.Basic.Real.Sign Mathlib.Data.Nat.Dist Mathlib.Algebra.Group.ModEq Mathlib.Algebra.Polynomial.Roots \
+  Mathlib.Data.Nat.Bits Mathlib.Data.Nat.Factorization.Basic Mathlib.RingTheory.Coprime.Lemmas \
+  Mathlib.Algebra.Ring.Subring.Basic Mathlib.RingTheory.Ideal.Span
 lake build
 ```
 

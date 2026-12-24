@@ -108,11 +108,24 @@ def exportRaw (th : Thm) (rawName : Name) : TransM (Statement.Raw th × Array Ex
 def publicStatement (s : Expr) : MetaM (Expr × Expr) := do
   let (t, h) ← clean s
   let thms ← nativeExt.getTheorems
-  if thms.lemmaNames.isEmpty then return (t, h)
+  let finalThms ← nativeFinalExt.getTheorems
+  if thms.lemmaNames.isEmpty && finalThms.lemmaNames.isEmpty then return (t, h)
+  let congrThms ← getSimpCongrTheorems
   let ctx ← Simp.mkContext (config := { failIfUnchanged := false })
-    (simpTheorems := #[thms]) (congrTheorems := ← getSimpCongrTheorems)
+    (simpTheorems := #[thms]) (congrTheorems := congrThms)
   let methods := Simp.mkDefaultMethodsCore #[← nativeProcs.getSimprocs]
   let (r, _) ← Simp.main t ctx (methods := methods)
+  -- Only residual applications need a second pass. Include the normal
+  -- rules so that newly exposed set predicates also get native binders.
+  let r ← if !finalThms.lemmaNames.isEmpty && (r.expr.find? fun e =>
+      match e.getAppFn.constName? with
+      | some n => finalThms.post.root.contains (.const n e.getAppNumArgs)
+      | none => false).isSome then do
+    let finalCtx ← Simp.mkContext (config := { failIfUnchanged := false })
+      (simpTheorems := #[thms, finalThms]) (congrTheorems := congrThms)
+    let (s, _) ← Simp.main r.expr finalCtx (methods := methods)
+    r.mkEqTrans s
+  else pure r
   return (r.expr, ← match r.proof? with
     | some p => mkEqTrans h p
     | none => pure h)

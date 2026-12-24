@@ -22,7 +22,7 @@ example (l m : List A) : (l ++ m).length = l.length + m.length := LENGTH_APPEND 
 example (f : A → B) (l m : List A) : (l ++ m).map f = l.map f ++ m.map f := MAP_APPEND f l m
 example (P : List A → Prop) : (P [] ∧ ∀ h t, P t → P (h :: t)) → ∀ l, P l := list_INDUCT P
 example (x : A) (l m : List A) : x ∈ l ++ m ↔ x ∈ l ∨ x ∈ m := MEM_APPEND x l m
-example (h : A) (t : List A) : HOL.Const.HD (h :: t) = h := HD h t
+example (h : A) (t : List A) : (h :: t).head (by simp) = h := HD h t
 example (P : Option A → Prop) : (P none ∧ ∀ a, P (some a)) → ∀ x, P x := option_INDUCT P
 example (P : A ⊕ B → Prop) : (∀ a, P (.inl a)) ∧ (∀ a, P (.inr a)) → ∀ x, P x := sum_INDUCT P
 
@@ -36,14 +36,14 @@ end
 
 -- int.ml
 example (x y z : Int) : x * (y + z) = x * y + x * z := INT_ADD_LDISTRIB x y z
-example (m n : Int) : ¬n = 0 → m = m / n * n + m % n ∧ 0 ≤ m % n ∧ m % n < n.natAbs := INT_DIVISION m n
-example (a b : Int) : 0 ≤ (Int.gcd a b : Int) ∧ (Int.gcd a b : Int) ∣ a ∧ (Int.gcd a b : Int) ∣ b ∧
-    ∃ x y, (Int.gcd a b : Int) = a * x + b * y := int_gcd a b
+example (m n : Int) : ¬n = 0 → m = m / n * n + m % n ∧ m % n ∈ Set.Ico 0 |n| := INT_DIVISION m n
+example (a b : Int) : 0 ≤ (Int.gcd a b : Int) ∧
+    Ideal.span {a, b} = Ideal.span {(Int.gcd a b : Int)} := int_gcd a b
 example (a b : Nat) : a ∣ b ↔ ∃ x, b = a * x := divides a b
 
 -- sets.ml: set arguments are distinct from ordinary predicates
 example (s : Set A) : s.Finite ∧ s.ncard = 0 ↔ s = ∅ := HAS_SIZE_0 s
-example (s : Set A) : s.Countable ↔ Cardinal.mk ↥s ≤ Cardinal.mk ↥(Set.univ : Set ℕ) :=
+example (s : Set A) : s.Countable ↔ Cardinal.mk ↥s ≤ Cardinal.aleph0 :=
   COUNTABLE s
 example (s t : Set A) : s ⊆ t ↔ ∀ x ∈ s, x ∈ t := SUBSET s t
 example (s t : Set A) : s ∩ t = t ∩ s := INTER_COMM s t
@@ -60,7 +60,7 @@ example (f g : A → Nat) (s : Finset A) :
 example (f g : A → ℝ) (s : Finset A) :
     (∑ x ∈ s, (f x + g x)) = s.sum f + s.sum g := SUM_ADD f g s
 example (m : Nat) (f : Nat → Nat) : (Finset.Icc m 0).sum f = if m = 0 then f 0 else 0 :=
-  by rw [(NSUM_CLAUSES_NUMSEG f).1 m]; congr
+  (NSUM_CLAUSES_NUMSEG f).1 m
 
 -- cart.ml: tuple lengths are inferred from the arguments.
 section
@@ -128,6 +128,11 @@ run_meta do
     let name := `HOL.Native ++ .mkSimple n
     unless (HOL.Export.Statement.validated env th name).isSome do
       throwError "imported export for {n} failed independent validation"
+    -- The proof and `.raw` may use the HOL representation, but clients of
+    -- the native statement should only need Lean and Mathlib vocabulary.
+    let sig := (← getConstInfo name).type
+    if let some c := sig.getUsedConstants.find? (`HOL).isPrefixOf then
+      throwError "{name} exposes {c} in its public type: {sig}"
   for n in ["simp1", "eq_refl", "pth_0", "pth_eq'", "elemma0", "INT_GCD_EXISTS_CASES", "NOT_SUC_0"] do
     if st.theorems.contains n then throwError "{n} is the name of a lemma"
   for n in ["SIMPLIFY_WELLDEFINEDNESS_CONV.simp1", "MATCH_CONV.pth_0", "GEN_NNF_CONV.pth_eq'", "NOT_SUC.basic"] do

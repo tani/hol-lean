@@ -4,6 +4,23 @@ namespace HOL.Mathlib
 open _root_.Set (ofPred)
 variable {α β : Type} [Nonempty α] [Nonempty β]
 
+@[hol_native] theorem subset_of_singleton (s : _root_.Set α) :
+    (∃ a, s ⊆ Insert.insert a ∅) = s.Subsingleton := by
+  apply propext
+  simp only [insert_empty_eq]
+  constructor
+  · rintro ⟨a, ha⟩
+    exact _root_.Set.subsingleton_singleton.anti ha
+  · intro h
+    rcases s.eq_empty_or_nonempty with hs | ⟨a, ha⟩
+    · exact ⟨Classical.ofNonempty, hs ▸ _root_.Set.empty_subset _⟩
+    · exact ⟨a, fun _ hx => h hx ha⟩
+
+@[hol_light_simp] theorem subsingleton (s : _root_.Set α) :
+    s.Subsingleton = (∃ a, s ⊆ Insert.insert a ∅) := (subset_of_singleton s).symm
+
+attribute [hol_native] _root_.Set.countable_univ_iff Cardinal.mk_univ Cardinal.mk_nat
+
 @[hol_native] theorem native_has_size (p : α → Prop) (n : ℕ) :
     Const.HAS_SIZE p n = ((ofPred p).Finite ∧ (ofPred p).ncard = n) := by
   apply propext
@@ -14,10 +31,16 @@ variable {α β : Type} [Nonempty α] [Nonempty β]
 theorem has_size (s : _root_.Set α) (n : ℕ) :
     (s.Finite ∧ s.ncard = n) = Const.HAS_SIZE (pred s) n := (native_has_size _ _).symm
 
+theorem has_size_type (n : ℕ) :
+    (Finite α ∧ Nat.card α = n) = Const.HAS_SIZE (@Set.univ α) n := by
+  rw [← _root_.Set.finite_univ_iff, ← _root_.Set.ncard_univ]
+  exact has_size _ _
+
 -- Match the conjunction before `finite` rewrites its first conjunct.
 run_meta
-  Lean.Meta.addSimpTheorem Export.holLightSimpExt ``has_size
-    (post := false) (inv := false) .global (eval_prio default)
+  for thm in [``has_size, ``has_size_type] do
+    Lean.Meta.addSimpTheorem Export.holLightSimpExt thm
+      (post := false) (inv := false) .global (eval_prio default)
 
 -- HOL quantifies over total functions, even if the target set is empty.
 omit [Nonempty α] in
@@ -96,5 +119,18 @@ variable (s : _root_.Set α) (t : _root_.Set β)
     (Cardinal.mk s > Cardinal.mk t) = Const.«>_c» (pred s) (pred t) := (native_gt_c _ _).symm
 @[hol_light_simp] theorem countable :
     s.Countable = Const.COUNTABLE (pred s) := (native_countable _).symm
+
+@[hol_light_simp] theorem countable_type : Countable α = Const.COUNTABLE (@Set.univ α) :=
+  (propext _root_.Set.countable_univ_iff).symm.trans (countable _)
+
+@[hol_light_simp] theorem le_aleph0 :
+    (Cardinal.mk s ≤ Cardinal.aleph0) = Const.«<=_c» (pred s) (@Set.univ ℕ) := by
+  rw [← Cardinal.mk_nat, ← @Cardinal.mk_univ ℕ]
+  exact le_c _ _
+
+@[hol_light_simp low] theorem le_aleph0_type :
+    (Cardinal.mk α ≤ Cardinal.aleph0) = Const.«<=_c» (@Set.univ α) (@Set.univ ℕ) := by
+  rw [← @Cardinal.mk_univ α]
+  exact le_aleph0 _
 
 end HOL.Mathlib

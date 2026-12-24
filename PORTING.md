@@ -187,20 +187,65 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 | `EVEN n`, `ODD n`, `FACT n`, `prime n` | `Even n`, `Odd n`, `n.factorial`, `n.Prime` |
 | `(A)option`, `A+B`, `(A)list` | `Option A`, `A ⊕ B`, `List A` with their constructors |
 | `APPEND` `REVERSE` `LENGTH` `MAP` `BUTLAST` `REPLICATE` `ITLIST` `MEM` | `++` `reverse` `length` `map` `dropLast` `replicate` `foldr` `∈` |
-| `FILTER P l`, `NULL l`, `list_of_seq s n` | `l.filter fun x => decide (P x)`, `l = []`, `(List.range n).map s` |
+| `FILTER P l`, `NULL l`, `list_of_seq s n` | `l.filter p` with `p : α → Bool`, `l = []`, `(List.range n).map s` |
+| `HD_APPEND`, `LAST_APPEND`, `EL_APPEND`, `ASSOC` | `head?`, `getLast?`, `l[i]?`, `List.lookup` with a lawful `BEq`; synchronized failures only |
 | `ALL P l`, `EX P l`, `ALLPAIRS`, `PAIRWISE` | `∀ x ∈ l, P x`, `∃ x, x ∈ l ∧ P x`, nested `∀`, `List.Pairwise` |
+| `ALL2`, `ZIP`, `MAP2`, `ITLIST2` | `List.Forall₂`, `List.zip`, `List.zipWith`, `List.foldr` on pairs. The defining equations use a `List.ofFn` window on a stream. Specialize to `fun i => HOL.Const.EL i r` to preserve the exact behavior past the end of `r`. |
+| `vector` | `List.take` followed by the missing prefix of an arbitrary continuation. `HOL.Mathlib.ofFn_vector_total` uses the actual HOL continuation. |
+| `WF`, `MEASURE`, `minimal` | `WellFounded`, `(measure m).rel`, `Nat.find` given existence |
+| `recspace`, `BOTTOM`, `CONSTR` | `WType` with a childless leaf and countably branching tagged nodes. Decode layers of an injective algebra with `Function.partialInv`; specialize to `RecTree.algebra` for the predicate codes. |
+| `recspace_tydef_1`, `recspace_tydef_2`, `MK_REC_INJ` | `Function.IsPartialInv`, the success criterion for a layer with reachable children, and `Set.BijOn` from the fold's range to `Set.range some`. `none` does not assign a value to HOL's total decoder outside the range. |
+| `DEST_REC_INJ` | `WType.elim` is injective iff the algebra is injective on the layers whose children all belong to the range of the fold. |
+| `dist`, `real_sgn`, `real_mod`, `integer x` | `Nat.dist`, `Real.sign`, `AddCommGroup.ModEq`, `x ∈ (Int.castRingHom ℝ).range` |
+| `REAL_ABS_BETWEEN`, `REAL_ABS_SUB_ABS` | `Metric.ball` and `LipschitzWith 1 (abs : ℝ → ℝ)` |
+| `REAL_POS_EQ_SQUARE`, `INT_POS_EQ_SQUARE` | `IsSquare` on a real number, including the real cast of an integer |
+| `int_abs`, `INT_REM_2_DIVIDES`, `INT_DIVISION` | Integer absolute value, `Even`/`Odd`, remainder in `Set.Ico 0 \|n\|` for `n ≠ 0` |
+| `int_gcd`, `INT_LCM`, `int_coprime` | `Ideal.span` of two integers, intersection of principal ideals, and generation of the unit ideal |
+| `num_WOP`, `num_MAX`, `INT_WOP` | `IsLeast` and `IsGreatest`; the integer minimum is taken only over nonnegative witnesses |
+| `num_FINITE`, `num_INFINITE_EQ`, `CARD_NUMSEG_LT` | `BddAbove`, `IsCofinal`, and `Finset.range` on the naturals |
+| `has_sup`, `has_inf`, `sup`, `inf` | `IsLUB`, `IsGLB`, `sSup` and `sInf` for nonempty, appropriately bounded sets |
+| `polynomial_function f` | `f ∈ (Polynomial.aeval (R := ℝ) id).range` |
+| `REAL_POLYFUN_ROOTBOUND`, `REAL_POLYFUN_EQ_CONST` | `Polynomial ℝ`, `rootSet` bounded in cardinality by `natDegree` for nonzero polynomials, and equality to `Polynomial.C` |
 | `char`, `string`, `ASCII` | `UInt8`, `List UInt8`, `HOL.Export.byte` |
 | `int` with `+` `-` `*` `pow` `<=` `<` `>=` `>` `max` `min`, `&n` | `Int`, the same, the cast of `n` |
 | `abs x`, `int_sgn x`, `x div y`, `x rem y` | `x.natAbs`, `x.sign`, `x / y`, `x % y` (Euclidean division) |
-| `a divides b`, `(x == y) (mod n)`, `coprime`, `gcd`, `lcm` | `a ∣ b`, `Nat.ModEq n x y` or `Int.ModEq n x y`, `Nat.Coprime a b` or `Int.gcd a b = 1`, `Int.gcd`, `Nat.gcd` etc. |
+| `a divides b`, `(x == y) (mod n)`, `coprime`, `gcd`, `lcm` | `a ∣ b`, `Nat.ModEq n x y` or `Int.ModEq n x y`, `Nat.Coprime a b` or `IsCoprime a b`, `Int.gcd`, `Nat.gcd` etc. |
+| `BIT0`, `BIT1`, `NUMSUM`, `NUMLEFT`, `NUMRIGHT` | `Nat.bit`, `Nat.bodd` and `Nat.div2`; `NUMPAIR` uses powers of two rather than diagonal pairing |
+| `NUMPAIR`, `INJF`, `INJF_INJ` | `HOL.Mathlib.numPairEquiv : (ℕ × ℕ) ≃ ℕ+`, factorization at 2 and `Set.EqOn` on positive codes. Only the actual `INJF` table must agree with the selected positive code at zero. |
+| `ZCONSTR`, `ZCONSTR_ZBOT`, `ZBOT` | Low-bit decoding on arbitrary tables. Index 1 distinguishes the branch from the leaf; the even entries of the actual leaf use the original whole-table choice. |
+| `CONSTR_IND`, `CONSTR_REC` | `WType.mk` induction and unique recursion given a leaf value and a step that may inspect the original children |
+| `ZRECSPACE_RULES`, `ZRECSPACE_CASES`, `ZRECSPACE_INDUCT` | Constructor closure, decomposition and induction on `Set.range f` for any observation of the tree. Use `RecTree.encode` for the HOL codes. |
+| `is_nadd f` | `∃ r : ℝ≥0, BddAbove (Set.range fun n : ℕ => dist (f n : ℝ≥0) (r * n))` |
+| `nadd_abs`, `nadd_rep` | `Function.invFun` of `Subtype.val` on the subtype of `ℕ → ℕ` with bounded deviation from some slope; a left inverse and a fixed-point test |
+| `nadd_add`, `nadd_mul`, `nadd_inv`, `nadd_of_num` | `Function.IsFixedPt` of the same round trip for the actual term sequences, not just equality modulo bounded error |
+| `NADD_ADD`, `NADD_MUL`, `NADD_INV`, `NADD_OF_NUM` | bounded deviation at the sum, product, inverse and natural slopes; `Sequences.val_add`, `val_mul`, `val_inv`, `val_natCast` give exact representative equations |
+| `hreal_tybij_2` | Fixed points of re-encoding on sets of functions `ℕ → ℕ`; the same bounded-deviation classes as `hreal_tybij_1` |
+| `NADD_DIST`, `NADD_SUC`, `NADD_NONZERO` | `LipschitzWith`, `BddAbove` on successive distances, `Filter.Eventually` at `atTop` |
+| `NADD_BOUND`, `NADD_UBOUND`, `NADD_LBOUND` | `Asymptotics.IsBigO` on `⊤` for all indices or `atTop` for a tail; paired upper and lower bounds use `IsTheta` |
+| unique existence, injections, surjections, inverse laws | `ExistsUnique`, `Function.Injective`, `Function.Surjective`, `Function.LeftInverse` |
+| `int_of_real x` | `⌊x⌋` if `x` is integer-valued; no default rounding on nonintegral inputs |
 | `x IN s`, `{x \| P x}` | `x ∈ s`, `{x \| P x}`; sets use `Set A`, plain predicates still use `A → Prop` |
 | `EMPTY` `UNIV` `INSERT` `DELETE` `UNION` `INTER` `DIFF` `SUBSET` `IMAGE` | Mathlib set operations |
-| `FINITE s`, `CARD s` | `s.Finite`, `s.ncard` when justified by finiteness, otherwise `HOL.Mathlib.card s` |
+| `FINITE s`, `CARD s` | `s.Finite`, `s.ncard` for finite sets; the infinite branch retains the chosen recursion |
 | `UNIONS S`, `INTERS S` | `⋃₀ S`, `⋂₀ S` for `S : Set (Set A)` |
+| `UNIONS (IMAGE f s)`, `INTERS (IMAGE f s)` | `⋃ i ∈ s, f i`, `⋂ i ∈ s, f i` |
+| `ITSET` | Recursion via `Finset.cons`; `Multiset.foldr` on `hs.toFinset.val` under `LeftCommutative`. Use `List.foldr` when only the seed yields equal results on duplicate-free permutations. Local pairwise commutation suffices for `Multiset.noncommFoldr` on `orderedElems`, not for `ITSET`. |
+| `FINREC`, `iterato` | duplicate-free list witnesses and `List.foldr`; sorted finite support under a total order |
+| `WF_REC`, `WF_EREC` | locality via `Set.EqOn`, solutions via `Function.IsFixedPt` |
+| `WF_RESTRICT`, `WF_LEX_DEPENDENT` | `Set.WellFoundedOn`, `Sigma.Lex` |
+| `RESTRICTION`, `EXTENSIONAL` | `Set.piecewise`, `Set.EqOn` on the complement with `Classical.ofNonempty` |
+| `admissible`, `tailadmissible`, `CASEWISE` | `Set.EqOn` on predecessors; `List.findSome?` and `Function.invFun` for the first matching clause, `Option.getD` for no match |
+| `UNION_OF`, `INTERSECTION_OF` | unions and intersections of subfamilies, with the specified condition on the family |
+| `cartesian_product`, `RESTRICTION` | `Set.pi` with the HOL default outside the index set, `Set.piecewise` |
+| `monoidal op ⇒ … iterate op …`, `support` | `[CommMonoid B]` with `finprod` or `Finset.prod`; intersection with `Function.support` or `Function.mulSupport` for addition or multiplication |
 | `s HAS_SIZE n`, `COUNTABLE s` | `s.Finite ∧ s.ncard = n`, `s.Countable` |
+| `(:A) HAS_SIZE n`, `INFINITE (:A)` | `Finite A ∧ Nat.card A = n`, `Infinite A` |
+| `HAS_SIZE_INDEX`, `CARD_EQ_BIJECTION`, `CARD_LE_INJ` | existence of `Fin n ≃ s`, `s ≃ t`, `s ↪ t` respectively |
 | `<=_c`, `=_c`, `<_c`, `>=_c`, `>_c` | comparisons of `Cardinal.mk ↥s` and `Cardinal.mk ↥t` |
 | `m..n` | `Finset.Icc m n` coerced to a set |
 | `nsum`, `isum`, `sum` | Mathlib `finsum` (zero for infinite support), `Finset.sum` on finite intervals and finite-set binders |
+| `SUM_SUM_PRODUCT`, `ITERATE_ITERATE_PRODUCT`, `CARD_UNIONS_IMAGE` | `Finset.sigma` for indexed pairs, `Finset.biUnion` for disjoint families; no finiteness requirement outside the index set |
+| `HAS_SIZE_PRODUCT_DEPENDENT`, `HAS_SIZE_UNIONS`, `CARD_UNIONS_LE` | `Finset.card` of `sigma` and `biUnion`; equal fibre sizes give equality for disjoint unions, bounded sizes suffice for an upper bound |
 | `nproduct`, `iproduct`, `product` | Mathlib `finprod` (one for infinite multiplicative support), `Finset.prod` on finite intervals and finite-set binders |
 | `A^N`, `lambda`, `x$i` | `Fin n → A` with `[NeZero n]` for a dimension parameter, ordinary functions and application; `i : Fin n` corresponds to HOL index `i.val + 1` |
 | `pastecart`, `fstcart`, `sndcart`, `PCROSS` | `Fin.append`, restriction along `Fin.castAdd` and `Fin.natAdd`, `Set.image2 Fin.append` |
@@ -209,17 +254,39 @@ the HOL definition of each constant for its counterpart (`HOL/Export/Builtin.lea
 * `real` is Mathlib's `ℝ`. `HOL/Mathlib/Construction.lean` replays the field and completeness proofs
   on the quotient of `realax.ml` to justify the interpretation of `mk_real`, `dest_real` and the lifted
   operations. `HOL/Mathlib/Real.lean` registers the direct interpretation before exporting the library.
-  `nadd` and `hreal` remain automatic definitions. Arithmetic, comparisons, absolute value, powers with
-  natural exponents and casts from `ℕ` and `ℤ` use Mathlib. The signed `sqrt` agrees with `Real.sqrt`
-  only for nonnegative arguments; see `HOL.Mathlib.sqrt_eq` and `docs/Mathlib.md`.
-* `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`, `ASSOC`, `OUTL`, `CARD`, `ITSET`, `num_of_int` etc. are automatic, since HOL
-  leaves their values open for some arguments, and nothing about these can be proved for a function of
-  Lean. For the other arguments `HOL/Library/Counterparts/Lemmas.lean` says what `HD`, `TL`, `LAST`, `EL`, `ZIP`, `MAP2`,
-  `CARD` and `ITSET` are. See also `HOL/Mathlib/Card.lean`.
-* `iterate`, `cartesian_product`, `finite_diff`, `tybit0` and
-  the rest are automatic too.
+  `HOL/Mathlib/Nonnegative.lean` identifies `hreal` with `ℝ≥0` and formal differences modulo
+  `treal_eq` with `ℝ`. Statements that inspect a representing sequence or distinguish two pairs
+  with the same difference keep those data. Arithmetic, comparisons, absolute value, powers with
+  natural or integer exponents and casts from `ℕ` and `ℤ` use Mathlib. The signed root is
+  `x.sign * Real.sqrt |x|`, or `Real.sqrt x` for nonnegative arguments.
+* Some HOL operations are underspecified. `HOL/Mathlib/Guarded.lean` applies `hol_guarded` rules
+  only when the statement supplies their premises. Examples include nonempty lists for `HD`, `TL`
+  and `LAST`, index bounds for `EL`, a successful lookup for `ASSOC`, and nonnegativity for
+  `num_of_int`. Rules tagged `hol_native_final` run only after those conversions and expose
+  conditional expressions that preserve HOL's choices outside the domain. See `HOL/Mathlib/ListOps.lean`,
+  `HOL/Mathlib/IntOps.lean`, `HOL/Mathlib/Card.lean` and `HOL/Library/Counterparts/Lemmas.lean`.
+* `iterate` without a monoid can still use `List.foldr` on finite support when the updates are
+  left-commutative. Otherwise the choice of enumeration matters. `iterato` uses `Finset.sort`
+  when the relation supplies the required order laws. Otherwise `List.iterate` picks from the
+  minimal elements with `Set.Nonempty.some`, falling back to HOL's choice on the remaining
+  support if no minimum exists. An unspecified neutral element remains a choice.
+  `finite_diff` and the binary dimension types use `Nat.card` and `Fin`. The binary constructor
+  principles use `finSumFinEquiv` to keep the two summands distinct.
 * The statements are simplified a little, by unfolding and the rules tagged `hol_clean`. Conjuncts share their outer
   quantifiers, as in HOL. Theorems about notation, such as `IN_ELIM_THM`, can become trivial.
+* `HOL.Export.Individual` is definitionally `Nat` but carries a distinct HOL type tag for `ind`.
+  `HOL.Mathlib.Individuals.orbitEquiv` identifies `num` with the orbit of the chosen point, not
+  with the entire carrier. The representation and abstraction maps are a `Function.LeftInverse`,
+  not an equivalence on the entire carrier. Do not replace the chosen injection with `Nat.succ`.
+  `INFINITY_AX` characterizes infinite types by non-surjective self-embeddings.
+  `IND_SUC_0_EXISTS` can omit exactly a prescribed point. The two sequential choices in
+  `IND_SUC_SPEC` only guarantee a point outside the range, not that it is unique.
+  `NUM_REP_*` works on any endomap and base point. The index laws require an embedding
+  and a base point outside its range.
+* `SUM_DIFF` and similar theorems can infer a finite domain from a subset assumption.
+  Grouping over an arbitrary superset still uses `finsum` outside and `Finset.filter` inside.
+  Equality, predicate and relation tests in finite aggregates are instance parameters, so the
+  caller's decision procedure is shared between the filter and the summand.
 * `hol_light` recognizes the counterparts of all registered types and constants, except for those that are
   logical formulas, such as that of `ALL`; these are translated as such. Of the formulas, `Int.gcd a b = 1` can be
   read as `coprime(a,b)`, while `Nat.gcd a b = 1` is `gcd(a,b) = 1`; for `x % n = y % n` see above. `Int.gcd`,

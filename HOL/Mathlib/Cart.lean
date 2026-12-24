@@ -1,4 +1,6 @@
 import HOL.Library.Counterparts.Cart
+import HOL.Mathlib.FiniteDomains
+import HOL.Mathlib.ListOps
 
 namespace HOL.Vec
 
@@ -38,6 +40,8 @@ omit [Nonempty A] in
 @[hol_native] theorem native_nth (x : Fin (dim N) → A) (i : ℕ) :
     nth x i = x (Seg.abs (dim N) (dim_pos N) i) := rfl
 
+@[hol_native] theorem native_rep (n : ℕ) (i : Fin n) : Seg.rep n i = i.val + 1 := rfl
+
 @[hol_native] theorem native_finite_index (i : ℕ) :
     Vec.index N i = Seg.abs (dim N) (dim_pos N) i := rfl
 
@@ -56,8 +60,11 @@ omit [Nonempty A] in
 @[hol_native] theorem native_index {n : ℕ} (hn : 0 < n) (i : Fin n) :
     Seg.abs n hn (i.val + 1) = i := Seg.abs_rep _ _ i
 
+-- Consume the interval produced by forall_Icc instead of competing with it
+-- for the same pair of inequalities. Only dimension ranges become Fin.
 @[hol_native] theorem native_range (P : ℕ → Prop) :
-    (∀ i, 1 ≤ i ∧ i ≤ dim N → P i) = (∀ i : Fin (dim N), P (i.val + 1)) := by
+    (∀ i ∈ Finset.Icc 1 (dim N), P i) = (∀ i : Fin (dim N), P (i.val + 1)) := by
+  rw [← forall_Icc]
   apply propext
   constructor
   · exact fun h i => h _ ⟨Nat.succ_pos _, i.isLt⟩
@@ -100,6 +107,26 @@ local instance : Nonempty (Fin (dim M + dim N)) := ⟨⟨0, Nat.add_pos_left (di
   rw [Const.vector, native_lambda]
   rfl
 
+-- Extra entries are ignored, but a short list must retain the HOL
+-- out-of-bounds sequence rather than a caller-supplied constant.
+@[hol_guarded] theorem vector_bounded (l : List A) (h : dim N ≤ l.length) :
+    (Const.vector l : Fin (dim N) → A) = fun i => l[i.val]'(i.isLt.trans_le h) := by
+  rw [native_vector]
+  exact funext fun i => EL_eq_getElem (i.isLt.trans_le h)
+
+@[hol_native high] theorem vector_ofFn (v : Fin (dim N) → A) :
+    (Const.vector (List.ofFn v) : Fin (dim N) → A) = v := by
+  rw [vector_bounded _ (by simp)]
+  funext i
+  rw [List.getElem_ofFn]
+
+theorem ofFn_vector (l : List A) (h : dim N ≤ l.length) :
+    List.ofFn (Const.vector l : Fin (dim N) → A) = l.take (dim N) := by
+  rw [vector_bounded l h]
+  apply List.ext_getElem (by simp [h])
+  intro i _ _
+  rw [List.getElem_ofFn, List.getElem_take]
+
 @[hol_native] theorem native_fstcart (z : Fin (dim (Fin (dim M + dim N))) → A) :
     Const.fstcart (M := M) (N := N) z = fun i => z (Fin.cast (dim_fin _).symm (Fin.castAdd (dim N) i)) := by
   rw [Const.fstcart, native_lambda]
@@ -127,8 +154,9 @@ local instance : Nonempty (Fin (dim M + dim N)) := ⟨⟨0, Nat.add_pos_left (di
   exact Seg.abs_rep _ _ _
 
 @[hol_native] theorem right_range (P : ℕ → Prop) :
-    (∀ i, dim M + 1 ≤ i ∧ i ≤ dim M + dim N → P i) =
+    (∀ i ∈ Finset.Icc (dim M + 1) (dim M + dim N), P i) =
       (∀ i : Fin (dim N), P (i.val + 1 + dim M)) := by
+  rw [← forall_Icc]
   apply propext
   constructor
   · exact fun h i => h _ (by omega)
@@ -213,6 +241,8 @@ where
     let pf := mkApp6 (mkConst ``transportLength) k d hk hd e P
     return some { expr := P.beta #[k, hk, ← mkEqRefl k], proof? := some pf }
 
+private theorem cardLengthPos (N : Type) : 0 < max (Nat.card N) 1 := le_max_right _ 1
+
 simproc_decl vectorBinder (∀ _, _) := fun e => do
   if e.bindingDomain!.containsConst (· == ``Fin) && e.containsConst (· == ``dim) then
     if let some r ← normalizeLength e then return .visit r
@@ -232,7 +262,15 @@ simproc_decl vectorBinder (∀ _, _) := fun e => do
       let d := mkApp2 (mkConst ``dim) ty inst
       unless (b.find? fun t => t == d).isSome do return .continue
       let P ← lengthProp b d none
-      if P.containsFVar ty.fvarId! || P.containsFVar inst.fvarId! then return .continue
+      if P.containsFVar ty.fvarId! || P.containsFVar inst.fvarId! then
+        -- The carrier is also used outside its dimension. Keep that type
+        -- and transport all its lengths together, including dependent casts.
+        let h := mkApp2 (mkConst ``dim_eq) ty inst
+        let some (_, _, k) := (← inferType h).eq? | return .continue
+        let hk := mkApp (mkConst ``cardLengthPos) ty
+        let some r ← normalizeLength.transport b d k hk h | return .continue
+        let pf ← mkForallCongr (← mkLambdaFVars #[ty] (← mkForallCongr (← mkLambdaFVars #[inst] r.proof?.get!)))
+        return .visit { expr := ← mkForallFVars #[ty, inst] r.expr, proof? := some pf }
       let pf := mkApp (mkConst ``forallDim) P
       let some (_, _, out) := (← inferType pf).eq? | return .continue
       let .forallE _ t (.forallE i h rhs bi) _ := out | return .continue

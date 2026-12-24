@@ -1,77 +1,11 @@
 import HOL.Library.Export.Cart
 /-
-What the constants that have no counterpart in Lean, but only an automatic definition, are for the arguments
-for which HOL Light specifies them: `HD l` is `l.head h` for a list that is not empty, `CARD s` is
-the length of a list of the elements of `s`, and so on.
+The value of `ITSET` on finite sets. List operations are handled in `HOL.Mathlib.ListOps`.
 HOL Light is by John Harrison and others; see its LICENSE.
 -/
 namespace HOL
-local notation "HD" => HOL.Const.HD
-local notation "TL" => HOL.Const.TL
-local notation "EL" => HOL.Const.EL
-local notation "LAST" => HOL.Const.LAST
-local notation "ZIP" => HOL.Const.ZIP
-local notation "MAP2" => HOL.Const.MAP2
-local notation "CARD" => HOL.Const.CARD
 local notation "ITSET" => HOL.Const.ITSET
-variable {A B C : Type} [Nonempty A] [Nonempty B] [Nonempty C]
-
-/-! ### Lists -/
-
-theorem HD_eq_head {l : List A} (h : l ≠ []) : HD l = l.head h := by
-  cases l with
-  | nil => exact (h rfl).elim
-  | cons x l => exact HOL.Native.HD ..
-
-theorem TL_eq_tail {l : List A} (h : l ≠ []) : TL l = l.tail := by
-  cases l with
-  | nil => exact (h rfl).elim
-  | cons x l => exact HOL.Native.TL ..
-
-theorem LAST_eq_getLast {l : List A} (h : l ≠ []) : LAST l = l.getLast h := by
-  induction l with
-  | nil => exact (h rfl).elim
-  | cons x l ih =>
-    rw [HOL.Native.LAST]
-    cases l with
-    | nil => rw [ite_eq_left rfl]; rfl
-    | cons y l => rw [ite_eq_right (List.cons_ne_nil y l), ih (List.cons_ne_nil y l)]; rfl
-
-theorem EL_eq_getElem {l : List A} {n : Nat} (h : n < l.length) : EL n l = l[n] := by
-  induction n generalizing l with
-  | zero =>
-    cases l with
-    | nil => exact (Nat.not_lt_zero _ h).elim
-    | cons x l => rw [(HOL.Native.EL _ 0).1, HOL.Native.HD]; rfl
-  | succ n ih =>
-    cases l with
-    | nil => exact (Nat.not_lt_zero _ h).elim
-    | cons x l => rw [(HOL.Native.EL _ n).2, HOL.Native.TL, ih (Nat.lt_of_succ_lt_succ h)]; rfl
-
-theorem ZIP_eq_zip {l : List A} {m : List B} (h : l.length = m.length) : ZIP l m = l.zip m := by
-  induction l generalizing m with
-  | nil =>
-    cases m with
-    | nil => exact (HOL.Native.ZIP (Classical.ofNonempty : A) (Classical.ofNonempty : B) [] []).1
-    | cons y m => cases h
-  | cons x l ih =>
-    cases m with
-    | nil => cases h
-    | cons y m => rw [(HOL.Native.ZIP x y l m).2, ih (Nat.succ.inj h)]; rfl
-
-theorem MAP2_eq_zipWith {f : A → B → C} {l : List A} {m : List B} (h : l.length = m.length) :
-    MAP2 f l m = List.zipWith f l m := by
-  induction l generalizing m with
-  | nil =>
-    cases m with
-    | nil => exact (HOL.Native.MAP2 f Classical.ofNonempty Classical.ofNonempty [] []).1
-    | cons y m => cases h
-  | cons x l ih =>
-    cases m with
-    | nil => cases h
-    | cons y m => rw [(HOL.Native.MAP2 f x y l m).2, ih (Nat.succ.inj h)]; rfl
-
-/-! ### Finite sets -/
+variable {A B : Type} [Nonempty A] [Nonempty B]
 
 namespace Set
 

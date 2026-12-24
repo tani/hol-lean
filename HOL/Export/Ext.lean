@@ -87,6 +87,9 @@ initialize holLightSimpExt : SimpExtension ←
 /-- Presentation rules for public declarations only. Unlike `hol_clean`, they may
 change binder types, so they must not run when certifying definitions or tactics. -/
 initialize nativeExt : SimpExtension ← registerSimpAttr `hol_native "public HOL statements"
+/-- Total forms for operations that have no unconditional native counterpart.
+Apply only after the stronger premise-sensitive rules have had their chance. -/
+initialize nativeFinalExt : SimpExtension ← registerSimpAttr `hol_native_final "total HOL operations"
 initialize nativeProcs : Simp.SimprocExtension ←
   Simp.registerSimprocAttr `hol_native_proc "public HOL binders" none
 

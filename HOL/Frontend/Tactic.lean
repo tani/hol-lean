@@ -132,7 +132,7 @@ where
     | .forallE _ a b _ => size a + size b
     | _ => 0
   /-- `x ∈ l` is `MEM x l`, not `set_of_list l x`. -/
-  omitted : List String := ["set_of_list", "ind"]
+  omitted : List String := ["set_of_list"]
 
 /-- Match `e` with a template: the types and the terms for its variables, and the arguments
 of `e` that are left. -/

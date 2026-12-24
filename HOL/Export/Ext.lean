@@ -17,6 +17,8 @@ structure TypeMap where
   type : Expr
   /-- template for the proof of `Nonempty` -/
   inst : Expr
+  /-- the definition was made by the translation itself -/
+  auto : Bool := false
   deriving Inhabited
 
 /-- Lean counterpart of a HOL constant. -/

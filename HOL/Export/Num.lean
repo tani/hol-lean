@@ -30,7 +30,7 @@ theorem ind_spec : (∀ x1 x2, (IND_SUC x1 = IND_SUC x2) = (x1 = x2)) ∧ ∀ x,
   have h : ∃ z, (∀ x1 x2, (IND_SUC x1 = IND_SUC x2) = (x1 = x2)) ∧ ∀ x, ¬ IND_SUC x = z :=
     Classical.epsilon_spec (p := fun f : Individual → Individual =>
       ∃ z, (∀ x1 x2, (f x1 = f x2) = (x1 = x2)) ∧ ∀ x, ¬ f x = z)
-      ⟨Nat.succ, (0 : Nat), fun _ _ => propext ⟨Nat.succ.inj, congrArg _⟩, Nat.succ_ne_zero⟩
+      ⟨.next, ⟨0⟩, fun _ _ => propext ⟨Individual.next_inj, congrArg _⟩, Individual.next_ne⟩
   exact Classical.epsilon_spec h
 
 /-- The inductive predicate `NUM_REP`, as defined by `new_inductive_definition`. -/

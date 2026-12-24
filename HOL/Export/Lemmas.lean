@@ -25,7 +25,6 @@ noncomputable def Cond {A : Type} (t : Prop) (a b : A) : A :=
 
 theorem ne_prop : Nonempty Prop := ⟨True⟩
 theorem ne_fun {A B : Type} (h : Nonempty B) : Nonempty (A → B) := h.elim fun b => ⟨fun _ => b⟩
-theorem ne_nat : Nonempty Nat := ⟨0⟩
 
 /-! ### Rules -/
 
@@ -85,12 +84,18 @@ theorem eta_ax (A B : Type) : All fun t : A → B => (fun x => t x) = t := fun _
 theorem select_ax (A : Type) [Nonempty A] :
     All fun P : A → Prop => All fun x => Imp (P x) (P (Classical.epsilon P)) :=
   fun P x hx => Classical.epsilon_spec (p := P) ⟨x, hx⟩
-/-- The individual sort has a separate translation from HOL's natural numbers. -/
-def Individual := Nat
-instance : Nonempty Individual := ⟨(0 : Nat)⟩
+/-- HOL's type `ind`. A structure, so that Lean does not identify it with `Nat`, the counterpart of `num`. -/
+structure Individual where
+  index : Nat
+instance : Nonempty Individual := ⟨⟨0⟩⟩
+def Individual.next (i : Individual) : Individual := ⟨i.index + 1⟩
+theorem Individual.next_inj {i j : Individual} (h : i.next = j.next) : i = j :=
+  congrArg mk (Nat.succ.inj (congrArg index h))
+theorem Individual.next_ne (i : Individual) : i.next ≠ ⟨0⟩ :=
+  fun h => Nat.succ_ne_zero _ (congrArg index h)
 
 theorem infinity_ax : ∃ f : Individual → Individual, Function.Injective f ∧ ¬ Function.Surjective f :=
-  ⟨Nat.succ, fun _ _ => Nat.succ.inj, fun h => (h (0 : Nat)).elim fun _ => Nat.succ_ne_zero _⟩
+  ⟨.next, fun _ _ => Individual.next_inj, fun h => (h ⟨0⟩).elim fun _ => Individual.next_ne _⟩
 
 /-! ### Type definitions
 

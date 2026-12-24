@@ -40,11 +40,6 @@ theorem Runs.catch {x : MetaM α} {a : α} (h : Runs k w x a u)
   unfold Runs run at h
   rw [h]
 
-theorem runs_getEnv (k : Frame) (w : World) :
-    ∃ env u, Runs k w getEnv env u := by
-  let s : ST IO.RealWorld Core.State := k.coreRef.get
-  exact ⟨(s w).1.env,(s w).2,rfl⟩
-
 def options (f : Options → Options) : MetaM Core.Context :=
   withOptions f (readThe Core.Context)
 

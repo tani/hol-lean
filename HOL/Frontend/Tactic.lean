@@ -653,19 +653,15 @@ def holLightCore (n start stop : Nat) (hasPos : Bool) (tac : HOL.Tactic) :
   let prove (limit : Option Nat) (a : Attempt) := (TAC_PROOF (a.g, tac)).run
     { st with messages := [], failed_goal := none, search_limit := limit, search_limited := false }
   -- with a port, goals about other reals are first translated to the reals of HOL
-  let ported ← if Port.available (← getEnv) then observing? (attempt true false false) else pure none
-  let first ← match ported with
+  let ports := if Port.available (← getEnv) then [true, false] else [false]
+  let mut attempts := #[]
+  for port in ports do
+    for (lift, congruences) in [(false, false), (false, true), (true, false), (true, true)] do
+      if let some a ← observing? (attempt port lift congruences) then
+        unless attempts.any (equals_goal a.g ·.g) do attempts := attempts.push a
+  let first ← match attempts[0]? with
     | some a => pure a
-    | none => attempt false false false
-  let mut attempts := #[first]
-  let ways := [(false, false), (false, true), (true, false), (true, true)]
-  let remaining := if ported.isSome then
-    (ways.drop 1).map (true, ·) ++ ways.map (false, ·)
-  else
-    (ways.drop 1).map (false, ·)
-  for (port, lift, congruences) in remaining do
-    if let some a ← observing? (attempt port lift congruences) then
-      unless attempts.any (equals_goal a.g ·.g) do attempts := attempts.push a
+    | none => attempt false false false -- for its error
   let mut best := first
   let mut result := prove (if attempts.size > 1 then some searchLimit else st.search_limit) best
   if attempts.size > 1 then

@@ -58,7 +58,7 @@ example {A B : Type} [Nonempty A] [Nonempty B] : ∀ t : A → B, (fun x => t x)
 run_cmd do exportM (do axm (← T₀) selectAx) `select
 example {A : Type} [Nonempty A] : ∀ (P : A → Prop) (x : A), P x → P (Classical.epsilon P) := select
 run_cmd do exportM (do axm (← T₀) infinityAx) `infinity
-example : ∃ f : Nat → Nat, (∀ x y, f x = f y → x = y) ∧ ¬ ∀ y, ∃ x, f x = y := infinity
+example : ∃ f : Individual → Individual, (∀ x y, f x = f y → x = y) ∧ ¬ ∀ y, ∃ x, f x = y := infinity
 /-- info: 'HOL.Tests.Export.infinity' depends on axioms: [propext] -/
 #guard_msgs in #print axioms infinity
 
@@ -138,6 +138,18 @@ run_cmd exportM (do return (← T₂).2.2.2) `rep_abs stored₂
   exportM (do
     let T ← declare (← T₀) (.constDef "K-I" (lam "x" B (lam "y" A (.var "x" B))))
     defn T "K-I") `KI_wrong
+-- and a type, also by a theorem without the two constants
+/-- error: hol export: the Lean definition made earlier for the type 'pr' does not agree with its HOL definition in the present theory -/
+#guard_msgs in run_cmd
+  exportM (do
+    let T ← T₀
+    let fty := .fn .bool A
+    let pred := lam "f" fty (mkEq (.comb (.var "f" fty) tT) (.comb (.var "f" fty) (.const "F" .bool)))
+    let f := lam "b" .bool x
+    let e ← TRANS (← BETA_CONV T (.comb f tT)) (← SYM (← BETA_CONV T (.comb f (.const "F" .bool))))
+    let w ← EQ_MP (← SYM (← BETA_CONV T (.comb pred f))) e
+    let (T, _, _) ← newBasicTypeDefinition T "pr" ("mk_pr", "dest_pr") w
+    REFL T (.var "x" (.app "pr" [A]))) `pr_wrong
 
 -- constants without definition or counterpart
 /-- error: hol export: the constant 'c' has no definition; register a Lean term with `hol_map_const` -/

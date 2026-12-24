@@ -27,4 +27,10 @@ example (n : Nat) : Num.mk_num (Num.IND_SUC (Num.dest_num n)) = n + 1 := by
 example (m n : Nat) : m + n = n + m := by
   hol_light "MATCH_ACCEPT_TAC ADD_SYM"
 
+-- Lean itself keeps the two sorts apart, so a goal cannot mix them.
+example : True := by
+  fail_if_success have : Num.IND_0 = (0 : Nat) := sorry
+  fail_if_success have (n : Nat) : Num.IND_SUC n = Num.IND_SUC n := rfl
+  trivial
+
 end HOL.Tests.Individuals

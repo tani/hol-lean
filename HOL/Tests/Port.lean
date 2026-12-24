@@ -156,6 +156,11 @@ hol_transfer Num : REAL_LE_MUL REAL_COMPLETE REAL_ABS_TRIANGLE REAL_BOUNDS_LT RE
 
 /-- error: hol_transfer: there is no theorem HOL.Native.NO_SUCH_THEOREM -/
 #guard_msgs in hol_transfer Num : NO_SUCH_THEOREM
+-- a command that fails declares nothing
+/-- error: hol_transfer: there is no theorem HOL.Native.NO_SUCH_THEOREM -/
+#guard_msgs in hol_transfer Num : REAL_LT_MUL NO_SUCH_THEOREM
+/-- error: Unknown identifier `HOL.Tests.Port.REAL_LT_MUL` -/
+#guard_msgs in #check HOL.Tests.Port.REAL_LT_MUL
 /-- error: hol_transfer: no instance of `HOL.RealPort` for Nat -/
 #guard_msgs in hol_transfer Nat : REAL_LE_MUL
 /-- error: hol_transfer: no instance of `HOL.RealPort` for Num × Num -/
@@ -183,6 +188,10 @@ noncomputable def neg (x : Bare) : Bare := ⟨-x.val⟩
 @[hol_port] axiom bad_neg (x : Bare) : RealPort.toHol x.neg = -RealPort.toHol x
 
 /-- error: HOL Light cannot use code that depends on the Lean axiom 'HOL.Tests.Port.Bare.bad_neg' -/
-#guard_msgs in hol_transfer Bare : REAL_NEG_NEG
+#guard_msgs in hol_transfer Bare : REAL_LT_TOTAL REAL_NEG_NEG
+/-- error: Unknown constant `HOL.Tests.Port.Bare.REAL_LT_TOTAL` -/
+#guard_msgs in #check HOL.Tests.Port.Bare.REAL_LT_TOTAL
+-- so the theorem can still be transferred
+hol_transfer Bare : REAL_LT_TOTAL
 end Bare
 end HOL.Tests.Port

@@ -77,6 +77,8 @@ structure State where
   terms : HashMap (UInt64 × UInt64) (Term × List (String × Ty) × Expr) := {}
   /-- automatic definitions compared with the HOL definition in this run -/
   checked : HashSet String := {}
+  /-- the same for types -/
+  checkedTypes : HashSet String := {}
   /-- proofs of definitions and axioms brought to the expected form -/
   certified : HashMap String Expr := {}
   storedDone : HashMap String Res := {}
@@ -764,18 +766,39 @@ def defineType (rsl : Resolver) (c abs rep : String) (vs : List String) (P x : T
     (← abstractVars false xs (.lam `a tyC (mkApp3 (.const ``Subtype.val [1]) a P' (.bvar 0)) .default))
   let tmpl (e : Expr) : TransM Expr := abstractVars false xs e
   addEntry (.type c {
-    type := ← tmpl tyC, inst := ← tmpl (mkAppN (.const neName []) xs) })
+    type := ← tmpl tyC, inst := ← tmpl (mkAppN (.const neName []) xs), auto := true })
   addEntry (.const abs {
     value := ← tmpl (mkAppN (.const absName []) xs), auto := true
     proof? := some (← tmpl (mkApp3 (.const ``abs_rep_sub []) a P' ex.proof)) })
   addEntry (.const rep {
     value := ← tmpl (mkAppN (.const repName []) xs), auto := true
     proof? := some (← tmpl (mkApp3 (.const ``rep_abs_sub []) a P' ex.proof)) })
-  modify fun s => { s with checked := s.checked.insert abs |>.insert rep }
+  modify fun s => { s with
+    checked := s.checked.insert abs |>.insert rep, checkedTypes := s.checkedTypes.insert c }
+
+/-- Is `m` the subtype for the predicate `P` of a type definition with the type variables `vs`? -/
+def isSubtypeMap (rsl : Resolver) (m : TypeMap) (vs : List String) (P : Term) : TransM Bool := do
+  let mut args := #[]
+  for v in vs do
+    let (t, i) ← tyVar v
+    args := (args.push t).push i
+  let .const n _ := (applyTemplate m.type args).getAppFn | return false
+  let some (.defnInfo info) := (← getEnv).find? n | return false
+  let (a, _) ← trTy rsl (Decl.repTy P)
+  return info.value.beta args == mkApp2 (.const ``Subtype [1]) a (← trTm rsl [] P)
 
 def typeMap (rsl : Resolver) (c : String) : TransM TypeMap := do
   match (← getMaps).types[c]?, (← read).types[c]? with
-  | some m, _ => return m
+  | some m, d? =>
+    -- an automatic definition from another run may belong to another theory
+    if m.auto && !(← get).checkedTypes.contains c then
+      modify fun s => { s with checkedTypes := s.checkedTypes.insert c }
+      let ok ← match d? with
+        | some (.typeDef _ _ _ vs P _) => isSubtypeMap rsl m vs P
+        | _ => pure false
+      unless ok do throwError "hol export: the Lean definition made earlier for the type '{c}' does not agree {
+        ""}with its HOL definition in the present theory"
+    return m
   | none, some (.typeDef _ abs rep vs P x) =>
     if (← get).localPrefix?.isSome then throwError "hol export: the type '{c}' has no {
       ""}counterpart in Lean yet, and a tactic cannot define it"
@@ -797,12 +820,7 @@ def checkAuto (rsl : Resolver) (c : String) (m : ConstMap) (d : Decl) (σ : Ty) 
       let .const n _ := v.getAppFn | pure false
       let some (.defnInfo info) := (← getEnv).find? n | pure false
       pure (info.value.beta v.getAppArgs == (← trTm rsl [] rhs))
-    | .typeDef n _ _ _ P _ => do
-      let tm ← rsl.typeMap n
-      let .const n _ := (applyTemplate tm.type args).getAppFn | pure false
-      let some (.defnInfo info) := (← getEnv).find? n | pure false
-      let (a, _) ← trTy rsl (Decl.repTy P)
-      pure (info.value.beta args == mkApp2 (.const ``Subtype [1]) a (← trTm rsl [] P))
+    | .typeDef n _ _ vs P _ => do isSubtypeMap rsl (← rsl.typeMap n) vs P
     | _ => pure false
   unless ok do throwError "hol export: the Lean definition made earlier for '{c}' does not agree {
     ""}with its HOL definition in the present theory"
@@ -895,9 +913,6 @@ def trConst (c : String) (ty : Ty) : TransM Expr := do
   Replay.trConst (← resolver) c ty
 
 def trTm (env : List (String × Ty)) (t : Term) : TransM Expr := do
-  Replay.trTm (← resolver) env t
-
-def trTmCore (env : List (String × Ty)) (t : Term) : TransM Expr := do
   Replay.trTm (← resolver) env t
 
 def trGiven (what : String) (φ : Term) (tvs : List String) (proof : Expr) : TransM Res := do

@@ -184,18 +184,27 @@ syntax (name := holTransfer) "hol_transfer " term " : " ("*" <|> (ppSpace ident)
         if n.getPrefix == `HOL.Native && (i.type.find? (·.isConstOf `HOL.Types.real)).isSome then
           l.push (n.replacePrefix `HOL.Native .anonymous) else l
       pure ((l.qsort Name.lt).map (stx[3], ·))
+    let mut found := #[]
     for (ref, n) in names do
       let full := `HOL.Native ++ n
-      let some info := (← getEnv).find? full
-        | logErrorAt ref m!"hol_transfer: there is no theorem {full}"
-          continue
-      withRef ref do
-        let (type, proof) ← portTheorem thms R info.type (.const full [])
-        checkAxioms ref type
-        checkAxioms ref proof
-        let decl := ns ++ n
-        addDecl (.thmDecl { name := decl, levelParams := [], type, value := proof })
-        addDocStringCore decl s!"The theorem `{n}` of HOL Light"
-        unless ref.isAtom do Term.addTermInfo' ref (.const decl []) (isBinder := true)
+      match (← getEnv).find? full with
+      | some info => found := found.push (ref, n, info)
+      | none => logErrorAt ref m!"hol_transfer: there is no theorem {full}"
+    if found.size < names.size then return
+    -- a failure must not leave a part of the theorems behind
+    let env ← getEnv
+    try
+      for (ref, n, info) in found do
+        withRef ref do
+          let (type, proof) ← portTheorem thms R info.type (.const info.name [])
+          checkAxioms ref type
+          checkAxioms ref proof
+          let decl := ns ++ n
+          addDecl (.thmDecl { name := decl, levelParams := [], type, value := proof })
+          addDocStringCore decl s!"The theorem `{n}` of HOL Light"
+          unless ref.isAtom do Term.addTermInfo' ref (.const decl []) (isBinder := true)
+    catch e =>
+      setEnv env
+      throw e
 
 end HOL.Frontend.Port

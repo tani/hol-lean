@@ -3,7 +3,7 @@
 **A Verified HOL Light Inside Lean: Correct-by-Construction Derivation, Kernel-Checked Export, and Host-Goal Proof**
 
 Masaya Taniguchi（コードおよび著者情報はリポジトリの履歴による）  
-Version: 2026-12-25, commit `24ba750`（HOL Lean / Lake package `HOLLean`）  
+Version: 2026-12-25, code snapshot `2900860`（性能測定は `24ba750`; HOL Lean / Lake package `HOLLean`）
 Repository: <https://github.com/tani/hol-lean>  
 Status: technical report / preprint for archival and priority record
 
@@ -53,7 +53,7 @@ HOL Light は OCaml 上で LCF 方式を実装した対話的証明器であり�
 
 ### 1.3 時系列と先取権の注意
 
-本リポジトリの最初のコミットは 2026-12-22、本報告のスナップショットは 2026-12-25（commit `24ba750`）である。一方、同じ時期に複数の近いプロジェクトが公開されている。本報告はそれらを隠さず第5節で比較し、**「HOL Light を Lean に移植した最初の仕事」とは主張しない**。本報告の独自性は、検証済みカーネル、実行可能な HOL Light 証明器、型定義、Lean の定理への書き出し、Lean のゴールを HOL Light で解くタクティク、導出の Lean カーネル検査を一つのパッケージで統合した点にある（第7.1節に詳細な時系列表）。
+本リポジトリの最初のコミットは 2026-12-22、本報告のコードスナップショットは 2026-12-25（commit `2900860`）、性能測定は `24ba750` である。一方、同じ時期に複数の近いプロジェクトが公開されている。本報告はそれらを隠さず第5節で比較し、**「HOL Light を Lean に移植した最初の仕事」とは主張しない**。本報告の独自性は、検証済みカーネル、実行可能な HOL Light 証明器、型定義、Lean の定理への書き出し、Lean のゴールを HOL Light で解くタクティク、導出の Lean カーネル検査を一つのパッケージで統合した点にある（第7.1節に詳細な時系列表）。
 
 ---
 
@@ -222,7 +222,7 @@ structure Thm where
 | `HOL/Tests` | 4,293 | ビルド時試験 |
 | `HOL/*.lean` | 5,261 | 入口、監査、`Certified`、`Embedding` など |
 
-`HOL` 以下の Lean ファイルは 197 個、合計約 76,936 行である。リポジトリ全体の履歴は 58 コミットで、最初のコミットは 2026-12-22 である。本報告のスナップショットは commit `24ba750`（2026-12-25）であり、`git status` がクリーンな状態ですべての測定を行った。
+`HOL` 以下の Lean ファイルは 197 個、合計約 76,936 行である。リポジトリ全体の履歴は 58 コミットで、最初のコミットは 2026-12-22 である。本報告のコードスナップショットは commit `2900860`（2026-12-25）であり、性能・ライブラリ監査の測定は直前の commit `24ba750` で `git status` がクリーンな状態で行った（`2900860` はエクスポート API の証明整理を含む）。
 
 ### 3.2 上流 HOL Light との比較
 
@@ -259,7 +259,7 @@ structure Thm where
 監査についての事実を分けて記す。
 
 - `HOL/Export/Export.lean` の書き出しは、生成された証明項と `hol_light` の翻訳用書き換え証明について、`propext`, `Classical.choice`, `Quot.sound` 以外の公理に依存しないことを監査する。`HOL/Tests/ExportLibrary.lean` は公開定理 3,006 件を再検査する。
-- `HOL/ExportLibraryAudit.lean` は、対応表の被覆、依存関係、全 6,041 件の保存証明履歴をコンパイル時に再生し、`validated 3006 public proofs and 6041 stored theorems` と報告する。本報告のスナップショットで `lake build LibraryAudit` を実行した結果は、20 コア ARM マシン（負荷平均約 14）で **30.3 秒、最大 RSS 約 1.46 GB** だった。これは Lean のコンパイル時に実行される計算であり、付属ライブラリの `Eligible` が恒久的な Lean 定理として環境に残るわけではない。
+- `HOL/ExportLibraryAudit.lean` は、対応表の被覆、依存関係、全 6,041 件の保存証明履歴をコンパイル時に再生し、`validated 3006 public proofs and 6041 stored theorems` と報告する。測定時スナップショット（commit `24ba750`）で `lake build LibraryAudit` を実行した結果は、20 コア ARM マシン（負荷平均約 14）で **30.3 秒、最大 RSS 約 1.46 GB** だった。これは Lean のコンパイル時に実行される計算であり、付属ライブラリの `Eligible` が恒久的な Lean 定理として環境に残るわけではない。
 - `HOL/Certify` の `hol_certify` は、特定の定理の `Prf` を `Derives` の Lean 証明項に変換する。`HOL/Library/CertifiedTheory` は、`hol_certify` をライブラリ後に追加した定数・型について使うための補助モジュールで、全 287 宣言の整形式性 `HOL.Library.theory_wf` をビルド時に証明する。このモジュールのビルドは開発時測定で約 10 分かかり、既定のビルドには含まれない。
 
 ### 3.4 `hol_certify` の詳細
@@ -414,7 +414,7 @@ Harrison の自己検証 [2006] は HOL Light の論理の自己形式化と検�
 ## 6 限界と残課題
 
 1. **範囲の限界.** 移植したのは `hol_lib.ml` のコア（`define.ml` まで）である。HOL Light の `Library/`, `Multivariate/`, `Examples/`, `EC/`, `Probability/`, `ANT/` などは移植していない。HolLean はこれらの大部分を移植しており、本研究は範囲ではなく検証・統合を貢献とする。
-2. **自動検査の範囲.** 本スナップショット（commit `24ba750`）には、全定理を自動的に検査するモード自体が存在しない。`hol_certify` は手動で指定した定理だけを検査し、`hol.certify` オプションや `CertifiedDerivations` の分割ビルドはこのコミットに含まれていない。`LibraryAudit` は全 6,041 件の保存履歴をコンパイル時に再生するが、これは Lean の定理として恒久的に残る証明ではなく、実行時計算の検査である。ライブラリ全体の `Derives` 証明を Lean の定理として保存するには、長時間のビルドとメモリが必要である。
+2. **自動検査の範囲.** コードスナップショット（commit `2900860`）には、全定理を自動的に検査するモード自体が存在しない。`hol_certify` は手動で指定した定理だけを検査し、`hol.certify` オプションや `CertifiedDerivations` の分割ビルドはこのコミットに含まれていない。`LibraryAudit` は全 6,041 件の保存履歴をコンパイル時に再生するが、これは Lean の定理として恒久的に残る証明ではなく、実行時計算の検査である。ライブラリ全体の `Derives` 証明を Lean の定理として保存するには、長時間のビルドとメモリが必要である。
 3. **`Faithful` / `ReadingCoherence` の未証明.** `hol_export_correct` の意味論的結論は `Faithful` を仮定しない（`Universally` を直接与える）ので、エクスポートの健全性と `Eligible` にこの条件は不要である。`Faithful`/`ReadingCoherence` は任意の解釈 API として残しており、現行の対応表が `ReadingCoherence` を満たすことの形式化は未完了である。書き出した公開命題の内容が意図と一致するかは、利用者が確認する必要がある。多数の対応表の個別定義証明は検査されているが、対応表全体の意味論的健全性の形式化は今後の課題である。
 4. **信頼境界.** `hol_prove` で得た定理値はコンパイルされた HOL カーネルの実行結果である。Lean が証明しているのはカーネルの健全性と標準理論のモデル存在であり、Lean のコンパイラ、実行系、`.olean`、構文解析器、表示器を信頼しないわけではない。`hol_certify` は個別定理についてはこの信頼を外すが、変換器が読むデータの意味論的意図を保証するものではない。`hol_light` の利用者が `using` で渡した仮定の証明は公理監査の対象外である。
 5. **性能の限界.** `hol_certify` は大きな定理で分単位かかる。`hol_light` は Lean の `grind` に比べ一般的な問題で遅く、`Int` の絶対値など翻訳未対応の表現がある。`Type 1` 以上、依存型、束縛変数に依存する型、空の型は `hol_light` で扱えない。ベンチマークは HOL の例と Pelletier の一部に限られ、選択に偏りがあり、補題選択の自動化も行っていない。
@@ -435,7 +435,7 @@ Harrison の自己検証 [2006] は HOL Light の論理の自己形式化と検�
 | lean-hollight | 2026-10-23 | 2026-12-23 | hol2dk による HOL Light 基本ライブラリの Lean 翻訳（公理・再生成） |
 | Leanabelle | 2026-11-27 | 2026-12-15 | Isabelle/HOL による Lean 環境の検査・HOL への転送（逆方向） |
 | Inarch | 2026-12-14 | 2026-12-14 | Dedukti を介した複数証明系のライブラリ接続と複数カーネル検査 |
-| 本研究 `hol-lean` | 2026-12-22 | 2026-12-25 (`24ba750`) | 検証済み HOL Light コアの Lean 実行、`hol_certify`、`hol_export`、`hol_light` |
+| 本研究 `hol-lean` | 2026-12-22 | 2026-12-25 (`2900860`; 測定 `24ba750`) | 検証済み HOL Light コアの Lean 実行、`hol_certify`、`hol_export`、`hol_light` |
 
 この表から明らかなとおり、本研究は個々の構成要素（HOL の形式化、Lean への翻訳、カーネル検査、ホスト内証明器）において最初の研究ではない。特に HOLean（2026-08）、HolLean（2026-10）、Keller & Werner（2010）、Immler et al.（2019）、Lean-auto（2025）との関係を無視した新規性の主張は誤りである。本研究の先取権の主張は、**2026-12-25 時点で、HOL Light の型定義を含むコア証明器を Lean 内で実行し、その導出を Lean カーネルで検査でき、Lean の定理・タクティクに統合した実装と評価をまとめた技術報告**という限定的なものに留める。今後、同種の研究が別グループから発表された場合は、この日付付き記録と実装・比較結果が優先権の根拠となる。
 
@@ -538,4 +538,4 @@ Harrison の自己検証 [2006] は HOL Light の論理の自己形式化と検�
 
 ---
 
-*本報告は 2026-12-25 時点の commit `24ba750` に基づく。コードはリポジトリに保存されている。比較結果・ベンチマークの生データは作業環境にのみ保存されており、このアーカイブには含まれていない。*
+*本報告のコードスナップショットは 2026-12-25 時点の commit `2900860` に基づく（性能・ライブラリ監査の測定は `24ba750`）。コードはリポジトリに保存されている。比較結果・ベンチマークの生データは作業環境にのみ保存されており、このアーカイブには含まれていない。*

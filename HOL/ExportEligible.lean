@@ -1,6 +1,5 @@
 import HOL.ExportCheckHistory
 import HOL.ExportDictionary
-import HOL.ExportInterpretation
 
 /- What can be computed about a library for `Eligible`: the dictionary, the
    dependency order and the histories. `checkLibrary` returns them with their
@@ -64,7 +63,7 @@ def checkDag (store : Store) (vs : Array String) (roots : List String) (rank : S
       acyclic := fun n hn d => Nat.lt_irrefl _ (depends_rank closed d hn).2 }
   else .error "invalid dependency graph"
 
-/-- Everything in `Eligible` except for the model and the meaning of the dictionary. -/
+/-- Everything in `Eligible` except for the model and coverage of the dictionary. -/
 structure Certificate (E : Environment) (T : Theory) (store : Store) (roots : List String) where
   standard : T.decls.standard = true
   dictionary : Dictionary E T
@@ -77,17 +76,11 @@ def Schedule.Dependencies.select {store : Store} {roots : List String} {key : St
   { g with roots_mem := fun _ hn => List.mem_singleton.mp hn ▸ g.roots_mem key h }
 
 theorem Certificate.eligible {E : Environment} {T : Theory} {store : Store} {roots : List String}
-    {key : String} {M : Interp} {D : Interpretation M} (c : Certificate E T store roots)
-    (h : key ∈ roots) (model : Model T.decls M) (faithful : Faithful ⟨T, mapExt.getState E⟩ D) :
-    Eligible E T store key (c.dag.select h) D :=
-  ⟨c.standard, model, faithful, c.histories, fun _ _ _ _ _ _ _ _ e => c.dictionary.certified e⟩
-
-/-- With a coherent dictionary no interpretation of the target is assumed. -/
-theorem Certificate.eligible_of_coherence {E : Environment} {T : Theory} {store : Store}
-    {roots : List String} {key : String} {M : Interp} (c : Certificate E T store roots)
-    (h : key ∈ roots) (model : Model T.decls M) (coh : ReadingCoherence ⟨T, mapExt.getState E⟩ M) :
-    Eligible E T store key (c.dag.select h) coh.interpretation :=
-  c.eligible h model (coh.faithful c.dictionary.covered)
+    {key : String} {M : Interp} (c : Certificate E T store roots)
+    (h : key ∈ roots) (model : Model T.decls M) :
+    Eligible E T store key (c.dag.select h) (M := M) :=
+  ⟨c.standard, model, c.dictionary.covered, c.histories,
+    fun _ _ _ _ _ _ _ _ e => c.dictionary.certified e⟩
 
 private def checkEntry (T : Theory) (store : Store) (n : String) :
     Except String (PLift (∀ th, store n = some th → History T store th.prf th.hyps th.concl)) :=

@@ -479,19 +479,20 @@ private theorem ax_leaf {p : Prf} {φ : Term} (h : Graph.Subproof (.ax φ) p) :
   | child _ mem ih => simp [ih,children] at mem
 
 /-- A single declared axiom has a consistent history and no missing defining
-    equation in that history. The model and interpretation are parameters,
+    equation in that history. The model and coverage are parameters,
     as in Eligible. A cold miss at both lookup passes rules out *every*
     successful result for this input, even though compilation succeeds. -/
-theorem eligible_axiom {M : Interp} {D : Interpretation M} {φ : Term}
+theorem eligible_axiom {M : Interp} {φ : Term}
     (std : th.thy.decls.standard = true) (model : Model th.thy.decls M)
-    (faithful : Faithful ⟨th.thy,mapExt.getState (env k w)⟩ D)
+    (covers : Covers ⟨th.thy,mapExt.getState (env k w)⟩)
     (decl : Decl.newAxiom φ ∈ th.thy.decls)
     (hd : th.prf = .ax φ) (empty : th.hyps = []) (concl : th.concl = φ)
     (key : String) :
     let store : Store := fun s => if s = key then some th else none
     ∃ (dag : Dependencies store [key]) (raw : Expr),
-      Eligible (env k w) th.thy store key dag D ∧
-      compile (mapExt.getState (env k w)) th = some raw ∧ (∀ δ, D.closed [] δ raw) ∧
+      Eligible (env k w) th.thy store key dag (M := M) ∧
+      compile (mapExt.getState (env k w)) th = some raw ∧
+      (∀ δ, Universally ⟨th.thy, mapExt.getState (env k w)⟩ M [] δ raw) ∧
       ∀ witness n,
         let (a,b) := start k w (th.store key) store witness n
         AxFrame a b key th φ → ∀ receipt z,
@@ -516,8 +517,8 @@ theorem eligible_axiom {M : Interp} {D : Interpretation M} {φ : Term}
       obtain rfl := List.mem_singleton.mp hn
       exact ⟨th,entry,fun j h => False.elim (only n j (.direct entry h))⟩
     acyclic := fun n _ => only n n }
-  obtain ⟨raw,hc,_,hs⟩ := compile_total_correct th faithful.toCovers
-  refine ⟨dag,raw,⟨std,model,faithful,?_,?_⟩,hc,fun δ => (hs M model δ).closed faithful,?_⟩
+  obtain ⟨raw,hc,_,hs⟩ := compile_total_correct th covers
+  refine ⟨dag,raw,⟨std,model,covers,?_,?_⟩,hc,fun δ => hs M model δ,?_⟩
   · intro j hj t ht
     obtain rfl := List.mem_singleton.mp hj
     cases Option.some.inj (entry.symm.trans ht)

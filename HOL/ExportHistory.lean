@@ -145,21 +145,21 @@ def CertifiedEquation (E : Environment) (e : Equation T p c φ) : Prop :=
     translation. In particular neither Runs nor a successful kernel call
     on a generated declaration occurs here. -/
 structure Eligible (E : Environment) (T : Theory) (store : Store) (key : String)
-    (dag : Dependencies store [key]) {M : Interp} (D : Interpretation M) : Prop where
+    (dag : Dependencies store [key]) {M : Interp} : Prop where
   standard : T.decls.standard = true
   model : Model T.decls M
-  faithful : Faithful ⟨T,mapExt.getState E⟩ D
+  covers : Covers ⟨T,mapExt.getState E⟩
   histories : ∀ n ∈ dag.vertices, ∀ th, store n = some th →
     History T store th.prf th.hyps th.concl
   certificates : ∀ n ∈ dag.vertices, ∀ th, store n = some th →
     ∀ p, Graph.Subproof th.prf p → ∀ c φ (e : Equation T p c φ), CertifiedEquation E e
 
-variable {E : Environment} {M : Interp} {D : Interpretation M}
+variable {E : Environment} {M : Interp}
   {key : String} {dag : Dependencies store [key]} {th : Thm} {n : String}
 
 /-- Reconstruct the derivation at every vertex by descending the original
     dependency relation. No cached proof or embedded Thm.valid is used. -/
-theorem Eligible.derive (h : Eligible E T store key dag D)
+theorem Eligible.derive (h : Eligible E T store key dag (M := M))
     (mem : n ∈ dag.vertices) (entry : store n = some th) :
     T.decls.Derives th.hyps th.concl := by
   let g := dag.prune (fun _ => false)
@@ -184,12 +184,13 @@ theorem Eligible.derive (h : Eligible E T store key dag D)
 
 /-- Any subproof, including one shared at several indices, denotes a
     derivable sequent. Its compiled statement is true for every valuation. -/
-theorem Eligible.node (h : Eligible E T store key dag D)
+theorem Eligible.node (h : Eligible E T store key dag (M := M))
     (mem : n ∈ dag.vertices) (entry : store n = some th)
     (sub : Graph.Subproof th.prf p) :
     ∃ (t : Thm) (raw : Expr), t.thy = T ∧ t.prf = p ∧ History T store p t.hyps t.concl ∧
       compile (mapExt.getState E) t = some raw ∧ Represents (mapExt.getState E) t raw ∧
-      (∀ δ, D.closed [] δ raw) ∧ ∀ c φ (e : Equation T p c φ), CertifiedEquation E e := by
+      (∀ δ, Universally ⟨T, mapExt.getState E⟩ M [] δ raw) ∧
+      ∀ c φ (e : Equation T p c φ), CertifiedEquation E e := by
   obtain ⟨hs,b,hist⟩ := (h.histories n mem th entry).subproof sub
   have valid : T.decls.Derives hs b := by
     apply hist.derives
@@ -198,17 +199,18 @@ theorem Eligible.node (h : Eligible E T store key dag D)
     cases Option.some.inj (found.symm.trans entry)
     exact h.derive (closed _ (sub.trans ref)) lookup
   let t : Thm := ⟨T,hs,b,p,valid⟩
-  obtain ⟨raw,hc,rep,sem⟩ := compile_total_correct t h.faithful.toCovers
-  exact ⟨t,raw,rfl,rfl,hist,hc,rep,fun δ => (sem M h.model δ).closed h.faithful,
+  obtain ⟨raw,hc,rep,sem⟩ := compile_total_correct t h.covers
+  exact ⟨t,raw,rfl,rfl,hist,hc,rep,fun δ => sem M h.model δ,
     h.certificates _ mem _ entry _ sub⟩
 
-theorem Eligible.scheduled (h : Eligible E T store key dag D) (skip : String → Bool) :
+theorem Eligible.scheduled (h : Eligible E T store key dag (M := M)) (skip : String → Bool) :
     ∃ jobs, plan (fromStore store skip) [key] = some (.ok jobs) ∧
       Ordered (fromStore store skip) jobs.reverse ∧ (jobs.map Prod.fst).Nodup ∧
       key ∈ jobs.map Prod.fst ∧ ∀ j ∈ jobs, ∀ (i : Nat) (row : Node), j.2[i]? = some row →
       ∃ (t : Thm) (raw : Expr), t.thy = T ∧ t.prf = row.prf ∧ History T store row.prf t.hyps t.concl ∧
         compile (mapExt.getState E) t = some raw ∧ Represents (mapExt.getState E) t raw ∧
-        (∀ δ, D.closed [] δ raw) ∧ ∀ c φ (e : Equation T row.prf c φ), CertifiedEquation E e := by
+        (∀ δ, Universally ⟨T, mapExt.getState E⟩ M [] δ raw) ∧
+        ∀ c φ (e : Equation T row.prf c φ), CertifiedEquation E e := by
   obtain ⟨jobs,ok,ord,nd,root,spec,domain⟩ := fromStore_total dag skip
   refine ⟨jobs,ok,ord,nd,root key (.head _),?_⟩
   intro j hj i row read

@@ -680,13 +680,13 @@ theorem runs_hol_export {k : Frame} {th : Thm} {store witness : String → Optio
         HasTheorem (env k z) (n ++ `correspondence)
           (mkApp3 (.const ``Eq [1]) (.sort 0) raw receipt.target) ∧
         (∃ M, Model th.thy.decls M) ∧
-        ∀ M, Model th.thy.decls M → ∀ D : Interpretation M,
-          Faithful ⟨th.thy,mapExt.getState (env k z)⟩ D → ∀ δ, D.closed [] δ raw := by
+        ∀ M, Model th.thy.decls M →
+          ∀ δ, Universally ⟨th.thy, mapExt.getState (env k z)⟩ M [] δ raw := by
   obtain ⟨receipt,z,ok,saved,_⟩ := run_with entry localSteps (fun _ h => h)
   obtain ⟨decl,raw,rep,reg,eq,hs⟩ := hol_export_correct receipt
   refine ⟨receipt,z,ok,saved,?_⟩
   rw [← saved]
-  exact ⟨decl,raw,rep,reg,eq,standard_has_model th.thy.wf std,fun M hM _ f δ => (hs M hM δ).closed f⟩
+  exact ⟨decl,raw,rep,reg,eq,standard_has_model th.thy.wf std,fun M hM δ => hs M hM δ⟩
 
 /-- The *input* table determines the raw statement in the final kernel
     environment. Replay may populate caches. The remaining local laws
@@ -694,8 +694,8 @@ theorem runs_hol_export {k : Frame} {th : Thm} {store witness : String → Optio
     the raw statement is closed, but no final coverage or faithfulness. -/
 theorem runs_eligible {k : Frame} {th : Thm} {store witness : Store}
     {key : String} {n : Name} {dag : Dependencies store [key]}
-    {M : Interp} {D : Interpretation M} (entry : store key = some th)
-    (h : Eligible (env k w) th.thy store key dag D)
+    {M : Interp} (entry : store key = some th)
+    (h : Eligible (env k w) th.thy store key dag (M := M))
     (steps : LocalSteps k w th store witness n key dag I (SameSymbols (mapExt.getState (env k w)))) :
     ∃ (receipt : Receipt (th.store key) n) (z : World) (raw : Expr),
       Runs k w (exportCertified (th.store key) store n witness) receipt z ∧
@@ -705,9 +705,10 @@ theorem runs_eligible {k : Frame} {th : Thm} {store witness : Store}
       HasTheorem (env k z) (n ++ `raw) raw ∧
       HasTheorem (env k z) (n ++ `correspondence)
         (mkApp3 (.const ``Eq [1]) (.sort 0) raw receipt.target) ∧
-      HasTheorem (env k z) n receipt.target ∧ ∀ δ, D.closed [] δ raw := by
-  obtain ⟨receipt,z,ok,saved,stable⟩ := run_with entry steps (fun _ s => s.covers h.faithful.toCovers)
-  obtain ⟨raw,hc⟩ := compile_total th h.faithful.toCovers
+      HasTheorem (env k z) n receipt.target ∧
+      ∀ δ, Universally ⟨th.thy, mapExt.getState (env k w)⟩ M [] δ raw := by
+  obtain ⟨receipt,z,ok,saved,stable⟩ := run_with entry steps (fun _ s => s.covers h.covers)
+  obtain ⟨raw,hc⟩ := compile_total th h.covers
   have hc' := (stable.compile_eq th).symm.trans hc
   have accepted : validate (env k z) (mapExt.getState (env k z)) th n = some receipt.target := by
     rw [← saved]
@@ -724,6 +725,6 @@ theorem runs_eligible {k : Frame} {th : Thm} {store witness : Store}
   refine ⟨receipt,z,raw,ok,saved,hc,hc',reg,eq,pub,?_⟩
   let src : Thm := ⟨th.thy,th.hyps,th.concl,th.prf,h.derive (dag.roots_mem _ (.head _)) entry⟩
   have rep : Represents (mapExt.getState (env k w)) src raw := compile_correct hc
-  exact fun δ => (rep.satisfies h.model δ).closed h.faithful
+  exact fun δ => rep.satisfies h.model δ
 
 end HOL.Export.Execution

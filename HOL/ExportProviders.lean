@@ -277,8 +277,8 @@ inductive ManualSite (r : LocalFrame) (w : World) (E : Environment) (T : Theory)
         s!"the constant '{b}' of a type definition" vs → ManualSite r w E T (.typeDefRepAbs n)
 
 theorem eligible_definition {key j : String} {dag : Schedule.Dependencies store [key]}
-    {M : Interp} {D : Interpretation M} {th : Thm}
-    (h : Eligible E T store key dag D) (member : j ∈ dag.vertices) (read : store j = some th)
+    {M : Interp} {th : Thm}
+    (h : Eligible E T store key dag (M := M)) (member : j ∈ dag.vertices) (read : store j = some th)
     (sub : Graph.Subproof th.prf prf) (ctx : r.context = mkContext' T store witness)
     (site : ManualSite r w E T prf) :
     ∃ y z, Step r (resolved r) w prf [] y z ∧ RunsT r w (Replay.trNode (resolved r) prf []) y z := by

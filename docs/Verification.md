@@ -12,7 +12,7 @@
 | `result.correspondence` | 簡約前と公開命題の等式の証明 |
 | `result` | 等式で移送した公開定理 |
 
-`HOL.Export.Statement.hol_export_correct` と `recheck_correct` は、登録語彙に忠実な解釈で簡約前の命題が妥当であることを含む部分正当性を示します。ただし `Faithful` は対応表の意味が解釈と一致することを仮定する条件で、標準理論のモデル存在から現行対応表の `Faithful` は導いていません。`ReadingCoherence` は対応表から解釈と `Faithful` を構成する十分条件です（`ReadingCoherence.interpretation`、`ReadingCoherence.faithful`）。現行対応表がこれを満たすことの形式的証明は残る課題です。
+`HOL.Export.Statement.hol_export_correct` と `recheck_correct` は、任意のモデルで簡約前の命題が妥当であることを仮定なしに示します。証明は `compile_total_correct` と HOL 理論の健全性から直接得られ、対応表の意味論的一致 `Faithful` は要求しません。`Faithful`、`ReadingCoherence`、`Interpretation` は `HOL/ExportFaithful.lean` と `HOL/ExportInterpretation.lean` に残る任意の解釈 API で、エクスポートの健全性や `Eligible` の結論には使いません。
 
 ## 全域性と実行
 
@@ -22,12 +22,12 @@
 
 `HOL.Export.Execution.runs_hol_export` は `exportCertified` の**条件付きの成功**を示します。`Runs`/`RunsT` は実際の `MetaM`/`TransM` の実行を扱い、公理監査後の環境と妥当性を結論に含みます。`runs_eligible` は `Eligible` と `LocalSteps` から、生成命題と公開直前の生定理の型が一致することを示します。一般の `LocalSteps` には、代入・補助定理・キャッシュ・公理監査などの局所条件が残ります。
 
-`HOL.Export.Eligible` は標準理論、モデル、忠実な解釈、有限非循環な `Dependencies` に次を加えます。
+`HOL.Export.Eligible` は標準理論、モデル、対応表の被覆 `Covers`、有限非循環な `Dependencies` に次を加えます。
 
 - `History` による各保存証明の導出の再構成（保存参照、α 同値、代入条件、仮定の順序を含む）。
 - `CertifiedEquation` による定義証明の検査。登録証明をカーネルで型検査し、原方程式またはカーネルで検査した等式による簡約形への移送を要求します。
 
-`HOL/ExportEligible.lean` の `checkLibrary` はこれらに標準性と依存関係の検査（`checkDag`）を合わせ、結果を証明付きの `Certificate` として返します。`Certificate.eligible` は、これにモデルと `Faithful` を加えると `Eligible` が得られることの証明です（`Certificate.eligible_of_coherence` は `Faithful` の代わりに `ReadingCoherence` を使います）。
+`HOL/ExportEligible.lean` の `checkLibrary` はこれらに標準性と依存関係の検査（`checkDag`）を合わせ、結果を証明付きの `Certificate` として返します。`Certificate.eligible` は、これにモデルを加えると `Eligible` が得られることの証明です。`Eligible` は `Faithful` や `Interpretation` を仮定せず、各ノードの簡約前の命題が全モデルで妥当であることを `Universally` で直接記録します。
 
 `lake build LibraryAudit` は付属ライブラリに `checkLibrary` を実行し、全 6,041 件の保存証明履歴（公開定理 3,006 件を含む）を再生します。既定のビルドには含まれません。検査はコンパイル時の計算なので、付属ライブラリの `Eligible` が Lean の定理として環境に残るわけではありません。
 
